@@ -13,36 +13,14 @@ void main() {
     expect(tags.toSet().length, tags.length);
   });
 
-  test(
-    'webview close is reported as not observed where the app cannot see it',
-    () {
-      const open = Duration(seconds: 95);
-      expect(
-        webviewClosedProperties(
-          'shepherd-wechat',
-          null,
-          open,
-          observable: true,
-        ),
-        {
-          'provider': 'shepherd-wechat',
-          'outcome': 'closed',
-          'seconds_open': 95,
-        },
-      );
-      expect(
-        webviewClosedProperties(
-          'shepherd-wechat',
-          null,
-          open,
-          observable: false,
-        ),
-        {
-          'provider': 'shepherd-wechat',
-          'outcome': 'not_observed',
-          'seconds_open': null,
-        },
-      );
-    },
-  );
+  test('webview close reports the outcome and how long it was open', () {
+    expect(
+      webviewClosedProperties(
+        'shepherd-wechat',
+        null,
+        const Duration(seconds: 95),
+      ),
+      {'provider': 'shepherd-wechat', 'outcome': 'closed', 'seconds_open': 95},
+    );
+  });
 }

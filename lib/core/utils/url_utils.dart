@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:desktop_webview_window/desktop_webview_window.dart';
@@ -165,6 +166,42 @@ class UrlUtils {
     }
   }
 
+  @visibleForTesting
+  static Future<Webview> Function() createLinuxWebview = WebviewWindow.create;
+
+  /// Linux has no in-app webview, so the page opens in its own window. Returns
+  /// the result of the first completion URL it navigates to, or null once the
+  /// user closes the window.
+  @visibleForTesting
+  static Future<T?> openLinuxWebview<T>(
+    String url,
+    Function(T)? onWebviewResult,
+  ) async {
+    final webview = await createLinuxWebview();
+    final done = Completer<T?>();
+    webview.setOnUrlRequestCallback((requested) {
+      final uri = Uri.tryParse(requested);
+      final result = uri == null ? null : webViewCompletionResult(uri);
+      if (result is T && !done.isCompleted) {
+        done.complete(result);
+        // A localhost callback still has to reach the local server, so that
+        // page stays open for the user to close.
+        if (!isLocalhost(uri!)) webview.close();
+      }
+      return true;
+    });
+    unawaited(
+      webview.onClose.then((_) {
+        if (!done.isCompleted) done.complete(null);
+      }),
+    );
+    webview.launch(url);
+
+    final result = await done.future;
+    if (result != null) onWebviewResult?.call(result);
+    return result;
+  }
+
   /// Opens [url] in the in-app webview and returns its result, or null when
   /// the user closes it. A webview that fails to open also returns null,
   /// unless [throwOnError] is set, in which case the error is rethrown.
@@ -201,9 +238,7 @@ class UrlUtils {
           return result;
 
         case 'linux':
-          final webview = await WebviewWindow.create();
-          webview.launch(normalizedUrl);
-          return null;
+          return openLinuxWebview<T>(normalizedUrl, onWebviewResult);
 
         default:
           throw UnsupportedError(

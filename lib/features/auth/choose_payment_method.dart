@@ -572,7 +572,6 @@ class ChoosePaymentMethod extends HookConsumerWidget {
         provider,
         result,
         DateTime.now().difference(openedAt),
-        observable: !PlatformUtils.isLinux,
       ),
     );
   }
@@ -605,12 +604,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     );
     trackEvent(
       purchaseConfirmed ? CheckoutEvent.confirmed : CheckoutEvent.notConfirmed,
-      {
-        'provider': provider,
-        'unconfirmed_close': unconfirmedClose,
-        // Linux can't see the window close, so this may fire mid-payment.
-        if (PlatformUtils.isLinux) 'window_observed': false,
-      },
+      {'provider': provider, 'unconfirmed_close': unconfirmedClose},
     );
     if (!context.mounted) return;
     context.hideLoadingDialog();

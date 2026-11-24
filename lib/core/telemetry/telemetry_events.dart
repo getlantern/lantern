@@ -49,16 +49,13 @@ String webviewOutcome(bool? result) => switch (result) {
   null => 'closed',
 };
 
-/// Properties for [CheckoutEvent.webviewClosed]. Pass [observable] false where
-/// the app can't see the window close: on Linux the checkout opens in a
-/// separate native window and returns at once.
+/// Properties for [CheckoutEvent.webviewClosed].
 Map<String, Object?> webviewClosedProperties(
   String provider,
   bool? result,
-  Duration open, {
-  required bool observable,
-}) => {
+  Duration open,
+) => {
   'provider': provider,
-  'outcome': observable ? webviewOutcome(result) : 'not_observed',
-  'seconds_open': observable ? open.inSeconds : null,
+  'outcome': webviewOutcome(result),
+  'seconds_open': open.inSeconds,
 };
