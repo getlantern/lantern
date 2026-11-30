@@ -114,6 +114,12 @@ class MethodHandler {
       case "getDataCapInfo":
         self.getDataCapInfo(result: result)
 
+      case "getUsageStats":
+        self.getUsageStats(result: result)
+
+      case "resetUsageStats":
+        self.resetUsageStats(result: result)
+
       case "acknowledgeInAppPurchase":
         guard
           let map = call.arguments as? [String: Any],
@@ -294,7 +300,24 @@ class MethodHandler {
         self.getSplitTunnelItems(result: result, filterType: filterType)
 
       case "getSplitTunnelState":
-        self.getSplitTunnelState(result: result)
+        self.splitTunnelCall(result: result) { MobileGetSplitTunnelStateJSON($0) }
+
+      case "switchSplitTunnelPolicy":
+        guard let arguments = call.arguments as? [String: Any], let policy = arguments["policy"] as? String else {
+          result(FlutterError(code: "INVALID_ARGUMENTS", message: "Missing policy", details: nil))
+          return
+        }
+        self.splitTunnelCall(result: result) { MobileSwitchSplitTunnelPolicy(policy, $0) }
+
+      case "clearSplitTunnelApps":
+        self.splitTunnelCall(result: result) { MobileClearSplitTunnelApps($0) }
+
+      case "normalizeSplitTunnelWebsite":
+        guard let arguments = call.arguments as? [String: Any], let input = arguments["input"] as? String else {
+          result(FlutterError(code: "INVALID_ARGUMENTS", message: "Missing website", details: nil))
+          return
+        }
+        self.splitTunnelCall(result: result) { MobileNormalizeSplitTunnelWebsite(input, $0) }
 
       // Server Selection
       case "getLanternAvailableServers":
@@ -349,6 +372,10 @@ class MethodHandler {
         let data = call.arguments as? [String: Any]
         let enabled = data?["enabled"] as? Bool ?? false
         self.setBlockAdsEnabled(result: result, enabled: enabled)
+      case "setSnapshotPolling":
+        let data = call.arguments as? [String: Any]
+        let on = data?["on"] as? Bool ?? false
+        self.setSnapshotPolling(result: result, on: on)
 
       case "isPeerProxyEnabled":
         Task {
@@ -459,12 +486,6 @@ class MethodHandler {
       case "installedApps":
         self.installedApps(result: result)
 
-      case "isSplitTunnelingEnabled":
-        Task.detached {
-          let enabled = MobileIsSplitTunnelingEnabled()
-          await MainActor.run { result(enabled) }
-        }
-
       case "disableSplitTunneling":
         self.disableSplitTunneling(result: result)
 
@@ -481,14 +502,6 @@ class MethodHandler {
         let filterType: String = requireArg(call: call, name: "filterType", result: result)!
         let value: String = requireArg(call: call, name: "value", result: result)!
         self.removeSplitTunnelItem(result: result, filterType: filterType, value: value)
-
-      case "addAllItems":
-        let value: String = requireArg(call: call, name: "value", result: result)!
-        self.addAllItemsToSplitTunnel(result: result, value: value)
-
-      case "removeAllItems":
-        let value: String = requireArg(call: call, name: "value", result: result)!
-        self.removeItemsToSplitTunnel(result: result, value: value)
 
       // Smart routing
       case "setRoutingMode":
@@ -574,10 +587,9 @@ class MethodHandler {
     opts.deviceid = ""
     opts.appVersion =
       Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+    // Release builds leave logLevel empty so Go picks the build-type default.
     #if DEBUG
       opts.logLevel = "trace"
-    #else
-      opts.logLevel = "info"
     #endif
     opts.telemetryConsent = FilePath.isTelemetryEnabled()
     opts.env = environment
@@ -845,6 +857,32 @@ class MethodHandler {
       await MainActor.run {
         result(data)
       }
+    }
+  }
+
+  private func getUsageStats(result: @escaping FlutterResult) {
+    Task {
+      var error: NSError?
+      let data = MobileGetUsageStats(&error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "FETCH_USAGE_STATS_FAILED")
+        return
+      }
+      await MainActor.run {
+        result(data)
+      }
+    }
+  }
+
+  private func resetUsageStats(result: @escaping FlutterResult) {
+    Task {
+      var error: NSError?
+      MobileResetUsageStats(&error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "RESET_USAGE_STATS_FAILED")
+        return
+      }
+      await self.replyOK(result)
     }
   }
 
@@ -1328,15 +1366,15 @@ class MethodHandler {
     }
   }
 
-  func getSplitTunnelState(result: @escaping FlutterResult) {
+  private func splitTunnelCall<T>(result: @escaping FlutterResult, _ call: @escaping (NSErrorPointer) -> T) {
     Task {
       var error: NSError?
-      let json = MobileGetSplitTunnelStateJSON(&error)
+      let response = call(&error)
       if let error {
-        await self.handleFlutterError(error, result: result, code: "GET_SPLIT_TUNNEL_STATE_ERROR")
+        await self.handleFlutterError(error, result: result, code: "SPLIT_TUNNEL_ERROR")
         return
       }
-      await MainActor.run { result(json) }
+      await MainActor.run { result(response) }
     }
   }
 
@@ -1509,6 +1547,20 @@ class MethodHandler {
       return "[]"
     }
     return json
+  }
+
+  func setSnapshotPolling(result: @escaping FlutterResult, on: Bool) {
+    Task {
+      var error: NSError?
+      MobileSetSnapshotPolling(on, &error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "SET_SNAPSHOT_POLLING_ERROR")
+        return
+      }
+      await MainActor.run {
+        result("ok")
+      }
+    }
   }
 
   func setBlockAdsEnabled(result: @escaping FlutterResult, enabled: Bool) {
@@ -1831,33 +1883,6 @@ class MethodHandler {
       await MainActor.run {
         result("ok")
       }
-    }
-  }
-
-  func addAllItemsToSplitTunnel(result: @escaping FlutterResult, value: String) {
-    Task.detached {
-      var error: NSError?
-      MobileAddSplitTunnelItems(value, &error)
-      if let err = error {
-        await self.handleFlutterError(
-          err, result: result, code: "ADD_ALL_SPLIT_TUNNEL_ITEMS_FAILED")
-        return
-      }
-      await MainActor.run { result("ok") }
-
-    }
-  }
-
-  func removeItemsToSplitTunnel(result: @escaping FlutterResult, value: String) {
-    Task.detached {
-      var error: NSError?
-      MobileRemoveSplitTunnelItems(value, &error)
-      if let err = error {
-        await self.handleFlutterError(
-          err, result: result, code: "REMOVE_ALL_SPLIT_TUNNEL_ITEMS_FAILED")
-        return
-      }
-      await MainActor.run { result("ok") }
     }
   }
 

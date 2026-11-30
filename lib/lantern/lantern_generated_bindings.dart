@@ -180,6 +180,17 @@ class LanternBindings {
   late final _cancelDepolyment = _cancelDepolymentPtr
       .asFunction<ffi.Pointer<ffi.Char> Function()>();
 
+  ffi.Pointer<ffi.Char> clearSplitTunnelApps() {
+    return _clearSplitTunnelApps();
+  }
+
+  late final _clearSplitTunnelAppsPtr =
+      _lookup<ffi.NativeFunction<ffi.Pointer<ffi.Char> Function()>>(
+        'clearSplitTunnelApps',
+      );
+  late final _clearSplitTunnelApps = _clearSplitTunnelAppsPtr
+      .asFunction<ffi.Pointer<ffi.Char> Function()>();
+
   ffi.Pointer<ffi.Char> clearTunnelCache() {
     return _clearTunnelCache();
   }
@@ -509,6 +520,17 @@ class LanternBindings {
   late final _getSplitTunnelState = _getSplitTunnelStatePtr
       .asFunction<ffi.Pointer<ffi.Char> Function()>();
 
+  ffi.Pointer<ffi.Char> getUsageStats() {
+    return _getUsageStats();
+  }
+
+  late final _getUsageStatsPtr =
+      _lookup<ffi.NativeFunction<ffi.Pointer<ffi.Char> Function()>>(
+        'getUsageStats',
+      );
+  late final _getUsageStats = _getUsageStatsPtr
+      .asFunction<ffi.Pointer<ffi.Char> Function()>();
+
   ffi.Pointer<ffi.Char> getUserData() {
     return _getUserData();
   }
@@ -748,6 +770,21 @@ class LanternBindings {
         >
       >('logout');
   late final _logout = _logoutPtr
+      .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<ffi.Char>)>();
+
+  ffi.Pointer<ffi.Char> normalizeSplitTunnelWebsite(
+    ffi.Pointer<ffi.Char> inputC,
+  ) {
+    return _normalizeSplitTunnelWebsite(inputC);
+  }
+
+  late final _normalizeSplitTunnelWebsitePtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(ffi.Pointer<ffi.Char>)
+        >
+      >('normalizeSplitTunnelWebsite');
+  late final _normalizeSplitTunnelWebsite = _normalizeSplitTunnelWebsitePtr
       .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<ffi.Char>)>();
 
   ffi.Pointer<ffi.Char> oAuthDeviceLimitCallback(
@@ -1007,6 +1044,17 @@ class LanternBindings {
         )
       >();
 
+  ffi.Pointer<ffi.Char> resetUsageStats() {
+    return _resetUsageStats();
+  }
+
+  late final _resetUsageStatsPtr =
+      _lookup<ffi.NativeFunction<ffi.Pointer<ffi.Char> Function()>>(
+        'resetUsageStats',
+      );
+  late final _resetUsageStats = _resetUsageStatsPtr
+      .asFunction<ffi.Pointer<ffi.Char> Function()>();
+
   ffi.Pointer<ffi.Char> revokeServerManagerInvite(
     ffi.Pointer<ffi.Char> _ip,
     ffi.Pointer<ffi.Char> _port,
@@ -1116,6 +1164,17 @@ class LanternBindings {
         'setSmartRoutingEnabled',
       );
   late final _setSmartRoutingEnabled = _setSmartRoutingEnabledPtr
+      .asFunction<ffi.Pointer<ffi.Char> Function(int)>();
+
+  ffi.Pointer<ffi.Char> setSnapshotPolling(int on) {
+    return _setSnapshotPolling(on);
+  }
+
+  late final _setSnapshotPollingPtr =
+      _lookup<ffi.NativeFunction<ffi.Pointer<ffi.Char> Function(ffi.Int)>>(
+        'setSnapshotPolling',
+      );
+  late final _setSnapshotPolling = _setSnapshotPollingPtr
       .asFunction<ffi.Pointer<ffi.Char> Function(int)>();
 
   ffi.Pointer<ffi.Char> setSplitTunnelingEnabled(int enabled) {
@@ -1413,6 +1472,19 @@ class LanternBindings {
               ffi.Pointer<ffi.Char>,
             )
           >();
+
+  ffi.Pointer<ffi.Char> switchSplitTunnelPolicy(ffi.Pointer<ffi.Char> policyC) {
+    return _switchSplitTunnelPolicy(policyC);
+  }
+
+  late final _switchSplitTunnelPolicyPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(ffi.Pointer<ffi.Char>)
+        >
+      >('switchSplitTunnelPolicy');
+  late final _switchSplitTunnelPolicy = _switchSplitTunnelPolicyPtr
+      .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<ffi.Char>)>();
 
   ffi.Pointer<ffi.Char> updateConfig() {
     return _updateConfig();

@@ -6,7 +6,9 @@ import 'package:lantern/core/models/app_data.dart';
 import 'package:lantern/core/models/app_event.dart';
 import 'package:lantern/core/models/available_servers.dart';
 import 'package:lantern/core/models/server_location.dart';
+import 'package:lantern/core/models/split_tunnel_state.dart';
 import 'package:lantern/core/models/datacap_info.dart';
+import 'package:lantern/core/models/usage_stats.dart';
 import 'package:lantern/core/models/lantern_status.dart';
 import 'package:lantern/core/models/macos_extension_state.dart';
 import 'package:lantern/core/models/plan_data.dart';
@@ -133,6 +135,10 @@ abstract class LanternCoreService {
   /// rather than synthesizing an idle status.
   Future<Either<Failure, String>> getPeerStatusJSON();
 
+  /// Switches the backend's unbounded-snapshot and peer-snapshot events
+  /// between once a second (on) and every 30 seconds (off, where they start).
+  Future<Either<Failure, Unit>> setSnapshotPolling(bool on);
+
   /// Runs one helper-invite operation in the Go core (lantern-core/helper)
   /// and returns its JSON result, which is `{"error": code}` on failure.
   /// [args] carries invite links and names: never log it.
@@ -225,19 +231,17 @@ abstract class LanternCoreService {
     String value,
   );
 
-  Future<Either<Failure, Unit>> addAllItems(
-    SplitTunnelFilterType type,
-    List<String> value,
+  Future<Either<Failure, SplitTunnelState>> getSplitTunnelState();
+
+  Future<Either<Failure, SplitTunnelState>> switchSplitTunnelPolicy(
+    String policy,
   );
 
-  Future<Either<Failure, Unit>> removeAllItems(
-    SplitTunnelFilterType type,
-    List<String> value,
-  );
+  Future<Either<Failure, SplitTunnelState>> clearSplitTunnelApps();
+
+  Future<Either<Failure, String>> normalizeSplitTunnelWebsite(String input);
 
   Future<Either<Failure, Unit>> setSplitTunnelingEnabled(bool enabled);
-
-  Future<Either<Failure, bool>> isSplitTunnelingEnabled();
 
   Future<Either<Failure, Unit>> reportIssue(
     String email,
@@ -295,15 +299,17 @@ abstract class LanternCoreService {
 
   Future<Either<Failure, DataCapUsageResponse>> getDataCapInfo();
 
+  /// The on-device byte totals per VPN path; never sent anywhere.
+  Future<Either<Failure, UsageStats>> getUsageStats();
+
+  Future<Either<Failure, Unit>> resetUsageStats();
+
   Future<Either<Failure, UserResponseModel>> logout(String email);
 
   //Change email
   /// Verifies the account password without mutating anything. Used to gate
   /// the change-email flow before the user enters a new email.
-  Future<Either<Failure, String>> verifyPassword(
-    String email,
-    String password,
-  );
+  Future<Either<Failure, String>> verifyPassword(String email, String password);
 
   Future<Either<Failure, String>> startChangeEmail(
     String newEmail,

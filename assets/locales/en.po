@@ -307,17 +307,11 @@ msgstr "Automatic mode"
 msgid "manual"
 msgstr "Manual"
 
-msgid "enter_url_or_ip"
-msgstr "Enter URL or IP Address"
-
 msgid "installed_apps"
 msgstr "Installed Apps"
 
 msgid "add_executable"
-msgstr "Add executable"
-
-msgid "windows_executable_bypass_hint"
-msgstr "Choose the actual game or app .exe to bypass the VPN. Selecting a launcher does not include programs it starts."
+msgstr "Add .exe"
 
 msgid "select_windows_executable"
 msgstr "Select an app's .exe file, other than Lantern, on this computer."
@@ -333,9 +327,6 @@ msgstr "Search Websites"
 
 msgid "mode"
 msgstr "Mode"
-
-msgid "use_commas"
-msgstr "Use commas to separate multiple URLs"
 
 msgid "deep_link_expired"
 msgstr "This link has expired. Please request a new one."
@@ -693,6 +684,33 @@ msgstr "Subscribe"
 msgid "checkout"
 msgstr "Checkout"
 
+msgid "payment_method_credit_card"
+msgstr "Credit Card"
+
+msgid "payment_method_alipay"
+msgstr "Alipay"
+
+msgid "payment_method_wechatpay"
+msgstr "WeChat Pay"
+
+msgid "billed_monthly_cancel_anytime"
+msgstr "Billed every month. Cancel anytime."
+
+msgid "billed_yearly_cancel_anytime"
+msgstr "Billed every year. Cancel anytime."
+
+msgid "billed_every_two_years_cancel_anytime"
+msgstr "Billed every two years. Cancel anytime."
+
+msgid "renews_automatically_cancel_anytime"
+msgstr "Renews automatically. Cancel anytime."
+
+msgid "price_per_month"
+msgstr "%s/month"
+
+msgid "no_payment_methods_available"
+msgstr "No payment methods are available right now. Please try again later."
+
 msgid "vpn_may_be_needed"
 msgstr "VPN may be needed"
 
@@ -948,6 +966,18 @@ msgstr "Testing…"
 msgid "latency_unreachable"
 msgstr "Unreachable"
 
+msgid "unreachable_server_title"
+msgstr "This location looks unreachable"
+
+msgid "unreachable_server_body"
+msgstr "Lantern's recent connection tests to %s failed from your network. If you connect anyway, Lantern may show Connected while nothing loads. Smart Location picks a working server for you."
+
+msgid "unreachable_server_connect_anyway"
+msgstr "Connect Anyway"
+
+msgid "pinned_server_unreachable"
+msgstr "%s looks unreachable from your network. Tap to choose another location."
+
 msgid "join_my_private_server"
 msgstr "Join My Lantern Private Server"
 
@@ -1094,12 +1124,6 @@ msgstr "Thanks for your feedback!"
 
 msgid "no_apps_selected"
 msgstr "No apps selected"
-
-msgid "deselect_all"
-msgstr "Deselect All"
-
-msgid "select_all"
-msgstr "Select All"
 
 msgid "no_websites_selected"
 msgstr "No websites selected"
@@ -1368,8 +1392,21 @@ msgstr "All traffic through VPN"
 msgid "smart_routing_description"
 msgstr "Smart Routing uses region-specific rules to automatically send traffic that needs the VPN through Lantern. All other traffic goes direct for speed and reliability."
 
-msgid "add_apps_websites_bypass_vpn"
-msgstr "Add apps & websites to bypass the VPN"
+msgid "proxyless"
+msgstr "Try Direct First"
+
+# The label over the Try Direct First card on Routing Mode.
+msgid "smart_routing_options"
+msgstr "Smart Routing options"
+
+msgid "proxyless_reaches_blocked"
+msgstr "Reaches blocked sites directly when possible"
+
+msgid "smart_routing_direct_description"
+msgstr "Smart Routing uses region-specific rules so only traffic that needs the VPN goes through Lantern. With Try Direct First on, Lantern first tries a direct connection, and uses the VPN if that fails."
+
+msgid "failed_to_update_proxyless"
+msgstr "Couldn't update Try Direct First"
 
 msgid "lantern_pro_license_applied"
 msgstr "Your Lantern Pro License will be applied to your existing account"
@@ -1730,18 +1767,6 @@ msgstr "These logs may include your email, IP address, device identifiers, and t
 msgid "share_logs_anyway"
 msgstr "Share Logs"
 
-msgid "bypass_all_warning_title"
-msgstr "Add all apps to the bypass list?"
-
-msgid "bypass_all_warning_body"
-msgstr "This includes browsers like %s. Apps on the bypass list connect directly, without Lantern's protection. In countries that block certain websites, some sites will stop loading."
-
-msgid "add_all_except_browsers"
-msgstr "Add All Except Browsers"
-
-msgid "add_all_anyway"
-msgstr "Add All Anyway"
-
 msgid "bypass_app_first_time_title"
 msgstr "Bypass the VPN for this app?"
 
@@ -1900,6 +1925,84 @@ msgstr "Direct connection unavailable: %s"
 
 msgid "view_advanced_stats"
 msgstr "View advanced stats"
+
+msgid "split_tunnel_off"
+msgstr "Off"
+
+msgid "split_tunnel_bypass"
+msgstr "Bypass"
+
+msgid "split_tunnel_include_only"
+msgstr "Include only"
+
+msgid "split_tunnel_description"
+msgstr "Choose how apps and websites connect"
+
+msgid "split_tunnel_mode"
+msgstr "Split tunnel mode:"
+
+msgid "split_tunnel_bypass_description"
+msgstr "Selected apps and sites skip Lantern"
+
+msgid "split_tunnel_include_description"
+msgstr "Only selected apps and sites use Lantern"
+
+msgid "split_tunnel_switch_include"
+msgstr "Switch to Include only?"
+
+msgid "split_tunnel_switch_bypass"
+msgstr "Switch to Bypass?"
+
+msgid "split_tunnel_switch_include_body"
+msgstr "Only the apps and sites on your Include only lists will use Lantern. Everything else, including your browser, will connect directly without protection. While those lists are empty, everything uses Lantern. Your Bypass lists are kept for when you switch back."
+
+msgid "split_tunnel_switch_bypass_body"
+msgstr "The apps and sites on your Bypass lists will connect directly. Everything else will use Lantern. Your Include only lists are kept for when you switch back."
+
+msgid "split_tunnel_switch"
+msgstr "Switch"
+
+msgid "split_tunnel_app_count_one"
+msgstr "1 App"
+
+msgid "split_tunnel_app_count"
+msgstr "%d Apps"
+
+msgid "split_tunnel_site_count_one"
+msgstr "1 Site"
+
+msgid "split_tunnel_site_count"
+msgstr "%d Sites"
+
+msgid "apps_using_vpn"
+msgstr "Apps using the VPN (%d)"
+
+msgid "websites_using_vpn"
+msgstr "Websites using the VPN (%d)"
+
+msgid "split_tunnel_load_failed"
+msgstr "Could not load split tunneling. Please try again."
+
+msgid "split_tunnel_update_failed"
+msgstr "Could not update split tunneling. Please try again."
+
+msgid "split_tunnel_unavailable"
+msgstr "Unavailable"
+
+msgid "split_tunnel_enter_website"
+msgstr "Enter a website or URL"
+
+msgid "split_tunnel_website_placeholder"
+msgstr "Enter URL or *.ir"
+
+msgid "split_tunnel_wildcard_hint"
+msgstr "Add *.ir to match every .ir site at once. Works for *.cn, *.ru, etc. Separate multiple sites with commas."
+
+msgid "split_tunnel_invalid_website"
+msgstr "Enter a valid website or URL. Wildcards must start with *. and IP addresses are not supported."
+
+msgid "split_tunnel_website_duplicate"
+msgstr "%s is already added."
 
 msgid "error_occurred"
 msgstr "An error occurred. Please try again."
@@ -2139,6 +2242,29 @@ msgstr "Lantern does not manage or monitor Personal Proxies. Only invite someone
 msgid "invite_trust_message_three"
 msgstr "You can remove them any time from Manage Private Locations."
 
+# The checkbox in the trust dialogs when they gate an action; Continue
+# enables once it is checked.
+msgid "trust_understand_risks"
+msgstr "I understand the risks"
+
+# One line at the top of Become a Personal Proxy, before "Learn more.".
+msgid "help_friend_trust_warning"
+msgstr "Only help people you trust."
+
+# The trust dialog on Become a Personal Proxy: shown before the request is
+# sent, and from the note's Learn more.
+msgid "help_friend_trust_title"
+msgstr "Trust the person you help"
+
+msgid "help_friend_trust_message_one"
+msgstr "To the websites they visit, their traffic will look like it came from your connection. If they do something illegal, it could be traced to you. Only help people you trust."
+
+msgid "help_friend_trust_message_two"
+msgstr "Lantern does not manage or monitor Personal Proxies."
+
+msgid "help_friend_trust_message_three"
+msgstr "You can remove the connection any time from the Action Mode tab."
+
 # %s is a number of hours.
 msgid "invite_expires"
 msgstr "Expires in %s hours"
@@ -2206,18 +2332,17 @@ msgstr "Can't reach %s right now. Switched to Your personal proxies."
 msgid "personal_proxy_fallback_auto"
 msgstr "Can't reach %s right now. Switched to Smart Location."
 
-# Title of the card that tells a volunteer what being someone's Personal Proxy involves.
-msgid "become_means_title"
-msgstr "What being a Personal Proxy means"
+# Shown on the home screen under the friend the user selected as their Personal Proxy, while Lantern is first connecting to them. Keep it short.
+msgid "personal_proxy_path_connecting"
+msgstr "Connecting…"
 
-msgid "become_means_traffic_seen"
-msgstr "A friend asked for your help. When Action Mode is on, they reach the open internet through your connection. You could see which sites they visit, but not what they do on them."
+# Shown on the home screen under the friend the user selected as their Personal Proxy, when the connection to them just dropped and Lantern is trying again. Keep it short.
+msgid "personal_proxy_path_reconnecting"
+msgstr "Reconnecting…"
 
-msgid "become_means_seen"
-msgstr "They can see when you're connected. Only accept invites from people you know."
-
-msgid "become_means_remove"
-msgstr "Remove the connection any time."
+# Shown on the home screen under the friend the user selected as their Personal Proxy, when Lantern hasn't been able to connect to them for a while. The friend may still be online, so this must not say they are offline. Keep it short.
+msgid "personal_proxy_path_unavailable"
+msgstr "Unavailable"
 
 # Title of the card with the invite link and name fields.
 msgid "help_friend_form_title"
@@ -2424,3 +2549,93 @@ msgstr "Open on another device"
 
 msgid "open_on_another_device_hint"
 msgstr "This TV has no web browser. Scan the code or type the address on your phone or computer."
+
+msgid "clear"
+msgstr "Clear"
+
+# Settings row and title of the screen showing how much data went each way
+# through the VPN.
+msgid "usage_stats"
+msgstr "Usage stats"
+
+# Usage stats screen: tab showing this calendar month's totals.
+msgid "usage_stats_this_month"
+msgstr "This month"
+
+# Usage stats screen: tab showing totals since counting started.
+msgid "usage_stats_all_time"
+msgstr "All time"
+
+# Usage stats screen, All time tab. %s is a date, e.g. "Nov 3, 2026".
+msgid "usage_stats_since"
+msgstr "Since %s"
+
+# Usage stats screen: label above the total of all the paths below it.
+msgid "usage_stats_total"
+msgstr "Total"
+
+# Usage stats screen. %s %s are amounts of data, e.g. "1.2 MB", sent then
+# received.
+msgid "usage_stats_up_down"
+msgstr "%s sent · %s received"
+
+# Usage stats screen: under "Try Direct First", the blocked sites Lantern
+# reached directly instead of through a VPN server.
+msgid "usage_stats_proxyless_description"
+msgstr "Blocked sites reached directly using anti-censorship techniques, without a VPN server"
+
+# Usage stats screen: shown under "Lantern Servers" when the user has a daily
+# data cap. Only traffic through Lantern's servers counts toward it.
+msgid "usage_stats_lantern_data_cap"
+msgstr "Counts toward your daily data cap"
+
+# Usage stats screen: under "Lantern Servers".
+msgid "usage_stats_lantern_description"
+msgstr "Through Lantern's VPN servers"
+
+# Usage stats screen: label for traffic through Personal Proxies, friends who
+# share their connection with this user.
+msgid "usage_stats_personal"
+msgstr "Personal Proxies"
+
+# Usage stats screen: under "Personal Proxies".
+msgid "usage_stats_personal_description"
+msgstr "Through friends sharing their connection with you"
+
+# Usage stats screen: under "Private Servers".
+msgid "usage_stats_private_description"
+msgstr "Through servers you set up or added yourself"
+
+# Usage stats screen: label for traffic that did not go through the VPN.
+msgid "usage_stats_direct"
+msgstr "Outside the VPN"
+
+# Usage stats screen: under "Outside the VPN".
+msgid "usage_stats_direct_description"
+msgstr "Sent around the VPN by Smart Routing or Split Tunneling"
+
+# Usage stats screen: privacy note at the bottom.
+msgid "usage_stats_privacy"
+msgstr "These stats are kept on this device and are never sent to Lantern."
+
+# Usage stats screen: button that clears the stats.
+msgid "usage_stats_reset"
+msgstr "Reset stats"
+
+# Title of the dialog confirming Reset stats.
+msgid "usage_stats_reset_title"
+msgstr "Reset usage stats?"
+
+# Body of the dialog confirming Reset stats.
+msgid "usage_stats_reset_body"
+msgstr "This month's and all-time totals on this device go back to zero. This can't be undone."
+
+# Confirm button in the Reset stats dialog.
+msgid "usage_stats_reset_confirm"
+msgstr "Reset"
+
+msgid "usage_stats_reset_failed"
+msgstr "Couldn't reset usage stats"
+
+msgid "usage_stats_load_failed"
+msgstr "Couldn't load usage stats"

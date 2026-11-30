@@ -99,6 +99,9 @@ func SetQAEnvOverrides(outboundSocks, tz string) error {
 // will see (in practice both derive from LanternVpnService.opts()), otherwise
 // the early values silently override.
 func InitLogging(dataDir, logDir, logLevel string) error {
+	if logLevel == "" {
+		logLevel = lanterncore.DefaultLogLevel()
+	}
 	_, err := utils.RunOffCgoStack(func() (struct{}, error) {
 		return struct{}{}, common.Init(dataDir, logDir, logLevel)
 	})
@@ -183,6 +186,15 @@ func SetPeerShareEnabled(enabled bool) error {
 	slog.Info("peer-share: SetPeerShareEnabled", "enabled", enabled)
 	return withCore(func(c lanterncore.Core) error {
 		return c.SetPeerShareEnabled(enabled)
+	})
+}
+
+// SetSnapshotPolling switches the sharing snapshot events between their fast
+// and idle rates.
+func SetSnapshotPolling(on bool) error {
+	return withCore(func(c lanterncore.Core) error {
+		c.SetSnapshotPolling(on)
+		return nil
 	})
 }
 
@@ -815,6 +827,14 @@ func GetDataCapInfo() (string, error) {
 	return withCoreR(func(c lanterncore.Core) (string, error) { return c.DataCapInfo() })
 }
 
+func GetUsageStats() (string, error) {
+	return withCoreR(func(c lanterncore.Core) (string, error) { return c.UsageStats() })
+}
+
+func ResetUsageStats() error {
+	return withCore(func(c lanterncore.Core) error { return c.ResetUsageStats() })
+}
+
 // Email Recovery Methods
 // This will start the email recovery process by sending a recovery code to the user's email
 func StartRecoveryByEmail(email string) error {
@@ -944,8 +964,28 @@ func GetSplitTunnelItems(filterType string) (string, error) {
 
 func GetSplitTunnelStateJSON() (string, error) {
 	return withCoreR(func(c lanterncore.Core) (string, error) {
-		return c.GetSplitTunnelItems()
+		return c.GetSplitTunnelState()
 	})
+}
+
+// SwitchSplitTunnelPolicy changes the policy and brings back that policy's lists.
+func SwitchSplitTunnelPolicy(policy string) (string, error) {
+	return withCoreR(func(c lanterncore.Core) (string, error) { return c.SwitchSplitTunnelPolicy(policy) })
+}
+
+// ClearSplitTunnelApps removes all selected apps but keeps websites.
+func ClearSplitTunnelApps() (string, error) {
+	return withCoreR(func(c lanterncore.Core) (string, error) { return c.ClearSplitTunnelApps() })
+}
+
+// NormalizeSplitTunnelWebsite validates a website and returns its stored form.
+func NormalizeSplitTunnelWebsite(input string) (string, error) {
+	return withCoreR(func(c lanterncore.Core) (string, error) { return c.NormalizeSplitTunnelWebsite(input) })
+}
+
+// RestartVPN restarts the active tunnel.
+func RestartVPN() error {
+	return withCore(func(c lanterncore.Core) error { return c.RestartVPN() })
 }
 
 // Developer-mode bindings.

@@ -60,12 +60,18 @@ class _Router extends routes.AppRouter {
   final pushed = <PageRouteInfo>[];
   int rootPops = 0;
   int pops = 0;
+  RoutePredicate? popTarget;
 
   @override
   void pop<T extends Object?>([T? result]) => pops++;
 
   @override
   void popUntilRoot() => rootPops++;
+
+  @override
+  void popUntil(RoutePredicate predicate, {bool scoped = true}) {
+    popTarget = predicate;
+  }
 
   @override
   Future<T?> push<T extends Object?>(
@@ -625,12 +631,21 @@ void main() {
     },
   );
 
-  for (final origin in [AuthFlow.signUp, AuthFlow.lanternProLicense]) {
+  for (final origin in [
+    AuthFlow.signUp,
+    AuthFlow.renewSubscription,
+    AuthFlow.lanternProLicense,
+  ]) {
     testWidgets('binding resumes ${origin.name} without restarting signup', (
       tester,
     ) async {
       const licenseKey = 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY';
-      service.user = _user(_placeholder, registered: false, userLevel: 'free');
+      final renewing = origin == AuthFlow.renewSubscription;
+      service.user = _user(
+        _placeholder,
+        registered: renewing,
+        userLevel: renewing ? 'pro' : 'free',
+      );
       container.read(paymentSessionProvider.notifier).markRedirectInitiated();
       await mount(tester, AddEmail(authFlow: origin, licenseKey: licenseKey));
       await tester.enterText(find.byType(TextFormField), _email);
@@ -671,8 +686,20 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('ok'.i18n));
       await tester.pumpAndSettle();
-      expect(router.rootPops, 1);
-      if (origin == AuthFlow.signUp) {
+      if (renewing) {
+        expect(router.rootPops, 0);
+        final stopsAt = router.popTarget!;
+        for (final name in [pages.Plans.name, pages.AddEmail.name]) {
+          final route = MaterialPageRoute<void>(
+            settings: RouteSettings(name: name),
+            builder: (_) => const SizedBox.shrink(),
+          );
+          expect(stopsAt(route), name == pages.Plans.name);
+        }
+      } else {
+        expect(router.rootPops, 1);
+      }
+      if (origin != AuthFlow.lanternProLicense) {
         final checkout =
             router.pushed.last.args as pages.ChoosePaymentMethodArgs;
         expect(checkout.email, _email);

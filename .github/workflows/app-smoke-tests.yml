@@ -23,6 +23,8 @@ on:
         options:
           - vpn-smoke # connect/disconnect smoke only (validates the public IP changes) — the fast confidence check
           - vpn-lifecycle # macOS: reconnects, forced descriptor fallback, and failed-start recovery
+          - split-tunnel # Windows: app/website routing; Android: native per-app VPN capture
+          - app-split-tunneling # macOS: verify excluded-app traffic through the signed extension
           - split-tunnel-apps # Windows: exact executable rules for launcher-spawned programs
           - auth-smoke # auth flows only (sign-in/up, recovery, deletion) against the smoke roster
           - auto-update # desktop: install a lower signed fixture and update it from the isolated staging feed
@@ -67,10 +69,10 @@ jobs:
   validate-inputs:
     runs-on: ubuntu-latest
     steps:
-      - name: Validate VPN lifecycle selection
-        if: ${{ inputs.tests == 'vpn-lifecycle' && inputs.platforms != 'macos' }}
+      - name: Validate macOS smoke selection
+        if: ${{ contains(fromJSON('["vpn-lifecycle", "app-split-tunneling"]'), inputs.tests) && inputs.platforms != 'macos' }}
         run: |
-          echo '::error title=Invalid smoke selection::vpn-lifecycle requires platforms=macos'
+          echo '::error title=Invalid smoke selection::Selected smoke test requires platforms=macos'
           exit 2
       - name: Validate auto-update selection
         if: ${{ inputs.tests == 'auto-update' && !contains(fromJSON('["all", "macos", "windows"]'), inputs.platforms) }}
@@ -82,6 +84,11 @@ jobs:
         if: ${{ inputs.tests == 'split-tunnel-apps' && inputs.platforms != 'windows' }}
         run: |
           echo '::error title=Invalid smoke selection::split-tunnel-apps requires platforms=windows'
+          exit 2
+      - name: Validate split-tunnel selection
+        if: ${{ inputs.tests == 'split-tunnel' && !contains(fromJSON('["all", "windows", "android"]'), inputs.platforms) }}
+        run: |
+          echo '::error title=Invalid smoke selection::split-tunnel requires platforms=all, windows, or android'
           exit 2
 
   # Android builds its own versioned APKs and runs on Firebase Test Lab, so it
@@ -96,16 +103,32 @@ jobs:
     secrets: inherit
     with:
       test_target: >-
-        ${{ (inputs.tests || 'all') == 'vpn-smoke'
+        ${{ inputs.tests == 'split-tunnel'
+            && 'lib/main.dart'
+            || (inputs.tests || 'all') == 'vpn-smoke'
             && 'integration_test/vpn/android_vpn_smoke_test.dart'
             || (inputs.tests || 'all') == 'auth-smoke'
             && 'integration_test/auth/auth_smoke_test.dart'
             || 'integration_test/android_all_e2e_test.dart' }}
       devices: >-
-        ${{ contains(fromJSON('["vpn-smoke", "auth-smoke"]'), inputs.tests || 'all')
+        ${{ contains(fromJSON('["vpn-smoke", "auth-smoke", "split-tunnel"]'), inputs.tests || 'all')
             && 'model=MediumPhone.arm,version=33,locale=en,orientation=portrait'
             || '' }}
       flaky_attempts: ${{ (inputs.tests || 'all') == 'all' && '2' || '' }}
+      instrumentation_args: ${{ inputs.tests == 'split-tunnel' && 'class=org.getlantern.lantern.SplitTunnelCaptureTest' || '' }}
+
+  # The native capture test drives the VPN itself, so it can't share the e2e
+  # suite's instrumentation session; `all` runs it as its own Test Lab job.
+  android-split-tunnel:
+    needs: validate-inputs
+    if: ${{ contains(fromJSON('["all", "android", ""]'), inputs.platforms) && (inputs.tests || 'all') == 'all' }}
+    uses: ./.github/workflows/firebase-test-lab.yml
+    secrets: inherit
+    with:
+      test_target: lib/main.dart
+      devices: model=MediumPhone.arm,version=33,locale=en,orientation=portrait
+      instrumentation_args: class=org.getlantern.lantern.SplitTunnelCaptureTest
+      results_name: split-tunnel
 
   prepare:
     needs: validate-inputs
@@ -149,7 +172,7 @@ jobs:
   # to the optional suites: vpn-smoke leaves them off, `all` turns them on.
   linux:
     needs: prepare
-    if: ${{ contains(fromJSON('["all", "linux", ""]'), inputs.platforms) && !contains(fromJSON('["auto-update", "payment-smoke"]'), inputs.tests || 'all') }}
+    if: ${{ contains(fromJSON('["all", "linux", ""]'), inputs.platforms) && !contains(fromJSON('["auto-update", "payment-smoke", "split-tunnel"]'), inputs.tests || 'all') }}
     uses: ./.github/workflows/build-linux.yml
     secrets: inherit
     with:
@@ -173,6 +196,7 @@ jobs:
       build_type: nightly
       installer_base_name: ${{ needs.prepare.outputs.installer_base_name }}
       runner_label: lantern-macos-smoke
+      flutter_target: ${{ inputs.tests == 'app-split-tunneling' && 'integration_test/vpn/macos_app_split_tunneling_smoke_test.dart' || '' }}
       vpn_lifecycle_smoke: ${{ inputs.tests == 'vpn-lifecycle' }}
       enable_ip_check: true
       run_connect_smoke: ${{ !contains(fromJSON('["payment-smoke", "auth-smoke"]'), inputs.tests || 'all') }}
@@ -190,7 +214,8 @@ jobs:
 
   windows:
     needs: prepare
-    if: ${{ contains(fromJSON('["all", "windows", ""]'), inputs.platforms) && inputs.tests != 'auto-update' }}
+    # payment-smoke runs only in windows-payment below.
+    if: ${{ contains(fromJSON('["all", "windows", ""]'), inputs.platforms) && !contains(fromJSON('["auto-update", "payment-smoke"]'), inputs.tests || 'all') }}
     uses: ./.github/workflows/build-windows.yml
     secrets: inherit
     with:
@@ -199,11 +224,29 @@ jobs:
       installer_base_name: ${{ needs.prepare.outputs.installer_base_name }}
       skip_signing: true
       force_full_tunnel_smoke: true
-      run_connect_smoke: ${{ !contains(fromJSON('["payment-smoke", "auth-smoke", "split-tunnel-apps"]'), inputs.tests || 'all') }}
+      enable_ip_check: ${{ inputs.tests == 'split-tunnel' }}
+      run_connect_smoke: ${{ !contains(fromJSON('["payment-smoke", "auth-smoke", "split-tunnel-apps", "split-tunnel"]'), inputs.tests || 'all') }}
       run_auth_smoke: ${{ contains(fromJSON('["all", "auth-smoke"]'), inputs.tests || 'all') }}
-      run_split_tunnel_website_smoke: ${{ (inputs.tests || 'all') == 'all' }}
-      run_split_tunnel_apps_smoke: ${{ contains(fromJSON('["all", "split-tunnel-apps"]'), inputs.tests || 'all') }}
-      run_payment_smoke: ${{ contains(fromJSON('["all", "payment-smoke"]'), inputs.tests || 'all') }}
+      run_split_tunnel_website_smoke: ${{ contains(fromJSON('["all", "split-tunnel"]'), inputs.tests || 'all') }}
+      run_split_tunnel_apps_smoke: ${{ contains(fromJSON('["all", "split-tunnel-apps", "split-tunnel"]'), inputs.tests || 'all') }}
+      run_payment_smoke: false
+
+  # Payment smoke gets its own job so another suite failing in the windows job
+  # can't hide a broken checkout.
+  windows-payment:
+    needs: prepare
+    if: ${{ contains(fromJSON('["all", "windows", ""]'), inputs.platforms) && contains(fromJSON('["all", "payment-smoke"]'), inputs.tests || 'all') }}
+    uses: ./.github/workflows/build-windows.yml
+    secrets: inherit
+    with:
+      version: ${{ needs.prepare.outputs.version }}
+      build_type: nightly
+      installer_base_name: ${{ needs.prepare.outputs.installer_base_name }}
+      skip_signing: true
+      package_installer: false
+      run_installer_smoke: false
+      run_connect_smoke: false
+      run_payment_smoke: true
 
   windows-auto-update:
     needs: validate-inputs

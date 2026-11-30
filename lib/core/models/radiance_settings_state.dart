@@ -10,7 +10,6 @@ import 'package:lantern/core/common/app_eum.dart';
 class RadianceSettingsState {
   final bool blockAds;
   final RoutingMode routingMode;
-  final bool splitTunneling;
   final bool telemetry;
   final bool peerProxy;
   // Local opt-in for the broflake / Unbounded widget proxy. Separate
@@ -20,31 +19,35 @@ class RadianceSettingsState {
   // The VPN settings tile uses BOTH to decide whether to show the
   // "On — tap to view" subtitle.
   final bool unboundedEnabled;
+  // Under Smart Routing, try sites directly before the VPN. On unless the
+  // user turns it off, like radiance's own default; the server's flag
+  // decides whether it does anything.
+  final bool proxyless;
 
   const RadianceSettingsState({
     this.blockAds = false,
     this.routingMode = RoutingMode.full,
-    this.splitTunneling = false,
     this.telemetry = false,
     this.peerProxy = false,
     this.unboundedEnabled = false,
+    this.proxyless = true,
   });
 
   RadianceSettingsState copyWith({
     bool? blockAds,
     RoutingMode? routingMode,
-    bool? splitTunneling,
     bool? telemetry,
     bool? peerProxy,
     bool? unboundedEnabled,
+    bool? proxyless,
   }) {
     return RadianceSettingsState(
       blockAds: blockAds ?? this.blockAds,
       routingMode: routingMode ?? this.routingMode,
-      splitTunneling: splitTunneling ?? this.splitTunneling,
       telemetry: telemetry ?? this.telemetry,
       peerProxy: peerProxy ?? this.peerProxy,
       unboundedEnabled: unboundedEnabled ?? this.unboundedEnabled,
+      proxyless: proxyless ?? this.proxyless,
     );
   }
 
@@ -54,18 +57,18 @@ class RadianceSettingsState {
       other is RadianceSettingsState &&
           blockAds == other.blockAds &&
           routingMode == other.routingMode &&
-          splitTunneling == other.splitTunneling &&
           telemetry == other.telemetry &&
           peerProxy == other.peerProxy &&
-          unboundedEnabled == other.unboundedEnabled;
+          unboundedEnabled == other.unboundedEnabled &&
+          proxyless == other.proxyless;
 
   @override
   int get hashCode => Object.hash(
-        blockAds,
-        routingMode,
-        splitTunneling,
-        telemetry,
-        peerProxy,
-        unboundedEnabled,
-      );
+    blockAds,
+    routingMode,
+    telemetry,
+    peerProxy,
+    unboundedEnabled,
+    proxyless,
+  );
 }

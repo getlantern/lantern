@@ -8,6 +8,7 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/services/app_purchase.dart';
 import 'package:lantern/core/services/injection_container.dart';
+import 'package:lantern/core/telemetry/telemetry.dart';
 import 'package:lantern/core/utils/screen_utils.dart';
 import 'package:lantern/core/widgets/app_rich_text.dart';
 import 'package:lantern/core/widgets/loading_indicator.dart';
@@ -112,6 +113,12 @@ class _PlansState extends ConsumerState<Plans>
                 padding: EdgeInsets.only(left: context.isSmallDevice ? 16 : 0),
                 child: plansState.when(
                   data: (data) {
+                    if (data.plans.isEmpty) {
+                      return Text(
+                        'plans_fetch_error'.i18n,
+                        style: textTheme.labelLarge,
+                      );
+                    }
                     return PlansListView(data: data);
                   },
                   loading: () {
@@ -125,9 +132,9 @@ class _PlansState extends ConsumerState<Plans>
                           style: textTheme.labelLarge,
                         ),
                         AppTextButton(
-                          label: 'Try again',
+                          label: 'retry'.i18n,
                           onPressed: () {
-                            ref.read(plansProvider.notifier).fetchPlans();
+                            ref.read(plansProvider.notifier).retryFetchPlans();
                           },
                         ),
                       ],
@@ -144,6 +151,9 @@ class _PlansState extends ConsumerState<Plans>
                   buttonKey: const Key('plans.cta'),
                   label: 'get_lantern_pro'.i18n,
                   isTaller: true,
+                  enabled:
+                      !plansState.hasError &&
+                      (plansState.value?.plans.isNotEmpty ?? false),
                   onPressed: onGetLanternProTap,
                 ),
               ),
@@ -336,9 +346,14 @@ class _PlansState extends ConsumerState<Plans>
     );
   }
 
+  String get _checkoutEmail {
+    final user = ref.read(homeProvider).value?.legacyUserData;
+    return user != null && user.hasUsableEmail ? user.email : '';
+  }
+
   void _openProLicense() {
     final appSetting = ref.read(appSettingProvider);
-    final email = ref.read(userEmailProvider);
+    final email = _checkoutEmail;
     if (appSetting.userLoggedIn && email.isNotEmpty) {
       appRouter.push(LanternProLicense(email: email, code: ''));
       return;
@@ -444,16 +459,26 @@ class _PlansState extends ConsumerState<Plans>
   }
 
   void onGetLanternProTap() {
-    final userSelectedPlan = ref.read(plansProvider.notifier).getSelectedPlan();
+    final userSelectedPlan = ref
+        .read(plansProvider.notifier)
+        .currentSelectedPlan;
+    if (userSelectedPlan == null) {
+      appLogger.warning(
+        'Get Lantern Pro tapped with no plan from the current list',
+      );
+      return;
+    }
     appLogger.info(
       'Get Lantern Pro button tapped with plan: ${userSelectedPlan.id}',
     );
 
     final appSetting = ref.read(appSettingProvider);
     final isPro = ref.read(isUserProProvider);
+    final needsEmailBinding =
+        ref.read(homeProvider).value?.hasLegacyPlaceholderEmail ?? false;
 
-    /// Pro user coming to renew — send directly to payment screen by platform
-    if (appSetting.userLoggedIn && isPro) {
+    // A legacy Pro account can renew before the client marks it as logged in.
+    if (isPro && (appSetting.userLoggedIn || needsEmailBinding)) {
       appLogger.info('Pro user renewal flow, routing by platform');
       _renewalFlowByPlatform(userSelectedPlan);
       return;
@@ -503,8 +528,11 @@ class _PlansState extends ConsumerState<Plans>
   }
 
   void _pushRenewalPaymentScreen() {
-    final user = ref.read(homeProvider).value;
-    final email = user!.legacyUserData.email;
+    final email = _checkoutEmail;
+    if (email.isEmpty) {
+      appRouter.push(AddEmail(authFlow: AuthFlow.renewSubscription));
+      return;
+    }
     appRouter.push(
       ChoosePaymentMethod(email: email, authFlow: AuthFlow.renewSubscription),
     );
@@ -521,11 +549,20 @@ class _PlansState extends ConsumerState<Plans>
     // to the affiliate at acknowledgment. Empty when no code is applied.
     final couponCode = ref.read(referralProvider).code;
     final payments = ref.read(paymentProvider.notifier);
+    final store = Platform.isIOS ? 'app_store' : 'play_store';
+    trackEvent(CheckoutEvent.started, {'provider': store, 'plan': plan.id});
     final result = await payments.startInAppPurchaseFlow(
       planId: plan.id,
       couponCode: couponCode,
-      onSuccess: (purchase) => processPurchase(purchase, plan),
+      onSuccess: (purchase) {
+        trackEvent(CheckoutEvent.storePurchased, {'provider': store});
+        processPurchase(purchase, plan);
+      },
       onError: (error) {
+        trackEvent(CheckoutEvent.failed, {
+          'provider': store,
+          'reason': 'store_error',
+        });
         ref.read(paymentSessionProvider.notifier).clearRedirect();
         if (!mounted) return;
         context.hideLoadingDialog();
@@ -533,6 +570,12 @@ class _PlansState extends ConsumerState<Plans>
         appLogger.error('Error subscribing to plan: $error');
       },
     );
+    if (result.isLeft()) {
+      trackEvent(CheckoutEvent.failed, {
+        'provider': store,
+        'reason': 'start_error',
+      });
+    }
     if (!mounted) return;
     result.fold((error) {
       ref.read(paymentSessionProvider.notifier).clearRedirect();
@@ -565,10 +608,8 @@ class _PlansState extends ConsumerState<Plans>
 
   void signUpFlow() {
     final appSetting = ref.read(appSettingProvider);
-    if (appSetting.userLoggedIn) {
-      final user = ref.read(homeProvider).value;
-      final email = user!.legacyUserData.email;
-
+    final email = _checkoutEmail;
+    if (appSetting.userLoggedIn && email.isNotEmpty) {
       /// User is logged in but not pro — account created but purchase not completed or plan expired
       appRouter.push(
         ChoosePaymentMethod(email: email, authFlow: AuthFlow.renewSubscription),

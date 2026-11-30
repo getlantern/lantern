@@ -5,6 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:lantern/core/common/common.dart';
 
 class AppDialog {
+  /// How long a button's callback waits after the dialog closes.
+  static const actionDelay = Duration(milliseconds: 400);
+
   static Future<void> show({
     required BuildContext context,
     Widget? header,
@@ -87,10 +90,7 @@ class AppDialog {
                     // when shown outside appRouter (e.g. widget tests).
                     Navigator.of(context).pop();
                     if (onPrimaryPressed != null) {
-                      Future.delayed(
-                        const Duration(milliseconds: 400),
-                        onPrimaryPressed,
-                      );
+                      Future.delayed(actionDelay, onPrimaryPressed);
                     }
                   },
                 ),
@@ -107,10 +107,7 @@ class AppDialog {
                       }
                       Navigator.of(context).pop();
                       if (onSecondaryPressed != null) {
-                        Future.delayed(
-                          const Duration(milliseconds: 400),
-                          onSecondaryPressed,
-                        );
+                        Future.delayed(actionDelay, onSecondaryPressed);
                       }
                     },
                   ),
@@ -225,10 +222,11 @@ class AppDialog {
     required Widget content,
     required List<Widget> action,
     EdgeInsetsGeometry? actionPadding,
+    bool barrierDismissible = false,
   }) {
     return showDialog<void>(
       context: context,
-      barrierDismissible: false,
+      barrierDismissible: barrierDismissible,
       builder: (context) {
         focusFirstOnTv(context);
         return AlertDialog(
@@ -314,6 +312,33 @@ class AppDialog {
       onPrimaryPressed: () {
         confirmed = true;
         Navigator.of(context, rootNavigator: true).pop();
+      },
+      secondaryLabel: 'cancel'.i18n,
+    );
+    return confirmed;
+  }
+
+  /// Warns before pinning a server whose probes keep failing. Resolves true
+  /// only when the user chooses to connect anyway.
+  static Future<bool> unreachableServerDialog({
+    required BuildContext context,
+    required String location,
+  }) async {
+    var confirmed = false;
+    // The caller's context can be disposed while the dialog is open.
+    final navigator = Navigator.of(context, rootNavigator: true);
+    await show(
+      context: context,
+      header: Center(child: AppImage(path: AppImagePaths.warning, height: 45)),
+      centeredTitle: true,
+      scrollable: true,
+      title: 'unreachable_server_title'.i18n,
+      body: 'unreachable_server_body'.i18n.fill([location]),
+      primaryLabel: 'unreachable_server_connect_anyway'.i18n,
+      dismissOnPrimary: false,
+      onPrimaryPressed: () {
+        confirmed = true;
+        navigator.pop();
       },
       secondaryLabel: 'cancel'.i18n,
     );

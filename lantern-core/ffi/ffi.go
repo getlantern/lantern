@@ -127,7 +127,7 @@ func setup(_logDir, _dataDir, _locale, _env *C.char, logP, appsP, statusP, priva
 			Locale:           locale,
 			Env:              env,
 			Deviceid:         "",
-			LogLevel:         lanterncore.DefaultLogLevel,
+			LogLevel:         lanterncore.DefaultLogLevel(),
 			TelemetryConsent: consent == 1,
 		}
 		// Desktop has no debug-build signal here, so staging stands in for it.
@@ -397,6 +397,35 @@ func getDataCapInfo() *C.char {
 			return SendError(err)
 		}
 		return C.CString(info)
+	})
+}
+
+//export getUsageStats
+func getUsageStats() *C.char {
+	return runOnGoStack(func() *C.char {
+		c, errStr := requireCore()
+		if errStr != nil {
+			return errStr
+		}
+		usage, err := c.UsageStats()
+		if err != nil {
+			return SendError(err)
+		}
+		return C.CString(usage)
+	})
+}
+
+//export resetUsageStats
+func resetUsageStats() *C.char {
+	return runOnGoStack(func() *C.char {
+		c, errStr := requireCore()
+		if errStr != nil {
+			return errStr
+		}
+		if err := c.ResetUsageStats(); err != nil {
+			return SendError(err)
+		}
+		return C.CString("ok")
 	})
 }
 
@@ -1530,6 +1559,18 @@ func setSmartRoutingEnabled(enabled C.int) *C.char {
 	})
 }
 
+//export setSnapshotPolling
+func setSnapshotPolling(on C.int) *C.char {
+	return runOnGoStack(func() *C.char {
+		c, errStr := requireCore()
+		if errStr != nil {
+			return errStr
+		}
+		c.SetSnapshotPolling(on != 0)
+		return C.CString("ok")
+	})
+}
+
 //export isSmartRoutingEnabled
 func isSmartRoutingEnabled() C.int {
 	c, _ := requireCore()
@@ -1690,11 +1731,58 @@ func getSplitTunnelState() *C.char {
 		if errStr != nil {
 			return errStr
 		}
-		s, err := c.GetSplitTunnelItems()
+		s, err := c.GetSplitTunnelState()
 		if err != nil {
 			return SendError(err)
 		}
 		return C.CString(s)
+	})
+}
+
+//export switchSplitTunnelPolicy
+func switchSplitTunnelPolicy(policyC *C.char) *C.char {
+	policy := C.GoString(policyC)
+	return runOnGoStack(func() *C.char {
+		c, errStr := requireCore()
+		if errStr != nil {
+			return errStr
+		}
+		state, err := c.SwitchSplitTunnelPolicy(policy)
+		if err != nil {
+			return SendError(err)
+		}
+		return C.CString(state)
+	})
+}
+
+//export clearSplitTunnelApps
+func clearSplitTunnelApps() *C.char {
+	return runOnGoStack(func() *C.char {
+		c, errStr := requireCore()
+		if errStr != nil {
+			return errStr
+		}
+		state, err := c.ClearSplitTunnelApps()
+		if err != nil {
+			return SendError(err)
+		}
+		return C.CString(state)
+	})
+}
+
+//export normalizeSplitTunnelWebsite
+func normalizeSplitTunnelWebsite(inputC *C.char) *C.char {
+	input := C.GoString(inputC)
+	return runOnGoStack(func() *C.char {
+		c, errStr := requireCore()
+		if errStr != nil {
+			return errStr
+		}
+		value, err := c.NormalizeSplitTunnelWebsite(input)
+		if err != nil {
+			return SendError(err)
+		}
+		return C.CString(value)
 	})
 }
 

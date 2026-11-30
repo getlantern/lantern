@@ -50,7 +50,7 @@ class _OnboardingState extends ConsumerState<Onboarding> {
     if (personalProxies && pageIndex.value == 1) {
       personalProxiesSeen.value = true;
     }
-    final actionModePage = PlatformUtils.isIOS ? 2 : 3;
+    const actionModePage = 3;
     // On macOS the network extension is the flow's last step, with its own
     // dot, the first time the app runs. Decided once: the flag is cleared as
     // onboarding finishes.
@@ -61,9 +61,7 @@ class _OnboardingState extends ConsumerState<Onboarding> {
         ? ref.watch(macosExtensionProvider)
         : null;
     final lastPage =
-        (PlatformUtils.isIOS ? 1 : 2) +
-        (showActionMode.value ? 1 : 0) +
-        (extensionPage ? 1 : 0);
+        2 + (showActionMode.value ? 1 : 0) + (extensionPage ? 1 : 0);
     final onExtensionPage = extensionPage && pageIndex.value == lastPage;
     final completing = useRef(false);
 
@@ -191,8 +189,7 @@ class _OnboardingState extends ConsumerState<Onboarding> {
                       personalProxies: personalProxies,
                       actionMode: showActionMode.value,
                     ),
-                    if (!PlatformUtils.isIOS)
-                      slide3(context, selectedRouteMode),
+                    slide3(context, selectedRouteMode),
                     if (showActionMode.value) const OnboardingActionModePage(),
                     if (extensionPage)
                       OnboardingExtensionPage(
@@ -250,38 +247,43 @@ class _OnboardingState extends ConsumerState<Onboarding> {
   Widget slide3(BuildContext context, ValueNotifier<RoutingMode> selectedMode) {
     final textTheme = TextTheme.of(context);
 
-    return Column(
-      children: <Widget>[
-        SizedBox(height: 24.0),
-        Text(
-          'choose_your_routing_mode'.i18n,
-          style: textTheme.headlineSmall!.copyWith(color: context.textPrimary),
-        ),
-        SizedBox(height: 24.0),
-        AppFocusable(
-          onActivate: () => selectedMode.value = RoutingMode.smart,
-          borderRadius: BorderRadius.circular(16.0),
-          child: RouteModeContainer(
-            mode: RoutingMode.smart,
-            isSelected: selectedMode.value == RoutingMode.smart,
+    // Scrolls rather than clips at large text sizes.
+    return SingleChildScrollView(
+      child: Column(
+        children: <Widget>[
+          SizedBox(height: 24.0),
+          Text(
+            'choose_your_routing_mode'.i18n,
+            style: textTheme.headlineSmall!.copyWith(
+              color: context.textPrimary,
+            ),
           ),
-        ),
-        SizedBox(height: 16.0),
-        AppFocusable(
-          onActivate: () => selectedMode.value = RoutingMode.full,
-          borderRadius: BorderRadius.circular(16.0),
-          child: RouteModeContainer(
-            mode: RoutingMode.full,
-            isSelected: selectedMode.value == RoutingMode.full,
+          SizedBox(height: 24.0),
+          AppFocusable(
+            onActivate: () => selectedMode.value = RoutingMode.smart,
+            borderRadius: BorderRadius.circular(16.0),
+            child: RouteModeContainer(
+              mode: RoutingMode.smart,
+              isSelected: selectedMode.value == RoutingMode.smart,
+            ),
           ),
-        ),
-        Spacer(),
-        InfoRow(
-          minTileHeight: 35,
-          text: 'change_anytime_in_routing_mode_settings'.i18n,
-        ),
-        SizedBox(height: 40),
-      ],
+          SizedBox(height: 16.0),
+          AppFocusable(
+            onActivate: () => selectedMode.value = RoutingMode.full,
+            borderRadius: BorderRadius.circular(16.0),
+            child: RouteModeContainer(
+              mode: RoutingMode.full,
+              isSelected: selectedMode.value == RoutingMode.full,
+            ),
+          ),
+          SizedBox(height: 24.0),
+          InfoRow(
+            minTileHeight: 35,
+            text: 'change_anytime_in_routing_mode_settings'.i18n,
+          ),
+          SizedBox(height: 40),
+        ],
+      ),
     );
   }
 }
@@ -327,28 +329,19 @@ class OnboardingDifferentPage extends StatelessWidget {
           ),
           SizedBox(height: 24.0),
           OnboardingFeatureRow(
-            icon: AppImage(
-              path: AppImagePaths.smartRouteMode,
-              useThemeColor: false,
-            ),
+            icon: OnboardingIconTile(path: AppImagePaths.route),
             title: 'smart_routing_mode'.i18n,
             description: 'region_specific_routing_description'.i18n,
           ),
           SizedBox(height: 24.0),
           OnboardingFeatureRow(
-            icon: AppImage(
-              path: AppImagePaths.advanceProtocol,
-              useThemeColor: false,
-            ),
+            icon: OnboardingIconTile(path: AppImagePaths.advanceProtocolIcon),
             title: 'advanced_protocols'.i18n,
             description: 'advanced_protocols_description'.i18n,
           ),
           SizedBox(height: 24.0),
           OnboardingFeatureRow(
-            icon: AppImage(
-              path: AppImagePaths.privateServerIntro,
-              useThemeColor: false,
-            ),
+            icon: OnboardingIconTile(path: AppImagePaths.server),
             title: 'private_servers'.i18n,
             description: 'private_servers_description'.i18n,
           ),
@@ -372,7 +365,7 @@ class OnboardingDifferentPage extends StatelessWidget {
           ],
           SizedBox(height: 24.0),
           OnboardingFeatureRow(
-            icon: AppImage(path: AppImagePaths.nonProfit, useThemeColor: false),
+            icon: OnboardingIconTile(path: AppImagePaths.nonProfitIcon),
             title: 'nonprofit_mission'.i18n,
             description: 'built_by_nonprofit'.i18n,
           ),
@@ -401,14 +394,10 @@ class OnboardingExtensionPage extends StatelessWidget {
     return MacOSExtensionWatcher(
       key: const Key('onboarding.network_extension'),
       onReady: onReady,
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.only(
-            top: 24.0,
-            bottom: onboardingIndicatorSpace,
-          ),
-          child: MacOSExtensionContent(state: state),
-        ),
+      // From the top, as the other pages; the content has its own top gap.
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: onboardingIndicatorSpace),
+        child: MacOSExtensionContent(state: state),
       ),
     );
   }

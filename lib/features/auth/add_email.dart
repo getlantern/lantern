@@ -4,13 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
-import 'package:lantern/core/utils/deeplink_utils.dart';
-import 'package:lantern/core/widgets/oauth_login.dart';
 import 'package:lantern/core/keys/app_keys.dart';
 import 'package:lantern/core/models/user.dart';
+import 'package:lantern/core/utils/deeplink_utils.dart';
+import 'package:lantern/core/widgets/oauth_login.dart';
 import 'package:lantern/features/auth/provider/auth_notifier.dart';
 import 'package:lantern/features/home/provider/app_setting_notifier.dart';
-
 import 'package:lantern/features/home/provider/home_notifier.dart';
 
 @RoutePage(name: 'AddEmail')
@@ -42,6 +41,11 @@ class _AddEmailState extends ConsumerState<AddEmail> {
   UserResponseModel? _loadedUser(AsyncValue<UserResponseModel> account) =>
       account.isLoading || account.hasError ? null : account.asData?.value;
 
+  bool _isRegisteredWithEmail(UserResponseModel? user) =>
+      user != null &&
+      user.legacyUserData.unpassRegistered &&
+      user.legacyUserData.email.isNotEmpty;
+
   bool get _isBindLegacyEmailFlow =>
       widget.authFlow == AuthFlow.bindLegacyEmail ||
       (_loadedUser(ref.read(homeProvider))?.hasLegacyPlaceholderEmail ?? false);
@@ -50,11 +54,10 @@ class _AddEmailState extends ConsumerState<AddEmail> {
   Widget build(BuildContext context) {
     final emailController = useTextEditingController();
     useListenable(emailController);
-    // Account type determines whether this binds an existing account or signs up.
     final account = ref.watch(homeProvider);
     final user = _loadedUser(account);
-    final isUserRegistered = user?.legacyUserData.unpassRegistered ?? false;
     final currentEmail = user?.legacyUserData.email ?? '';
+    final isUserRegistered = _isRegisteredWithEmail(user);
     final isChangeEmailFlow = widget.authFlow == AuthFlow.changeEmail;
     final isBindLegacyEmailFlow = _isBindLegacyEmailFlow;
 
@@ -301,10 +304,8 @@ class _AddEmailState extends ConsumerState<AddEmail> {
         appLogger.debug('Starting change email flow');
         startChangeEmailFlow(email);
       } else {
-        if (user.legacyUserData.unpassRegistered) {
-          ///This mean user is already registered
-          /// plan is expired or user are creating new account with same email
-          /// by pass signup flow and start forgot password flow
+        if (_isRegisteredWithEmail(user)) {
+          // An existing email can use password recovery to continue signup.
           startForgotPasswordFlow(email);
           appLogger.info(
             "User already registered, starting forgot password flow",
@@ -411,7 +412,7 @@ class _AddEmailState extends ConsumerState<AddEmail> {
   ) async {
     final user = _loadedUser(ref.read(homeProvider));
     if (user == null ||
-        user.legacyUserData.unpassRegistered ||
+        _isRegisteredWithEmail(user) ||
         _isBindLegacyEmailFlow) {
       return;
     }
@@ -430,7 +431,7 @@ class _AddEmailState extends ConsumerState<AddEmail> {
           context.hideLoadingDialog();
           ref.read(homeProvider.notifier).updateUserData(response);
           appLogger.debug(
-            'OAuth login successful, for user email  ${response.legacyUserData.email}, userD ${response.legacyID}, updating app settings with token and provider: ${type.name}',
+            'OAuth login successful, updating app settings with token and provider: ${type.name}',
           );
 
           ref.read(appSettingProvider.notifier).setUserLoggedIn(true);
