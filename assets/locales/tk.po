@@ -977,8 +977,11 @@ msgstr "Hususy serwerler"
 msgid "fastest_server"
 msgstr "Iň çalt serwer"
 
-msgid "latency_testing"
-msgstr "Barlanýar…"
+msgid "latency_untested"
+msgstr "Entek barlanmady"
+
+msgid "latency_check_failed"
+msgstr "Soňky barlag şowsuz boldy"
 
 msgid "latency_unreachable"
 msgstr "Elýeterli däl"
@@ -2498,7 +2501,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "Muňa garamazdan birikdir"
 
 msgid "pinned_server_unreachable"
-msgstr "Siziň toruňyzdan %s elýeterli däl ýaly görünýär. Başga ýerleşiş saýlamak üçin basyň."
+msgstr "Siziň toruňyzdan %s elýeterli däl ýaly görünýär."
+
+msgid "use_smart_location"
+msgstr "Akylly ýerleşişi ulan"
 
 msgid "proxyless"
 msgstr "Ilki göni synanyş"

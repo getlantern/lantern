@@ -4,8 +4,7 @@ import 'package:lantern/core/widgets/expansion_chevron.dart';
 
 import '../../core/common/common.dart';
 
-/// A status dot plus the probe round trip ("42 ms"), "Testing…", or
-/// "Unreachable", for the trailing edge of a server list row.
+/// Displays the latest probe result at the trailing edge of a server row.
 class LatencyIndicator extends StatelessWidget {
   final LatencyStatus status;
 
@@ -19,9 +18,14 @@ class LatencyIndicator extends StatelessWidget {
         '$ms ms',
         context.textSecondary,
       ),
-      LatencyTesting() => (
+      LatencyUntested() => (
         context.statusNeutralBgDot,
-        'latency_testing'.i18n,
+        'latency_untested'.i18n,
+        context.textSecondary,
+      ),
+      LatencyCheckFailed() => (
+        context.statusWarningBgDot,
+        'latency_check_failed'.i18n,
         context.textSecondary,
       ),
       LatencyUnreachable() => (
@@ -30,11 +34,10 @@ class LatencyIndicator extends StatelessWidget {
         context.statusErrorText,
       ),
     };
-    final style = Theme.of(
-      context,
-    ).textTheme.labelMedium!.copyWith(color: textColor);
+    final style = Theme.of(context).textTheme.labelMedium!
+        .copyWith(color: textColor);
 
-    Widget labelWidget = Text(label, style: style);
+    final Widget labelWidget;
     if (status is LatencyMeasured) {
       // The app font has no tabular figures and latencies run 2 to 4 digits,
       // so give every label the widest one's width to keep the dots in a column.
@@ -48,6 +51,25 @@ class LatencyIndicator extends StatelessWidget {
         child: Text(label, style: style, textAlign: TextAlign.end),
       );
       widest.dispose();
+    } else {
+      // ListTile lays out the trailing widget before the city name. Leave
+      // room for both when a translated probe result is long.
+      labelWidget = ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: MediaQuery.sizeOf(context).width / 4,
+        ),
+        child: Tooltip(
+          message: label,
+          excludeFromSemantics: true,
+          child: Text(
+            label,
+            style: style,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+          ),
+        ),
+      );
     }
 
     return Row(

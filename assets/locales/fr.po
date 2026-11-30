@@ -872,8 +872,11 @@ msgstr "Serveurs privés"
 msgid "fastest_server"
 msgstr "Serveur le plus rapide"
 
-msgid "latency_testing"
-msgstr "Test en cours…"
+msgid "latency_untested"
+msgstr "Pas encore testé"
+
+msgid "latency_check_failed"
+msgstr "Échec du dernier test"
 
 msgid "latency_unreachable"
 msgstr "Injoignable"
@@ -2495,7 +2498,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "Se connecter quand même"
 
 msgid "pinned_server_unreachable"
-msgstr "%s semble inaccessible depuis votre réseau. Appuyez pour choisir un autre emplacement."
+msgstr "%s semble inaccessible depuis votre réseau."
+
+msgid "use_smart_location"
+msgstr "Utiliser l’emplacement intelligent"
 
 msgid "proxyless"
 msgstr "Connexion directe d'abord"

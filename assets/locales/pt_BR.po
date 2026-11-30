@@ -996,8 +996,11 @@ msgstr "Servidores Privados"
 msgid "fastest_server"
 msgstr "Servidor Mais Rápido"
 
-msgid "latency_testing"
-msgstr "Testando…"
+msgid "latency_untested"
+msgstr "Ainda não testado"
+
+msgid "latency_check_failed"
+msgstr "O último teste falhou"
 
 msgid "latency_unreachable"
 msgstr "Inacessível"
@@ -2528,7 +2531,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "Conectar mesmo assim"
 
 msgid "pinned_server_unreachable"
-msgstr "%s parece inacessível pela sua rede. Toque para escolher outra localização."
+msgstr "%s parece inacessível pela sua rede."
+
+msgid "use_smart_location"
+msgstr "Usar Localização Inteligente"
 
 msgid "proxyless"
 msgstr "Tentar direto primeiro"

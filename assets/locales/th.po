@@ -978,8 +978,11 @@ msgstr "เซิร์ฟเวอร์ส่วนตัว"
 msgid "fastest_server"
 msgstr "เซิร์ฟเวอร์ที่เร็วที่สุด"
 
-msgid "latency_testing"
-msgstr "กำลังทดสอบ…"
+msgid "latency_untested"
+msgstr "ยังไม่ได้ทดสอบ"
+
+msgid "latency_check_failed"
+msgstr "การทดสอบครั้งล่าสุดไม่สำเร็จ"
 
 msgid "latency_unreachable"
 msgstr "เข้าถึงไม่ได้"
@@ -2485,7 +2488,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "เชื่อมต่อต่อไป"
 
 msgid "pinned_server_unreachable"
-msgstr "ดูเหมือนว่าจะเข้าถึง %s จากเครือข่ายของคุณไม่ได้ แตะเพื่อเลือกตำแหน่งอื่น"
+msgstr "ดูเหมือนว่าจะเข้าถึง %s จากเครือข่ายของคุณไม่ได้"
+
+msgid "use_smart_location"
+msgstr "ใช้ตำแหน่งอัจฉริยะ"
 
 msgid "proxyless"
 msgstr "ลองเชื่อมต่อตรงก่อน"

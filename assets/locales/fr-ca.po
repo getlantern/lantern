@@ -303,8 +303,11 @@ msgstr "Ajouter un mot de passe au compte"
 msgid "have_a_password_sign_in"
 msgstr "Vous avez un mot de passe? Connexion"
 
-msgid "latency_testing"
-msgstr "Test en cours…"
+msgid "latency_untested"
+msgstr "Pas encore testé"
+
+msgid "latency_check_failed"
+msgstr "Échec du dernier test"
 
 msgid "latency_unreachable"
 msgstr "Injoignable"
@@ -2335,7 +2338,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "Se connecter quand même"
 
 msgid "pinned_server_unreachable"
-msgstr "%s semble inaccessible depuis votre réseau. Touchez pour choisir un autre emplacement."
+msgstr "%s semble inaccessible depuis votre réseau."
+
+msgid "use_smart_location"
+msgstr "Utiliser l’emplacement intelligent"
 
 msgid "help_friend_trust_message_two"
 msgstr "Lantern ne gère ni ne surveille les mandataires personnels."

@@ -990,8 +990,11 @@ msgstr "निजी सर्वर"
 msgid "fastest_server"
 msgstr "सबसे तेज़ सर्वर"
 
-msgid "latency_testing"
-msgstr "परीक्षण हो रहा है…"
+msgid "latency_untested"
+msgstr "अभी तक जाँच नहीं हुई"
+
+msgid "latency_check_failed"
+msgstr "पिछली जाँच विफल रही"
 
 msgid "latency_unreachable"
 msgstr "पहुँच से बाहर"
@@ -2516,7 +2519,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "फिर भी कनेक्ट करें"
 
 msgid "pinned_server_unreachable"
-msgstr "आपके नेटवर्क से %s तक पहुंचना संभव नहीं लगता। कोई दूसरी लोकेशन चुनने के लिए टैप करें।"
+msgstr "आपके नेटवर्क से %s तक पहुंचना संभव नहीं लगता।"
+
+msgid "use_smart_location"
+msgstr "स्मार्ट लोकेशन इस्तेमाल करें"
 
 msgid "proxyless"
 msgstr "पहले सीधे कोशिश करें"

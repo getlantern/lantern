@@ -8,6 +8,8 @@ import 'package:lantern/core/widgets/info_row.dart';
 import 'package:lantern/features/vpn/provider/available_servers_notifier.dart';
 import 'package:lantern/features/vpn/provider/server_location_notifier.dart';
 import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
+import 'package:lantern/features/vpn/server_selection.dart'
+    show selectSmartLocation;
 
 /// How often probe results are reloaded while a pinned server is in use.
 /// Nothing else refreshes them while the home screen is showing.
@@ -35,13 +37,13 @@ final pinnedServerUnreachableProvider = Provider<bool>((ref) {
   return server?.isProbedUnreachable ?? false;
 });
 
-/// Home screen note that the pinned server has turned unreachable. Tapping it
-/// opens the server list.
+/// Offers to switch to Smart Location when the user's pinned server is failing.
 class PinnedServerWarning extends HookConsumerWidget {
   const PinnedServerWarning({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final switching = useState(false);
     final pinnedTag = ref.watch(pinnedLanternServerTagProvider);
     useEffect(() {
       if (pinnedTag == null) return null;
@@ -65,13 +67,40 @@ class PinnedServerWarning extends HookConsumerWidget {
     final location = ref.watch(
       serverLocationProvider.select((s) => s.displayName),
     );
+    final message = 'pinned_server_unreachable'.i18n.fill([location]);
+
+    Future<void> switchToSmartLocation() async {
+      if (switching.value) return;
+      switching.value = true;
+      try {
+        await selectSmartLocation(context, ref, returnHome: false);
+      } finally {
+        if (context.mounted) switching.value = false;
+      }
+    }
+
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: InfoRow(
         key: const Key('home.pinned_server_unreachable'),
         icon: AppImage(path: AppImagePaths.warning, color: context.borderError),
-        text: 'pinned_server_unreachable'.i18n.fill([location]),
-        onPressed: () => appRouter.push(const ServerSelection()),
+        text: message,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              message,
+              style: Theme.of(context).textTheme.bodyMedium!
+                  .copyWith(color: context.textSecondary),
+            ),
+            AppTextButton(
+              key: const Key('home.use_smart_location'),
+              label: 'use_smart_location'.i18n,
+              padding: EdgeInsets.zero,
+              onPressed: switching.value ? null : switchToSmartLocation,
+            ),
+          ],
+        ),
       ),
     );
   }
