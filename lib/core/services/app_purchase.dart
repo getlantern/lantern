@@ -332,10 +332,12 @@ class AppPurchase {
           if (products.isEmpty || !needed.every(available.contains)) {
             throw StateError('Store SKUs do not cover the requested plans');
           }
-          return (
-            products: products,
-            prices: await _resolveStorePrices(products, bases),
-          );
+          final prices = await _resolveStorePrices(products, bases);
+          // An applied code must discount every plan it advertises.
+          if (includeOffers && !needed.every((f) => _isDiscounted(prices[f]))) {
+            throw StateError('Store did not confirm a discount on every plan');
+          }
+          return (products: products, prices: prices);
         }
       } on StateError {
         rethrow;
@@ -381,6 +383,10 @@ class AppPurchase {
     );
     return Map.fromIterables(selected.keys, prices);
   }
+
+  static bool _isDiscounted(StorePrice? price) =>
+      price != null &&
+      (price.offerPhases.isNotEmpty || price.amount < price.regularAmount);
 
   void _clearStorePrices() {
     if (_storePrices.isEmpty) return;

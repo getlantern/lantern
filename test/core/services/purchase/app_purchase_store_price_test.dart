@@ -176,36 +176,58 @@ void main() {
     ]);
   });
 
-  test('quotes the regular price when the user is ineligible', () async {
+  test('rejects an affiliate code when the user is ineligible', () async {
     final checked = <String>[];
     final purchases = build(
       [base, affiliate],
       eligibility: (id) async {
         checked.add(id);
-        return false;
+        return id != '1y_sub_affiliate';
       },
     );
+    await purchases.fetchSubscriptions();
 
-    await purchases.fetchSubscriptions(includeOffers: true);
+    await expectLater(
+      purchases.fetchSubscriptions(includeOffers: true),
+      throwsStateError,
+    );
 
     expect(checked, ['1y_sub_affiliate']);
-    final price = purchases.storePriceFor('1y-inr-9')!;
-    expect(price.formatted, '₹4,999.00');
-    expect(price.regular, price.formatted);
-    expect(price.offerPhases, isEmpty);
+    // The public catalog stays in place for checkout.
+    expect(purchases.productsLoaded.value, isTrue);
+    expect(purchases.storePriceFor('1y-inr-9')!.formatted, '₹4,999.00');
   });
 
-  test('quotes the regular price when eligibility is unknown', () async {
+  test('rejects an affiliate code when eligibility is unknown', () async {
     final purchases = build([
       base,
       affiliate,
     ], eligibility: (_) async => throw Exception('storekit down'));
 
+    await expectLater(
+      purchases.fetchSubscriptions(includeOffers: true),
+      throwsStateError,
+    );
+
+    expect(purchases.storePriceFor('1y-inr-9'), isNull);
+  });
+
+  test('accepts an ineligible affiliate SKU that is itself cheaper', () async {
+    final publicPlan = _sk2Product(
+      '1y_sub',
+      price: 5999,
+      displayedPrice: '₹5,999.00',
+    );
+    final purchases = build([
+      publicPlan,
+      affiliate,
+    ], eligibility: (_) async => false);
+
     await purchases.fetchSubscriptions(includeOffers: true);
 
-    expect(purchases.productsLoaded.value, isTrue);
     final price = purchases.storePriceFor('1y-inr-9')!;
     expect(price.amount, 4999.0);
+    expect(price.regular, '₹5,999.00');
     expect(price.offerPhases, isEmpty);
   });
 
