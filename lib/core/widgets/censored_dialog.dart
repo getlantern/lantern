@@ -1,31 +1,32 @@
-import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lantern/features/macos_extension/provider/macos_extension_notifier.dart';
+import 'package:lantern/features/vpn/connect_with_warnings.dart';
 import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
 import 'package:lantern/features/vpn/provider/vpn_status_notifier.dart';
 
 import '../common/common.dart';
 
 class CensoredDialog extends ConsumerStatefulWidget {
-  final OnPressed done;
-
-  const CensoredDialog({super.key, required this.done});
+  const CensoredDialog({super.key});
 
   @override
   ConsumerState<CensoredDialog> createState() => _CensoredDialogState();
 }
 
 class _CensoredDialogState extends ConsumerState<CensoredDialog> {
+  void _continueIfConnected(VPNStatus? status) {
+    if (status == VPNStatus.connected &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      Navigator.of(context).pop(true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(
       vPNStatusProvider,
-      (previous, next) {
-        if (next.value?.status == VPNStatus.connected) {
-          context.maybePop();
-        }
-      },
+      (previous, next) => _continueIfConnected(next.value?.status),
     );
 
     return AlertDialog(
@@ -56,7 +57,7 @@ class _CensoredDialogState extends ConsumerState<CensoredDialog> {
           label: 'continue_without_vpn'.i18n,
           textColor: AppColors.gray8,
           onPressed: () {
-            context.maybePop();
+            Navigator.of(context).pop(true);
           },
         ),
         AppTextButton(
@@ -65,16 +66,21 @@ class _CensoredDialogState extends ConsumerState<CensoredDialog> {
             if (PlatformUtils.isMacOS &&
                 !ref.read(macosExtensionProvider).isReady) {
               final value = await appRouter.push(const MacOSExtensionDialog());
-              if (!mounted || value != true) return;
+              if (!context.mounted || value != true) return;
             }
-            final result = await ref.read(vpnProvider.notifier).startVPN();
-            result.fold(
-              (failure) {
-                context.maybePop();
-                context.showSnackBar(failure.localizedErrorMessage);
-              },
-              (_) {},
+            final vpn = ref.read(vpnProvider.notifier);
+            await connectWithWarnings(
+              context,
+              ref,
+              (skipConflictCheck, skipLocalNetworkCheck) => vpn.startVPN(
+                skipConflictCheck: skipConflictCheck,
+                skipLocalNetworkCheck: skipLocalNetworkCheck,
+              ),
             );
+            // The VPN can also connect while a warning covers this dialog.
+            if (mounted) {
+              _continueIfConnected(ref.read(vPNStatusProvider).value?.status);
+            }
           },
         ),
       ],

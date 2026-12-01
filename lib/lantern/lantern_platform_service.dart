@@ -384,7 +384,10 @@ class LanternPlatformService implements LanternCoreService {
   Future<void> openAppSettings() async {
     if (!Platform.isAndroid) return;
     try {
-      await _methodChannel.invokeMethod<bool>('openAppSettings');
+      final opened = await _methodChannel.invokeMethod<bool>('openAppSettings');
+      if (opened != true) {
+        appLogger.warning('Could not open Android app settings');
+      }
     } catch (e, stackTrace) {
       appLogger.error('openAppSettings failed', e, stackTrace);
     }

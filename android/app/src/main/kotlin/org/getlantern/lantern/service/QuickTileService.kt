@@ -116,11 +116,8 @@ open class QuickTileService : TileService() {
     }
 
     private fun connectVPN() {
-        // A failed check must not block connecting.
-        if (!runCatching { hasLocalNetworkAccess(this) }.getOrDefault(true)) {
-            AppLogger.w(TAG, "Local network permission denied, not starting from tile")
+        if (!hasLocalNetworkAccess(this)) {
             Toast.makeText(this, R.string.local_network_denied_tile, Toast.LENGTH_LONG).show()
-            return
         }
         isPermissionIntent()?.let { handleVpnPermissionRequest(it) }
             ?: ContextCompat.startForegroundService(

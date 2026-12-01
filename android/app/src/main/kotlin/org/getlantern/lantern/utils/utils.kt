@@ -1,5 +1,6 @@
 package org.getlantern.lantern.utils
 
+import android.Manifest
 import android.app.AppOpsManager
 import android.content.Context
 import android.content.pm.PackageManager
@@ -24,25 +25,22 @@ fun isVPNRunning(context: Context): Boolean {
     return isServiceRunning(context, LanternVpnService::class.java)
 }
 
-// Added in Android 17 (API 37); not in the SDK we compile against.
-private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
-private const val LOCAL_NETWORK_PERMISSION_SDK = 37
-
-/**
- * Whether the tunnel may use local addresses. Android 17 gates them behind
- * ACCESS_LOCAL_NETWORK ("Nearby devices"); without it the TUN's own
- * private address is unreachable and no app traffic gets through.
- */
+/** Used to warn before connecting when Android reports that local network access is denied. */
 fun hasLocalNetworkAccess(context: Context): Boolean {
-    if (Build.VERSION.SDK_INT < LOCAL_NETWORK_PERMISSION_SDK) return true
-    if (context.checkSelfPermission(ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED) {
-        return false
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN) return true
+    return try {
+        val permission = Manifest.permission.ACCESS_LOCAL_NETWORK
+        if (context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) return false
+
+        // Older targets receive an implicit grant, but the app op can still deny access.
+        val op = AppOpsManager.permissionToOp(permission) ?: return true
+        val appOps = context.getSystemService(AppOpsManager::class.java) ?: return true
+        val mode = appOps.checkOpNoThrow(op, Process.myUid(), context.packageName)
+        mode != AppOpsManager.MODE_IGNORED && mode != AppOpsManager.MODE_ERRORED
+    } catch (e: RuntimeException) {
+        AppLogger.w("LocalNetwork", "Unable to check local network permission", e)
+        true
     }
-    // Apps targeting below 37 keep the permission; denying flips the app op.
-    val op = AppOpsManager.permissionToOp(ACCESS_LOCAL_NETWORK) ?: return true
-    val appOps = context.getSystemService(Context.APP_OPS_SERVICE) as AppOpsManager
-    val mode = appOps.unsafeCheckOpNoThrow(op, Process.myUid(), context.packageName)
-    return mode == AppOpsManager.MODE_ALLOWED
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
