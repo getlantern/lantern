@@ -1,11 +1,11 @@
 import 'package:badges/badges.dart' as badges;
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:i18n_extension/i18n_extension.dart' show Translations;
 import 'package:lantern/core/common/app_theme.dart';
 import 'package:lantern/core/localization/i18n.dart';
 import 'package:lantern/core/models/plan_data.dart';
 import 'package:lantern/features/plans/plan_item.dart';
+import 'package:material_ui/material_ui.dart';
 
 Plan _yearly({bool discounted = false}) => Plan(
   id: '1y-usd-10',
