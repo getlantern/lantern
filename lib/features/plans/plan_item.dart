@@ -67,84 +67,85 @@ class PlanItem extends StatelessWidget {
             ),
             duration: Duration(milliseconds: 300),
             decoration: getPlanDecoration(planSelected, context),
-            child: Row(
-              children: <Widget>[
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Row(
                   children: [
-                    Text(
-                      plan.description.toTitleCase(),
-                      style: textTheme.titleMedium!.copyWith(
-                        color: context.textPrimary,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            plan.description.toTitleCase(),
+                            style: textTheme.titleMedium!.copyWith(
+                              color: context.textPrimary,
+                            ),
+                          ),
+                          if (referralMessage.isNotEmpty)
+                            Text(referralMessage, style: textTheme.labelMedium),
+                        ],
                       ),
                     ),
-                    if (referralMessage.isNotEmpty)
-                      Text(referralMessage, style: textTheme.labelMedium),
-                  ],
-                ),
-                SizedBox(width: 8),
-                // Takes the remaining width so a long offer caption wraps.
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: <Widget>[
-                      // Scales down rather than overflowing a narrow card.
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerRight,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              plan.displayPrice,
-                              style: textTheme.titleMedium!.copyWith(
-                                color: context.textLink,
-                              ),
-                            ),
-                            if (showOriginalPrice) ...[
-                              SizedBox(width: 6),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 6,
+                            children: [
                               Text(
-                                originalPrice,
-                                style: textTheme.labelMedium!.copyWith(
-                                  color: context.textTertiary,
-                                  decoration: TextDecoration.lineThrough,
-                                  decorationColor: context.textTertiary,
-                                  decorationThickness: 4,
+                                plan.displayPrice,
+                                style: textTheme.titleMedium!.copyWith(
+                                  color: context.textLink,
                                 ),
                               ),
+                              if (showOriginalPrice)
+                                Text(
+                                  originalPrice,
+                                  style: textTheme.labelMedium!.copyWith(
+                                    color: context.textTertiary,
+                                    decoration: TextDecoration.lineThrough,
+                                    decorationColor: context.textTertiary,
+                                    decorationThickness: 4,
+                                  ),
+                                ),
                             ],
-                          ],
-                        ),
+                          ),
+                          if (monthlyPrice.isNotEmpty)
+                            Text(
+                              'price_per_month'.i18n.fill([monthlyPrice]),
+                              textAlign: TextAlign.end,
+                              style: textTheme.labelMedium!.copyWith(
+                                color: context.textTertiary,
+                              ),
+                            ),
+                        ],
                       ),
-                      if (hasStoreOffer)
-                        Text(
-                          offerCaption,
-                          textAlign: TextAlign.end,
-                          style: textTheme.labelMedium!.copyWith(
-                            color: context.textTertiary,
-                          ),
-                        )
-                      else if (monthlyPrice.isNotEmpty)
-                        Text(
-                          '$monthlyPrice/month',
-                          style: textTheme.labelMedium!.copyWith(
-                            color: context.textTertiary,
-                          ),
-                        ),
-                    ],
-                  ),
+                    ),
+                    // The card is the focus stop; the radio stays tappable.
+                    ExcludeFocus(
+                      child: Radio(
+                        value: true,
+                        groupValue: planSelected,
+                        fillColor: WidgetStatePropertyAll(context.textPrimary),
+                        onChanged: (value) {
+                          onPressed.call(plan);
+                        },
+                      ),
+                    ),
+                  ],
                 ),
-                // The card is the focus stop; the radio stays tappable.
-                ExcludeFocus(
-                  child: Radio(
-                    value: true,
-                    groupValue: planSelected,
-                    fillColor: WidgetStatePropertyAll(context.textPrimary),
-                    onChanged: (value) {
-                      onPressed.call(plan);
-                    },
+                if (hasStoreOffer)
+                  Text(
+                    offerCaption,
+                    textAlign: TextAlign.end,
+                    style: textTheme.labelMedium!.copyWith(
+                      color: context.textTertiary,
+                    ),
                   ),
-                ),
               ],
             ),
           ),

@@ -1,10 +1,15 @@
 import 'package:badges/badges.dart' as badges;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:i18n_extension/i18n_extension.dart' show Translations;
 import 'package:lantern/core/common/app_theme.dart';
 import 'package:lantern/core/localization/i18n.dart';
 import 'package:lantern/core/models/plan_data.dart';
+import 'package:lantern/core/services/app_purchase.dart';
+import 'package:lantern/core/services/injection_container.dart' show sl;
 import 'package:lantern/features/plans/plan_item.dart';
+import 'package:lantern/features/plans/plans_list.dart';
+import 'package:lantern/features/plans/provider/plans_notifier.dart';
 import 'package:material_ui/material_ui.dart';
 
 Plan _yearly({bool discounted = false}) => Plan(
@@ -16,6 +21,19 @@ Plan _yearly({bool discounted = false}) => Plan(
   bestValue: true,
   originalPrice: discounted ? {'usd': 5999} : null,
 );
+
+class _Purchases extends Fake implements AppPurchase {
+  @override
+  final storePricesVersion = ValueNotifier(0);
+}
+
+class _Plans extends PlansNotifier {
+  _Plans(this.data);
+  final PlansData data;
+
+  @override
+  Future<PlansData> build() async => data;
+}
 
 void main() {
   setUpAll(() async {
@@ -31,8 +49,7 @@ void main() {
   });
 
   Future<void> pump(WidgetTester tester, Plan plan, {int discountPct = 0}) {
-    // Wide enough for the test font, which is far wider than the real one.
-    tester.view.physicalSize = const Size(800, 800);
+    tester.view.physicalSize = const Size(360, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     return tester.pumpWidget(
@@ -73,5 +90,55 @@ void main() {
     // The badges package keeps hidden content in the tree.
     final badge = tester.widget<badges.Badge>(find.byType(badges.Badge));
     expect(badge.showBadge, isFalse);
+  });
+
+  testWidgets('the monthly line uses the active locale', (tester) async {
+    final locale = Localization.defaultLocale;
+    Localization.defaultLocale = 'ru';
+    addTearDown(() => Localization.defaultLocale = locale);
+    await pump(tester, _yearly());
+    expect(find.textContaining('/мес.'), findsOneWidget);
+  });
+
+  testWidgets('small screens can scroll to a second card at large text sizes', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final purchases = _Purchases();
+    sl.registerSingleton<AppPurchase>(purchases);
+    addTearDown(() => sl.unregister<AppPurchase>());
+    final plans = PlansData(
+      providers: Providers(android: [], desktop: []),
+      plans: [_yearly(), _yearly()..id = '1m-usd-10'],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [plansProvider.overrideWith(() => _Plans(plans))],
+        child: MaterialApp(
+          theme: AppTheme.appTheme(),
+          home: MediaQuery(
+            data: MediaQueryData(
+              size: const Size(320, 600),
+              textScaler: TextScaler.linear(1.5),
+            ),
+            child: Scaffold(body: PlansListView(data: plans)),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    await tester.drag(
+      find.byKey(const Key('plans.list')),
+      const Offset(-280, 0),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const Key('plans.item.1m-usd-10')).hitTestable(),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 }

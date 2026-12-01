@@ -9,23 +9,77 @@ import 'package:lantern/core/utils/currency_utils.dart';
 final _ddmmyyFormatter = DateFormat('dd/MM/yy');
 final _mmddyyFormatter = DateFormat('MM/dd/yy');
 
-/// Term of [price]'s offer on [planId], e.g. "First year, then $48.00/year".
-/// Empty when there is no offer or it doesn't last whole months.
-String storeOfferCaptionFor(StorePrice price, String planId) {
-  final months = price.offerMonths;
-  if (months == null || months <= 0) return '';
-  final term = switch (months) {
-    1 => 'offer_first_month'.i18n,
-    12 => 'offer_first_year'.i18n,
-    _ when months % 12 == 0 => 'offer_first_years'.i18n.fill([months ~/ 12]),
-    _ => 'offer_first_months'.i18n.fill([months]),
+bool _sameBillingPeriod(StoreBillingPeriod first, StoreBillingPeriod second) {
+  if (first.unit == second.unit) return first.value == second.value;
+  final months = storePeriodMonths(first);
+  if (months != null) return months == storePeriodMonths(second);
+  return switch ((first.unit, second.unit)) {
+    (StorePeriodUnit.week, StorePeriodUnit.day) =>
+      first.value * 7 == second.value,
+    (StorePeriodUnit.day, StorePeriodUnit.week) =>
+      first.value == second.value * 7,
+    _ => false,
   };
-  final then = switch (planId.split('-').first) {
-    '1m' => 'offer_then_month',
-    '1y' => 'offer_then_year',
-    _ => null,
+}
+
+String _duration(StoreBillingPeriod period, int cycles) {
+  final count = period.value * cycles;
+  final key = switch (period.unit) {
+    StorePeriodUnit.day => count == 1 ? 'offer_day_count' : 'offer_days_count',
+    StorePeriodUnit.week =>
+      count == 1 ? 'offer_week_count' : 'offer_weeks_count',
+    StorePeriodUnit.month => count == 1 ? 'month_count' : 'months_count',
+    StorePeriodUnit.year =>
+      count == 1 ? 'offer_year_count' : 'offer_years_count',
   };
-  return then == null ? term : then.i18n.fill([term, price.regular]);
+  return key.i18n.fill([count]);
+}
+
+String _firstTerm(StoreBillingPeriod period) {
+  if (period.value != 1) {
+    return 'offer_first_term'.i18n.fill([_duration(period, 1)]);
+  }
+  return switch (period.unit) {
+    StorePeriodUnit.day => 'offer_first_day',
+    StorePeriodUnit.week => 'offer_first_week',
+    StorePeriodUnit.month => 'offer_first_month',
+    StorePeriodUnit.year => 'offer_first_year',
+  }.i18n;
+}
+
+String _rate(StorePricingPhase phase) {
+  if (phase.period.value != 1) {
+    return 'offer_price_every'.i18n.fill([
+      phase.formatted,
+      _duration(phase.period, 1),
+    ]);
+  }
+  final key = switch (phase.period.unit) {
+    StorePeriodUnit.day => 'price_per_day',
+    StorePeriodUnit.week => 'price_per_week',
+    StorePeriodUnit.month => 'price_per_month',
+    StorePeriodUnit.year => 'price_per_year',
+  };
+  return key.i18n.fill([phase.formatted]);
+}
+
+/// The first price is the card's headline. Include each subsequent charge
+/// and the cadence of any price charged more than once.
+String storeOfferCaptionFor(List<StorePricingPhase> phases) {
+  var caption = '';
+  for (final phase in phases) {
+    final cycles = phase.cycles;
+    final term = switch (cycles) {
+      null => _rate(phase),
+      1 when caption.isEmpty => _firstTerm(phase.period),
+      final int count => 'offer_price_for'.i18n.fill([
+        count == 1 ? phase.formatted : _rate(phase),
+        _duration(phase.period, count),
+      ]),
+    };
+    caption = caption.isEmpty ? term : 'offer_then'.i18n.fill([caption, term]);
+  }
+  return caption;
 }
 
 extension PlanExtension on Plan {
@@ -44,7 +98,10 @@ extension PlanExtension on Plan {
     final price = _storePrice;
     if (price == null) return formattedMonthlyPrice;
     final monthly = price.monthly;
-    if (monthly == null) return '';
+    if (monthly == null ||
+        (price.offerPhases.isNotEmpty && monthly == price.amount)) {
+      return '';
+    }
     return CurrencyUtils.formatCurrency(monthly * 100, price.currencyCode);
   }
 
@@ -52,7 +109,7 @@ extension PlanExtension on Plan {
   /// $48.00/year". Empty without an offer.
   String get storeOfferCaption {
     final price = _storePrice;
-    return price == null ? '' : storeOfferCaptionFor(price, id);
+    return price == null ? '' : storeOfferCaptionFor(price.offerPhases);
   }
 
   StorePrice? get _storePrice =>
@@ -65,7 +122,13 @@ extension PlanExtension on Plan {
   String get formatOriginalPrice {
     final store = _storePrice;
     if (store != null) {
-      return store.regular == store.formatted ? '' : store.regular;
+      final phases = store.offerPhases;
+      if (phases.isNotEmpty &&
+          !_sameBillingPeriod(phases.first.period, phases.last.period)) {
+        // The caption quotes renewal separately when it covers another term.
+        return '';
+      }
+      return store.amount < store.regularAmount ? store.regular : '';
     }
     return _formatPriceMap(originalPrice);
   }

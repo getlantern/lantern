@@ -27,7 +27,6 @@ class PlansListView extends HookConsumerWidget {
     // Store prices can resolve after the plans were published (slow store,
     // affiliate switch); rebuild the cards whenever they change.
     useValueListenable(sl<AppPurchase>().storePricesVersion);
-    final size = MediaQuery.of(context).size;
     final defaultPlan = data.plans.firstWhere(
       (Plan plan) => plan.bestValue == true,
       orElse: () => data.plans.first,
@@ -49,33 +48,41 @@ class PlansListView extends HookConsumerWidget {
       });
       return null;
     }, [data.plans.map((p) => '${p.id}:${p.price.keys.join('+')}').join(',')]);
-    return SizedBox(
-      height: context.isSmallDevice ? size.height * 0.21 : null,
-      child: ListView.builder(
-        key: const Key('plans.list'),
-        shrinkWrap: true,
-        itemCount: data.plans.length,
-        scrollDirection: context.isSmallDevice
-            ? Axis.horizontal
-            : Axis.vertical,
-        padding: EdgeInsets.zero,
-        physics: context.isSmallDevice
-            ? null
-            : const NeverScrollableScrollPhysics(),
-        itemBuilder: (context, index) {
-          final item = data.plans[index];
-          return PlanItem(
-            key: Key('plans.item.${item.id}'),
-            plan: item,
-            planSelected: selectedPlan.id == item.id,
-            referralMessage: showReferralBonus ? getReferralMessage() : '',
-            discountPct: discountPct,
-            onPressed: (plans) {
-              selectedId.value = plans.id;
-            },
-          );
-        },
-      ),
+    final cards = [
+      for (final plan in data.plans)
+        PlanItem(
+          key: Key('plans.item.${plan.id}'),
+          plan: plan,
+          planSelected: plan.id == selectedPlan.id,
+          referralMessage: showReferralBonus ? getReferralMessage() : '',
+          discountPct: discountPct,
+          onPressed: (selected) => selectedId.value = selected.id,
+        ),
+    ];
+    if (context.isSmallDevice) {
+      // Constrain each card's width while letting long store terms wrap to
+      // their natural height in the horizontal list.
+      return LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          key: const Key('plans.list'),
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final card in cards)
+                SizedBox(
+                  width: constraints.maxWidth - defaultSize,
+                  child: card,
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Column(
+      key: const Key('plans.list'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: cards,
     );
   }
 }
