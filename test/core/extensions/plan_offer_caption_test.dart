@@ -90,6 +90,34 @@ void main() {
     );
   });
 
+  test('savings require equivalent billing periods in either order', () {
+    int savings(StoreBillingPeriod intro, StoreBillingPeriod renewal) {
+      return storeOfferPercentFor(
+        _price(40.79, [
+          _phase(r'$40.79', intro.unit, value: intro.value, cycles: 1),
+          _phase(r'$47.99', renewal.unit, value: renewal.value),
+        ]),
+      );
+    }
+
+    const month = (value: 1, unit: StorePeriodUnit.month);
+    const year = (value: 1, unit: StorePeriodUnit.year);
+    for (final (first, second, expected) in [
+      (
+        (value: 7, unit: StorePeriodUnit.day),
+        (value: 1, unit: StorePeriodUnit.week),
+        15,
+      ),
+      ((value: 12, unit: StorePeriodUnit.month), year, 15),
+      ((value: 4, unit: StorePeriodUnit.week), month, 0),
+      ((value: 30, unit: StorePeriodUnit.day), month, 0),
+      ((value: 365, unit: StorePeriodUnit.day), year, 0),
+    ]) {
+      expect(savings(first, second), expected, reason: '$first then $second');
+      expect(savings(second, first), expected, reason: '$second then $first');
+    }
+  });
+
   test('no percent for a regular plan or a trial on another term', () {
     expect(storeOfferPercentFor(_price(47.99, [])), 0);
     expect(

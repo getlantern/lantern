@@ -9,6 +9,8 @@ import 'package:lantern/core/utils/currency_utils.dart';
 final _ddmmyyFormatter = DateFormat('dd/MM/yy');
 final _mmddyyFormatter = DateFormat('MM/dd/yy');
 
+/// Compare weeks in days and years in months. A calendar month varies in
+/// length, so a day or week count cannot establish the same billing term.
 bool _sameBillingPeriod(StoreBillingPeriod first, StoreBillingPeriod second) {
   if (first.unit == second.unit) return first.value == second.value;
   final months = storePeriodMonths(first);
