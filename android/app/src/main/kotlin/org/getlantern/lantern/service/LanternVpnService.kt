@@ -40,7 +40,6 @@ import org.getlantern.lantern.utils.FlutterEventListener
 import org.getlantern.lantern.utils.VpnStatusManager
 import org.getlantern.lantern.utils.getRadianceEnv
 import org.getlantern.lantern.utils.initConfigDir
-import org.getlantern.lantern.utils.isTelemetryEnabled
 import org.getlantern.lantern.utils.logDir
 import org.getlantern.lantern.utils.toIpPrefix
 

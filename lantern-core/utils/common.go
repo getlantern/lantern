@@ -6,14 +6,16 @@ import (
 )
 
 type Opts struct {
-	LogDir           string
-	DataDir          string
-	Deviceid         string
-	AppVersion       string
-	LogLevel         string
-	Locale           string
-	TimeZone         string
-	Env              string
+	LogDir     string
+	DataDir    string
+	Deviceid   string
+	AppVersion string
+	LogLevel   string
+	Locale     string
+	TimeZone   string
+	Env        string
+	// TelemetryConsent is ignored: radiance keeps the saved telemetry_enabled
+	// setting, which only the user's choice changes.
 	TelemetryConsent bool
 	Platform         PlatformInterface
 }

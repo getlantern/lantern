@@ -136,20 +136,7 @@ func startIPCServer(platform utils.PlatformInterface, opts *utils.Opts) error {
 	startupCtx, cancelStartup := context.WithTimeout(context.Background(), ipcStartTimeout)
 	defer cancelStartup()
 
-	// Keep the saved telemetry_enabled setting: it is the only record of the
-	// user's consent, and a startup value would overwrite it.
-	resources, err := startIPCResources(startupCtx, backend.Options{
-		DataDir:                  opts.DataDir,
-		LogDir:                   opts.LogDir,
-		Locale:                   opts.Locale,
-		TimeZone:                 opts.TimeZone,
-		LogLevel:                 logLevel,
-		DeviceID:                 opts.Deviceid,
-		PreserveTelemetryConsent: true,
-		PlatformInterface:        platform,
-		EnvOverrides:             opts.RadianceEnvOverrides(),
-		UserMessageCapabilities:  utils.UserMessageCapabilities(),
-	})
+	resources, err := startIPCResources(startupCtx, ipcBackendOptions(platform, opts, logLevel))
 	if err != nil {
 		return err
 	}
@@ -329,4 +316,21 @@ func finishIPCClose() {
 	ipcLifecycle.mu.Lock()
 	ipcLifecycle.closing = false
 	ipcLifecycle.mu.Unlock()
+}
+
+// ipcBackendOptions keeps the saved telemetry_enabled setting: it is the only
+// record of the user's consent, and a startup value would overwrite it.
+func ipcBackendOptions(platform utils.PlatformInterface, opts *utils.Opts, logLevel string) backend.Options {
+	return backend.Options{
+		DataDir:                  opts.DataDir,
+		LogDir:                   opts.LogDir,
+		Locale:                   opts.Locale,
+		TimeZone:                 opts.TimeZone,
+		LogLevel:                 logLevel,
+		DeviceID:                 opts.Deviceid,
+		PreserveTelemetryConsent: true,
+		PlatformInterface:        platform,
+		EnvOverrides:             opts.RadianceEnvOverrides(),
+		UserMessageCapabilities:  utils.UserMessageCapabilities(),
+	}
 }
