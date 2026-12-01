@@ -10,14 +10,8 @@ import (
 	"github.com/getlantern/lantern/lantern-core/utils"
 )
 
-func TestBackendOptionsResetTelemetryUntilMarked(t *testing.T) {
-	dir := t.TempDir()
-	o := backendOptions(&utils.Opts{DataDir: dir, TelemetryConsent: true})
-	assert.False(t, o.PreserveTelemetryConsent, "the first start resets the saved setting")
-	assert.False(t, o.TelemetryConsent, "and resets it to off, whatever the caller passes")
-
-	MarkTelemetryConsentKept(dir)
-	o = backendOptions(&utils.Opts{DataDir: dir, TelemetryConsent: true})
-	assert.True(t, o.PreserveTelemetryConsent)
-	assert.False(t, o.TelemetryConsent, "a startup consent value must not reach radiance")
+func TestBackendOptionsResetTelemetryOnce(t *testing.T) {
+	o := backendOptions(&utils.Opts{TelemetryConsent: true})
+	assert.True(t, o.PreserveTelemetryConsent, "a startup consent value must not overwrite the saved one")
+	assert.True(t, o.ResetTelemetryConsentOnce)
 }

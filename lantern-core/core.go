@@ -705,11 +705,7 @@ func (lc *LanternCore) settings() settings.Settings {
 }
 
 func (lc *LanternCore) UpdateTelemetryConsent(consent bool) error {
-	if err := lc.client.EnableTelemetry(lc.ctx, consent); err != nil {
-		return err
-	}
-	MarkTelemetryConsentKept(lc.splitTunnel.dir)
-	return nil
+	return lc.client.EnableTelemetry(lc.ctx, consent)
 }
 
 func (lc *LanternCore) SetBlockAdsEnabled(enabled bool) error {

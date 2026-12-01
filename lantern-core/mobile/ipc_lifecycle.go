@@ -136,13 +136,9 @@ func startIPCServer(platform utils.PlatformInterface, opts *utils.Opts) error {
 	startupCtx, cancelStartup := context.WithTimeout(context.Background(), ipcStartTimeout)
 	defer cancelStartup()
 
-	backendOpts := ipcBackendOptions(platform, opts, logLevel)
-	resources, err := startIPCResources(startupCtx, backendOpts)
+	resources, err := startIPCResources(startupCtx, ipcBackendOptions(platform, opts, logLevel))
 	if err != nil {
 		return err
-	}
-	if !backendOpts.PreserveTelemetryConsent {
-		lanterncore.MarkTelemetryConsentKept(opts.DataDir)
 	}
 	return publishIPCResources(generation, resources)
 }
@@ -322,20 +318,21 @@ func finishIPCClose() {
 	ipcLifecycle.mu.Unlock()
 }
 
-// ipcBackendOptions keeps the saved telemetry_enabled setting once
-// lanterncore.TelemetryConsentKept, and otherwise starts with telemetry off;
-// startIPCServer records the reset once that backend has started.
+// ipcBackendOptions keeps the saved telemetry_enabled setting, after turning
+// it off once: earlier versions overwrote it at every start from a stale
+// value, so it isn't known to be the user's choice.
 func ipcBackendOptions(platform utils.PlatformInterface, opts *utils.Opts, logLevel string) backend.Options {
 	return backend.Options{
-		DataDir:                  opts.DataDir,
-		LogDir:                   opts.LogDir,
-		Locale:                   opts.Locale,
-		TimeZone:                 opts.TimeZone,
-		LogLevel:                 logLevel,
-		DeviceID:                 opts.Deviceid,
-		PreserveTelemetryConsent: lanterncore.TelemetryConsentKept(opts.DataDir),
-		PlatformInterface:        platform,
-		EnvOverrides:             opts.RadianceEnvOverrides(),
-		UserMessageCapabilities:  utils.UserMessageCapabilities(),
+		DataDir:                   opts.DataDir,
+		LogDir:                    opts.LogDir,
+		Locale:                    opts.Locale,
+		TimeZone:                  opts.TimeZone,
+		LogLevel:                  logLevel,
+		DeviceID:                  opts.Deviceid,
+		PreserveTelemetryConsent:  true,
+		ResetTelemetryConsentOnce: true,
+		PlatformInterface:         platform,
+		EnvOverrides:              opts.RadianceEnvOverrides(),
+		UserMessageCapabilities:   utils.UserMessageCapabilities(),
 	}
 }

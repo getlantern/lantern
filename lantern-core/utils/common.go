@@ -15,7 +15,7 @@ type Opts struct {
 	TimeZone   string
 	Env        string
 	// TelemetryConsent is ignored: the backend keeps the saved
-	// telemetry_enabled setting, or starts it off once (TelemetryConsentKept).
+	// telemetry_enabled setting.
 	TelemetryConsent bool
 	Platform         PlatformInterface
 }
