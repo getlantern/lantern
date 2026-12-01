@@ -317,88 +317,21 @@ class _LanternAppState extends ConsumerState<LanternApp>
       overlayWidgetBuilder: (_) => Center(child: LoadingIndicator()),
       child: WindowWrapper(
         child: SystemTrayWrapper(
-<<<<<<< Updated upstream
-          child: TvFrame(
-            enabled: !tvShell,
-            background: _tvBackground(context, appSetting.themeMode),
-            child: Builder(
-              builder: (context) => ScreenUtilInit(
-                ensureScreenSize: true,
-                designSize: designSizeFor(context),
-                minTextAdapt: true,
-                child: I18n(
-                  initialLocale: locale.toLocale,
-                  localizationsDelegates: GlobalMaterialLocalizations.delegates,
-                  child: MaterialApp.router(
-                    locale: locale.toLocale,
-                    debugShowCheckedModeBanner: false,
-                    builder: (context, child) {
-                      // Hands the theme to packages still on flutter/material.
-                      final router = MaterialUiCompatibilityBridge(
-                        child: child ?? const SizedBox.shrink(),
-                      );
-                      final shell = isStaging
-                          ? Banner(
-                              message: 'STAGING',
-                              location: BannerLocation.topEnd,
-                              color: AppColors.red6,
-                              child: router,
-                            )
-                          : router;
-                      return UserMessageHost(
-                        routeObserver: userMessageRouteObserver,
-                        actionDispatcher: _userMessageActionDispatcher,
-                        // Not in the TV shell until its action button can
-                        // take D-pad focus.
-                        enabled:
-                            appSetting.onboardingCompleted &&
-                            !paymentSessionActive &&
-                            !tvShell,
-                        child: shell,
-                      );
-                    },
-                    theme: AppTheme.appTheme(),
-                    darkTheme: AppTheme.darkTheme(),
-                    themeMode: resolveThemeMode(appSetting.themeMode),
-                    supportedLocales: languages
-                        .map(
-                          (lang) => Locale(
-                            lang.split('_').first,
-                            lang.split('_').last,
-                          ),
-                        )
-                        .toList(),
-                    // List of supported languages
-                    routerConfig: globalRouter.config(
-                      deepLinkBuilder: (deepLink) {
-                        return DeepLink
-                            .defaultPath; // We handle deep links manually, so return null to use the default route
-                      },
-                      navigatorObservers: () => [
-                        routeObserver,
-                        userMessageRouteObserver,
-                      ],
-                    ),
-                    localizationsDelegates:
-                        GlobalMaterialLocalizations.delegates,
-                  ),
-=======
           child: ScreenUtilInit(
             ensureScreenSize: true,
             designSize: designSizeFor(context),
             minTextAdapt: true,
             child: I18n(
               initialLocale: locale.toLocale,
-              localizationsDelegates: [
-                GlobalMaterialLocalizations.delegate,
-                GlobalWidgetsLocalizations.delegate,
-                GlobalCupertinoLocalizations.delegate,
-              ],
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
               child: MaterialApp.router(
                 locale: locale.toLocale,
                 debugShowCheckedModeBanner: false,
                 builder: (context, child) {
-                  final router = child ?? const SizedBox.shrink();
+                  // Hands the theme to packages still on flutter/material.
+                  final router = MaterialUiCompatibilityBridge(
+                    child: child ?? const SizedBox.shrink(),
+                  );
                   final shell = isStaging
                       ? Banner(
                           message: 'STAGING',
@@ -437,13 +370,8 @@ class _LanternAppState extends ConsumerState<LanternApp>
                     routeObserver,
                     userMessageRouteObserver,
                   ],
->>>>>>> Stashed changes
                 ),
-                localizationsDelegates: const [
-                  GlobalMaterialLocalizations.delegate,
-                  GlobalWidgetsLocalizations.delegate,
-                  GlobalCupertinoLocalizations.delegate,
-                ],
+                localizationsDelegates: GlobalMaterialLocalizations.delegates,
               ),
             ),
           ),

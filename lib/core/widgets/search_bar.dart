@@ -18,19 +18,14 @@ class AppSearchBar extends AppBar {
     required String hintText,
     VoidCallback? onBack,
   }) : super(
-<<<<<<< Updated upstream
          automaticallyImplyLeading: false,
          // On TV the arrow sits where every other screen's does: the same
          // widget, in the leading slot, on the 44dp bar.
-         leading: PlatformUtils.tvShellEnabled
-             ? BackButton(onPressed: onBack)
-             : null,
-         toolbarHeight: PlatformUtils.tvShellEnabled
-             ? tvToolbarHeight
-             : kToolbarHeight,
+         leading: PlatformUtils.isTv ? BackButton(onPressed: onBack) : null,
+         toolbarHeight: PlatformUtils.isTv ? tvToolbarHeight : kToolbarHeight,
          elevation: 0,
          title: Padding(
-           padding: PlatformUtils.tvShellEnabled
+           padding: PlatformUtils.isTv
                ? EdgeInsets.zero
                : const EdgeInsets.symmetric(horizontal: 16),
            child: _SearchBarContent(
@@ -38,35 +33,10 @@ class AppSearchBar extends AppBar {
              title: title,
              hintText: hintText,
              onBack: onBack,
-             showBack: !PlatformUtils.tvShellEnabled,
+             showBack: !PlatformUtils.isTv,
            ),
          ),
        );
-=======
-          automaticallyImplyLeading: false,
-          // On TV the arrow sits where every other screen's does: the same
-          // widget, in the leading slot, on the 44dp bar.
-          leading: PlatformUtils.isTv
-              ? BackButton(onPressed: onBack)
-              : null,
-          toolbarHeight: PlatformUtils.isTv
-              ? tvToolbarHeight
-              : kToolbarHeight,
-          elevation: 0,
-          title: Padding(
-            padding: PlatformUtils.isTv
-                ? EdgeInsets.zero
-                : const EdgeInsets.symmetric(horizontal: 16),
-            child: _SearchBarContent(
-              ref: ref,
-              title: title,
-              hintText: hintText,
-              onBack: onBack,
-              showBack: !PlatformUtils.isTv,
-            ),
-          ),
-        );
->>>>>>> Stashed changes
 }
 
 class _SearchBarContent extends HookConsumerWidget {
