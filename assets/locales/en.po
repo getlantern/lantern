@@ -525,6 +525,9 @@ msgstr "Best Value!"
 msgid "introductory_offer"
 msgstr "Introductory Offer"
 
+msgid "introductory_offer_percent"
+msgstr "Introductory Offer %s Off!"
+
 msgid "offer_first_day"
 msgstr "First day"
 

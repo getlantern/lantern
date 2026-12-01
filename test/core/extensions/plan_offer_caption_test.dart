@@ -11,6 +11,16 @@ StorePricingPhase _phase(
   int? cycles,
 }) => (formatted: price, period: (value: value, unit: unit), cycles: cycles);
 
+StorePrice _price(double amount, List<StorePricingPhase> phases) => (
+  formatted: '\$$amount',
+  amount: amount,
+  currencyCode: 'USD',
+  regular: r'$47.99',
+  regularAmount: 47.99,
+  monthly: null,
+  offerPhases: phases,
+);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -65,6 +75,31 @@ void main() {
         _phase(r'$47.99', StorePeriodUnit.year),
       ]),
       r'First week, then $4.99 for 1 month, then $47.99/year',
+    );
+  });
+
+  test('an offer on the same term reports its percent saving', () {
+    expect(
+      storeOfferPercentFor(
+        _price(40.79, [
+          _phase(r'$40.79', StorePeriodUnit.year, cycles: 1),
+          _phase(r'$47.99', StorePeriodUnit.year),
+        ]),
+      ),
+      15,
+    );
+  });
+
+  test('no percent for a regular plan or a trial on another term', () {
+    expect(storeOfferPercentFor(_price(47.99, [])), 0);
+    expect(
+      storeOfferPercentFor(
+        _price(0, [
+          _phase(r'$0.00', StorePeriodUnit.week, cycles: 1),
+          _phase(r'$47.99', StorePeriodUnit.year),
+        ]),
+      ),
+      0,
     );
   });
 

@@ -1,4 +1,3 @@
-import 'package:badges/badges.dart' as badges;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:i18n_extension/i18n_extension.dart' show Translations;
@@ -74,6 +73,11 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Best Value!'), findsOneWidget);
+    // The badge sits centered over the card.
+    expect(
+      tester.getCenter(find.byKey(const Key('plans.item.badge'))).dx,
+      moreOrLessEquals(tester.getCenter(find.byType(PlanItem)).dx, epsilon: 1),
+    );
     expect(find.textContaining('/month'), findsOneWidget);
     expect(find.text('Introductory Offer'), findsNothing);
   });
@@ -87,9 +91,7 @@ void main() {
     final original = tester.widget<Text>(find.textContaining('59.99'));
     expect(original.style!.decoration, TextDecoration.lineThrough);
     expect(find.textContaining('/month'), findsOneWidget);
-    // The badges package keeps hidden content in the tree.
-    final badge = tester.widget<badges.Badge>(find.byType(badges.Badge));
-    expect(badge.showBadge, isFalse);
+    expect(find.byKey(const Key('plans.item.badge')), findsNothing);
   });
 
   testWidgets('the monthly line uses the active locale', (tester) async {

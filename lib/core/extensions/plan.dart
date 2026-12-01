@@ -82,6 +82,16 @@ String storeOfferCaptionFor(List<StorePricingPhase> phases) {
   return caption;
 }
 
+/// Whole-percent saving of an offer's first price over the regular price.
+/// 0 without an offer, or when the two prices cover different terms.
+int storeOfferPercentFor(StorePrice price) {
+  final phases = price.offerPhases;
+  if (phases.isEmpty || price.regularAmount <= 0) return 0;
+  if (!_sameBillingPeriod(phases.first.period, phases.last.period)) return 0;
+  final percent = ((1 - price.amount / price.regularAmount) * 100).round();
+  return percent > 0 ? percent : 0;
+}
+
 extension PlanExtension on Plan {
   String get formattedYearlyPrice => _formatPriceMap(price);
 
@@ -93,15 +103,13 @@ extension PlanExtension on Plan {
 
   /// Per-month line under [displayPrice]: the store price spread over the
   /// months it covers on store builds, the API's expected monthly price
-  /// otherwise. Empty when the store charge has no per-month equivalent.
+  /// otherwise. Empty when the store charge has no per-month equivalent, and
+  /// for an offer, whose caption already quotes each price.
   String get displayMonthlyPrice {
     final price = _storePrice;
     if (price == null) return formattedMonthlyPrice;
     final monthly = price.monthly;
-    if (monthly == null ||
-        (price.offerPhases.isNotEmpty && monthly == price.amount)) {
-      return '';
-    }
+    if (monthly == null || price.offerPhases.isNotEmpty) return '';
     return CurrencyUtils.formatCurrency(monthly * 100, price.currencyCode);
   }
 
@@ -110,6 +118,12 @@ extension PlanExtension on Plan {
   String get storeOfferCaption {
     final price = _storePrice;
     return price == null ? '' : storeOfferCaptionFor(price.offerPhases);
+  }
+
+  /// Percent saved by the store's offer, 0 without one.
+  int get storeOfferPercent {
+    final price = _storePrice;
+    return price == null ? 0 : storeOfferPercentFor(price);
   }
 
   StorePrice? get _storePrice =>
