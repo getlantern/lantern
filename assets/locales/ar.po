@@ -2594,3 +2594,12 @@ msgstr "%s/شهر"
 
 msgid "no_payment_methods_available"
 msgstr "لا تتوفر طرق دفع حاليًا. يرجى المحاولة مرة أخرى لاحقًا."
+
+msgid "open_settings"
+msgstr "فتح الإعدادات"
+
+msgid "local_network_denied_title"
+msgstr "الوصول إلى الأجهزة القريبة متوقف"
+
+msgid "local_network_denied_body"
+msgstr "لاتصال Lantern، افتح الإعدادات واختر الأذونات واسمح بالوصول إلى الأجهزة القريبة."

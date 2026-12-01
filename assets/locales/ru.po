@@ -2640,3 +2640,12 @@ msgstr "%s/мес."
 
 msgid "no_payment_methods_available"
 msgstr "Сейчас нет доступных способов оплаты. Пожалуйста, повторите попытку позже."
+
+msgid "open_settings"
+msgstr "Открыть настройки"
+
+msgid "local_network_denied_title"
+msgstr "Доступ к устройствам поблизости отключён"
+
+msgid "local_network_denied_body"
+msgstr "Чтобы подключить Lantern, откройте «Настройки», выберите «Разрешения» и разрешите «Устройства поблизости»."

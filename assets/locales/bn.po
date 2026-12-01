@@ -2624,3 +2624,12 @@ msgstr "%s/মাস"
 
 msgid "no_payment_methods_available"
 msgstr "এই মুহূর্তে কোনো পেমেন্ট পদ্ধতি উপলব্ধ নেই। অনুগ্রহ করে পরে আবার চেষ্টা করুন।"
+
+msgid "open_settings"
+msgstr "সেটিংস খুলুন"
+
+msgid "local_network_denied_title"
+msgstr "কাছাকাছি ডিভাইসের অ্যাক্সেস বন্ধ আছে"
+
+msgid "local_network_denied_body"
+msgstr "Lantern সংযোগ করতে সেটিংস খুলুন, অনুমতি বেছে নিন এবং কাছাকাছি ডিভাইসের অনুমতি দিন।"

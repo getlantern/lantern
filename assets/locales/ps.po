@@ -2649,3 +2649,12 @@ msgstr "%s/میاشت"
 
 msgid "no_payment_methods_available"
 msgstr "اوس مهال د تادیې کومه طریقه شتون نلري. مهرباني وکړئ وروسته بیا هڅه وکړئ."
+
+msgid "open_settings"
+msgstr "تنظیمات خلاص کړئ"
+
+msgid "local_network_denied_title"
+msgstr "نږدې وسیلو ته لاسرسی بند دی"
+
+msgid "local_network_denied_body"
+msgstr "د Lantern د وصلولو لپاره تنظیمات خلاص کړئ، اجازې وټاکئ او نږدې وسیلو ته اجازه ورکړئ."

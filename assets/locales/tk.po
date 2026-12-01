@@ -2610,3 +2610,12 @@ msgstr "%s/aý"
 
 msgid "no_payment_methods_available"
 msgstr "Häzirki wagtda töleg usuly elýeterli däl. Haýyş, soňrak gaýtadan synanyşyň."
+
+msgid "open_settings"
+msgstr "Sazlamalary aç"
+
+msgid "local_network_denied_title"
+msgstr "Ýakyndaky enjamlara giriş öçürilen"
+
+msgid "local_network_denied_body"
+msgstr "Lantern-i birikdirmek üçin Sazlamalary açyň, Rugsatlary saýlaň we Ýakyndaky enjamlara rugsat beriň."

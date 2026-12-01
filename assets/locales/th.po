@@ -2597,3 +2597,12 @@ msgstr "%s/เดือน"
 
 msgid "no_payment_methods_available"
 msgstr "ขณะนี้ไม่มีวิธีชำระเงินที่ใช้ได้ โปรดลองอีกครั้งในภายหลัง"
+
+msgid "open_settings"
+msgstr "เปิดการตั้งค่า"
+
+msgid "local_network_denied_title"
+msgstr "การเข้าถึงอุปกรณ์ที่อยู่ใกล้เคียงปิดอยู่"
+
+msgid "local_network_denied_body"
+msgstr "หากต้องการเชื่อมต่อ Lantern ให้เปิดการตั้งค่า เลือกสิทธิ์ และอนุญาตอุปกรณ์ที่อยู่ใกล้เคียง"

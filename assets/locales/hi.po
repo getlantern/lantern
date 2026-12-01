@@ -2628,3 +2628,12 @@ msgstr "%s/माह"
 
 msgid "no_payment_methods_available"
 msgstr "अभी कोई भुगतान तरीका उपलब्ध नहीं है। कृपया बाद में फिर से कोशिश करें।"
+
+msgid "open_settings"
+msgstr "सेटिंग्स खोलें"
+
+msgid "local_network_denied_title"
+msgstr "आस-पास के डिवाइस का एक्सेस बंद है"
+
+msgid "local_network_denied_body"
+msgstr "Lantern कनेक्ट करने के लिए सेटिंग्स खोलें, अनुमतियां चुनें और आस-पास के डिवाइस की अनुमति दें।"

@@ -2631,3 +2631,12 @@ msgstr "%s/ماہ"
 
 msgid "no_payment_methods_available"
 msgstr "ابھی ادائیگی کا کوئی طریقہ دستیاب نہیں ہے۔ براہ کرم بعد میں دوبارہ کوشش کریں۔"
+
+msgid "open_settings"
+msgstr "ترتیبات کھولیں"
+
+msgid "local_network_denied_title"
+msgstr "قریبی ڈیوائسز تک رسائی بند ہے"
+
+msgid "local_network_denied_body"
+msgstr "Lantern منسلک کرنے کے لیے ترتیبات کھولیں، اجازتیں منتخب کریں اور قریبی ڈیوائسز کی اجازت دیں۔"

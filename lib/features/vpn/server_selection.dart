@@ -4,7 +4,6 @@ import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
-import 'package:fpdart/fpdart.dart' show Either;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/models/available_servers.dart';
@@ -17,6 +16,7 @@ import 'package:lantern/core/widgets/spinner.dart';
 import 'package:lantern/features/helpers/personal_proxy_invite.dart';
 import 'package:lantern/features/helpers/provider/helpers_notifier.dart';
 import 'package:lantern/features/macos_extension/provider/macos_extension_notifier.dart';
+import 'package:lantern/features/vpn/connect_with_warnings.dart';
 import 'package:lantern/features/vpn/latency_indicator.dart';
 import 'package:lantern/features/vpn/personal_proxies_section.dart';
 import 'package:lantern/features/vpn/provider/personal_proxy_status_notifier.dart';
@@ -91,7 +91,10 @@ class _ServerSelectionState extends ConsumerState<ServerSelection> {
     // Where helper invites are offered, before and after the first personal
     // proxy: the row stays here, under Smart Location, and the Personal
     // Proxies group under Private Locations has none of its own.
-    final inviteRow = ref.watch(helperInvitesAvailableProvider);
+    // Not in the TV shell, where the invite flow has no entry points.
+    final inviteRow =
+        ref.watch(helperInvitesAvailableProvider) &&
+        !PlatformUtils.isTv;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -264,7 +267,9 @@ class PrivateLocationsMenu extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final invites = ref.watch(helperInvitesAvailableProvider);
+    final invites =
+        ref.watch(helperInvitesAvailableProvider) &&
+        !PlatformUtils.isTv;
     return ListView(
       padding: EdgeInsets.zero,
       shrinkWrap: true,
@@ -322,6 +327,8 @@ class _ServerLocationListViewState
     final locations = widget.servers.lanternServerLocations;
 
     return SafeArea(
+      // The TV shell's lists run off the bottom edge.
+      bottom: !PlatformUtils.isTv,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -879,89 +886,38 @@ bool _macOSExtensionReady(WidgetRef ref) {
 @visibleForTesting
 Duration returnHomeWait = const Duration(seconds: 60);
 
-/// The connect flow shared by every row on this screen. Runs [attempt] behind
-/// the loading overlay, offers the conflict dialog and a retry when another
-/// VPN is active, then hands [save] to the location notifier to run once the
-/// VPN reports connected, then returns to home if requested. It completes once
-/// that save has run or been dropped, or after [returnHomeWait], so a caller
-/// that keeps [context] until then is still there to return home from.
+/// Runs [attempt] behind the loading overlay and handles connection warnings.
+/// Saves the selection once connected and returns home if requested.
 Future<void> _connectAndSaveSelection(
   BuildContext context,
   WidgetRef ref, {
-  required Future<Either<Failure, String>> Function(bool skipConflictCheck)
-  attempt,
+  required VpnConnectAttempt attempt,
   required FutureOr<void> Function() save,
   String? connectedMessage,
   bool returnHome = true,
-  bool skipConflictCheck = false,
 }) async {
   final locationNotifier = ref.read(serverLocationProvider.notifier);
-  // A stop the VPN reports before the attempt answers is still this
-  // attempt's outcome.
-  final stops = locationNotifier.vpnStops;
-  // The overlay is app-wide, so hide it through its controller rather than
-  // this context, which may be gone by the time the attempt returns.
   final overlay = context.loaderOverlay;
-  overlay.show();
-  final Either<Failure, String> result;
-  try {
-    result = await attempt(skipConflictCheck);
-  } finally {
-    overlay.hide();
-  }
-  await result.fold(
-    (failure) async {
-      if (!context.mounted) return;
-      if (failure is VpnConflictFailure && !skipConflictCheck) {
-        // Settles once the user chooses and, on Connect Anyway, once the
-        // retry has.
-        Future<void>? retry;
-        await AppDialog.vpnConflictDialog(
-          context: context,
-          onConnectAnyway: () {
-            appRouter.maybePop();
-            retry = _connectAndSaveSelection(
-              context,
-              ref,
-              attempt: attempt,
-              save: save,
-              connectedMessage: connectedMessage,
-              returnHome: returnHome,
-              skipConflictCheck: true,
-            );
-          },
-        );
-        await retry;
-        return;
-      }
-      context.showSnackBar(failure.localizedErrorMessage);
-    },
-    (_) => _finishSelectionWhenConnected(
-      context,
-      locationNotifier,
-      save,
-      connectedMessage,
-      stops,
-      returnHome,
-    ).timeout(returnHomeWait, onTimeout: () {}),
-  );
-}
-
-/// Waits for the notifier to save the selection on connect, then returns home
-/// if this screen is still showing. A retired request leaves the screen alone.
-Future<void> _finishSelectionWhenConnected(
-  BuildContext context,
-  ServerLocationNotifier locationNotifier,
-  FutureOr<void> Function() save,
-  String? connectedMessage,
-  int stopsSince,
-  bool returnHome,
-) async {
-  final saved = await locationNotifier.saveOnceConnected(
-    save,
-    stopsSince: stopsSince,
-  );
-  if (!saved || !context.mounted) return;
-  if (connectedMessage != null) context.showSnackBar(connectedMessage);
-  if (returnHome) appRouter.popUntilRoot();
+  late int stops;
+  final started = await connectWithWarnings(context, ref, (
+    skipConflictCheck,
+  ) async {
+    // Count stops from this attempt, including those before it answers.
+    stops = locationNotifier.vpnStops;
+    overlay.show();
+    try {
+      return await attempt(skipConflictCheck);
+    } finally {
+      overlay.hide();
+    }
+  });
+  if (!started) return;
+  await locationNotifier
+      .saveOnceConnected(save, stopsSince: stops)
+      .then((saved) {
+        if (!saved || !context.mounted) return;
+        if (connectedMessage != null) context.showSnackBar(connectedMessage);
+        if (returnHome) appRouter.popUntilRoot();
+      })
+      .timeout(returnHomeWait, onTimeout: () {});
 }
