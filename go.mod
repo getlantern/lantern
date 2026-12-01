@@ -10,6 +10,11 @@ go 1.26.11
 
 replace github.com/sagernet/sing-box => github.com/getlantern/sing-box-minimal v1.14.2-lantern.3
 
+// lantern-box v0.0.252 needs this fork to build (N.WritePacketBatchProgress), and its
+// UDP batching (recvmmsg, UoT, canceler, udpnat2) applies to all of sing-box.
+// Replaces aren't inherited, so lantern repeats lantern-box's (lantern-box#476).
+replace github.com/sagernet/sing => github.com/getlantern/sing v0.9.7-lantern.7
+
 replace github.com/sagernet/sing-shadowsocks => github.com/getlantern/sing-shadowsocks v0.2.8-lantern.3
 
 // replace github.com/sagernet/wireguard-go => github.com/getlantern/wireguard-go v0.0.1-beta.7.0.20251208214020-d78e69f1eff4
@@ -52,9 +57,9 @@ require (
 	github.com/alecthomas/assert/v2 v2.3.0
 	github.com/getlantern/broflake v0.0.0-20261120001200-65a56bdcb295
 	github.com/getlantern/common v1.2.1-0.20261125180934-59abaebf5feb
-	github.com/getlantern/lantern-box v0.0.248
+	github.com/getlantern/lantern-box v0.0.252
 	github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9
-	github.com/getlantern/radiance v0.0.0-20261125190703-051b4de90773
+	github.com/getlantern/radiance v0.0.0-20261201040734-5bcce0180692
 	github.com/sagernet/gvisor v0.0.0-20250325023245-7a9c0f5725fb
 	github.com/sagernet/sing-box v1.14.2
 	github.com/sagernet/sing-tun v0.9.6-0.20260924001923-ddaa4ca25e3b
@@ -213,7 +218,7 @@ require (
 	github.com/getlantern/osversion v0.0.0-20240418205916-2e84a4a4e175 // indirect
 	github.com/getlantern/pluriconfig v0.0.0-20251126214241-8cc8bc561535 // indirect
 	github.com/getlantern/publicip v0.0.0-20260328175246-2c460fe80c6b // indirect
-	github.com/getlantern/samizdat v0.0.3-0.20261117205503-f66a0285afd9 // indirect
+	github.com/getlantern/samizdat v0.0.3-0.20261130141800-94be735a52bf // indirect
 	github.com/getlantern/semconv v0.0.0-20261103162524-c0c2ac0e0a3e // indirect
 	github.com/getlantern/soar v0.2.5 // indirect
 	github.com/getlantern/twiddle v0.0.0-20260914204124-f698a0d67d2f // indirect
@@ -328,7 +333,7 @@ require (
 	github.com/sagernet/cronet-go/lib/windows_amd64 v0.0.0-20260912104006-c10c03c318db // indirect
 	github.com/sagernet/cronet-go/lib/windows_arm64 v0.0.0-20260912104006-c10c03c318db // indirect
 	github.com/sagernet/gliderssh v0.3.4-0.20260531100337-2194faca5648 // indirect
-	github.com/sagernet/sing v0.9.6-0.20260922013354-87c33f17688f // indirect
+	github.com/sagernet/sing v0.9.7-0.20261125120603-879f83111cc3 // indirect
 	github.com/sagernet/sing-cloudflared v0.1.3-0.20260706062323-d9787e794aa3 // indirect
 	github.com/sagernet/sing-openconnect v0.0.0-20260810065514-53aa8058f8df // indirect
 	github.com/sagernet/sing-openvpn v0.0.0-20260729104525-103eb5fe5eb6 // indirect
