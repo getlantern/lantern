@@ -16,16 +16,18 @@ func createClient(ctx context.Context, opts *utils.Opts) (*ipc.Client, error) {
 	if runtime.GOOS == "android" {
 		return ipc.NewRemoteClient(), nil
 	}
+	// Keep the saved telemetry_enabled setting: it is the only record of the
+	// user's consent, and a startup value would overwrite it.
 	backendOpts := backend.Options{
-		DataDir:                 opts.DataDir,
-		LogDir:                  opts.LogDir,
-		DeviceID:                opts.Deviceid,
-		LogLevel:                opts.LogLevel,
-		Locale:                  opts.Locale,
-		TimeZone:                opts.TimeZone,
-		TelemetryConsent:        opts.TelemetryConsent,
-		EnvOverrides:            opts.RadianceEnvOverrides(),
-		UserMessageCapabilities: utils.UserMessageCapabilities(),
+		DataDir:                  opts.DataDir,
+		LogDir:                   opts.LogDir,
+		DeviceID:                 opts.Deviceid,
+		LogLevel:                 opts.LogLevel,
+		Locale:                   opts.Locale,
+		TimeZone:                 opts.TimeZone,
+		PreserveTelemetryConsent: true,
+		EnvOverrides:             opts.RadianceEnvOverrides(),
+		UserMessageCapabilities:  utils.UserMessageCapabilities(),
 	}
 	return ipc.NewClient(ctx, backendOpts)
 }

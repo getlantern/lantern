@@ -136,17 +136,19 @@ func startIPCServer(platform utils.PlatformInterface, opts *utils.Opts) error {
 	startupCtx, cancelStartup := context.WithTimeout(context.Background(), ipcStartTimeout)
 	defer cancelStartup()
 
+	// Keep the saved telemetry_enabled setting: it is the only record of the
+	// user's consent, and a startup value would overwrite it.
 	resources, err := startIPCResources(startupCtx, backend.Options{
-		DataDir:                 opts.DataDir,
-		LogDir:                  opts.LogDir,
-		Locale:                  opts.Locale,
-		TimeZone:                opts.TimeZone,
-		LogLevel:                logLevel,
-		DeviceID:                opts.Deviceid,
-		TelemetryConsent:        opts.TelemetryConsent,
-		PlatformInterface:       platform,
-		EnvOverrides:            opts.RadianceEnvOverrides(),
-		UserMessageCapabilities: utils.UserMessageCapabilities(),
+		DataDir:                  opts.DataDir,
+		LogDir:                   opts.LogDir,
+		Locale:                   opts.Locale,
+		TimeZone:                 opts.TimeZone,
+		LogLevel:                 logLevel,
+		DeviceID:                 opts.Deviceid,
+		PreserveTelemetryConsent: true,
+		PlatformInterface:        platform,
+		EnvOverrides:             opts.RadianceEnvOverrides(),
+		UserMessageCapabilities:  utils.UserMessageCapabilities(),
 	})
 	if err != nil {
 		return err
