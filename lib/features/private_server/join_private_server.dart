@@ -143,7 +143,7 @@ class _JoinPrivateServerState extends ConsumerState<JoinPrivateServer> {
                     },
                     suffixIcon:
                         PlatformUtils.isMobile &&
-                            !PlatformUtils.tvShellEnabled &&
+                            !PlatformUtils.isTv &&
                             AppBuildInfo.enableQrScanner
                         ? GestureDetector(
                             onTap: () {

@@ -10,7 +10,6 @@ import 'package:material_ui/material_ui.dart';
 void main() {
   tearDown(() {
     PlatformUtils.isTv = false;
-    PlatformUtils.debugTvShell = null;
   });
 
   Future<void> pump(WidgetTester tester, Widget child) async {
@@ -71,7 +70,6 @@ void main() {
     testWidgets('$name draws the TV ring on its own focus and clears it on '
         'blur', (tester) async {
       PlatformUtils.isTv = true;
-      PlatformUtils.debugTvShell = true;
       await pump(
         tester,
         widget == SettingTile
@@ -103,18 +101,13 @@ void main() {
     });
   }
 
-  const modes = {
-    'phone': (tv: false, shell: false),
-    'TV without the shell': (tv: true, shell: false),
-    'TV shell': (tv: true, shell: true),
-  };
+  const modes = {'phone': (tv: false), 'TV': (tv: true)};
 
   for (final MapEntry(key: name, value: mode) in modes.entries) {
     testWidgets('SettingTile keeps its 16dp ripple radius on $name', (
       tester,
     ) async {
       PlatformUtils.isTv = mode.tv;
-      PlatformUtils.debugTvShell = mode.shell;
       await pump(
         tester,
         SettingTile(
@@ -132,7 +125,6 @@ void main() {
       tester,
     ) async {
       PlatformUtils.isTv = mode.tv;
-      PlatformUtils.debugTvShell = mode.shell;
       await pump(tester, const ProBanner());
       expect(radiusIn(tester, ProBanner), BorderRadius.circular(9999));
     });

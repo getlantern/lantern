@@ -530,7 +530,7 @@ class HelpFriend extends HookConsumerWidget {
                 ),
                 if (AppBuildInfo.enableQrScanner &&
                     PlatformUtils.isMobile &&
-                    !PlatformUtils.tvShellEnabled)
+                    !PlatformUtils.isTv)
                   Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: AppTextButton(

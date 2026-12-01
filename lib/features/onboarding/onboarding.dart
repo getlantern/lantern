@@ -38,7 +38,7 @@ class _OnboardingState extends ConsumerState<Onboarding> {
     final actionModeOffered = ref.watch(actionModeOfferedProvider);
     final showActionMode = useRef(false);
     // The TV shell has no Action Mode entry points.
-    if (actionModeOffered && !PlatformUtils.tvShellEnabled) {
+    if (actionModeOffered && !PlatformUtils.isTv) {
       showActionMode.value = true;
     }
     final personalProxies = ref.watch(helperInvitesAvailableProvider);

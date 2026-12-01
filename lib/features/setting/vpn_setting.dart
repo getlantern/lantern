@@ -34,11 +34,11 @@ class VPNSetting extends HookConsumerWidget {
     // tab alone does not earn the row there.
     final personalProxies =
         ref.watch(personalProxiesTabVisibleProvider) &&
-        !PlatformUtils.tvShellEnabled;
+        !PlatformUtils.isTv;
     // Not in the TV shell, where the invite flow has no entry points.
     final invites =
         ref.watch(helperInvitesAvailableProvider) &&
-        !PlatformUtils.tvShellEnabled;
+        !PlatformUtils.isTv;
     final routingMode = ref.watch(
       radianceSettingsProvider.select((s) => s.routingMode),
     );

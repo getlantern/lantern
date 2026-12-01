@@ -296,6 +296,6 @@ ThemeMode resolveThemeMode(String raw) {
       return ThemeMode.dark;
     default:
       // The TV shell is dark unless the user picks light in Appearance.
-      return PlatformUtils.tvShellEnabled ? ThemeMode.dark : ThemeMode.system;
+      return PlatformUtils.isTv ? ThemeMode.dark : ThemeMode.system;
   }
 }

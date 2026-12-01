@@ -29,7 +29,7 @@ class VpnTab extends ConsumerWidget {
     // The TV shell holds the switch in its left panel and has no proxy
     // invites: the cards sit on the panel's bottom, with the upsell pill
     // above them, so a Pro user's status card stays where a free user's is.
-    final tvShell = PlatformUtils.tvShellEnabled;
+    final tvShell = PlatformUtils.isTv;
     return SafeArea(
       top: !tvShell,
       bottom: !tvShell,

@@ -125,7 +125,7 @@ class _ManuallyServerSetupState extends ConsumerState<ManuallyServerSetup> {
                   },
                   suffixIcon:
                       PlatformUtils.isMobile &&
-                          !PlatformUtils.tvShellEnabled &&
+                          !PlatformUtils.isTv &&
                           AppBuildInfo.enableQrScanner
                       ? GestureDetector(
                           onTap: () => openQrCodeScanner(accessKeyController),

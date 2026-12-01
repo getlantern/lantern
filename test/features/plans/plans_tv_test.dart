@@ -102,14 +102,12 @@ Plan _plan(String id, {bool bestValue = false}) => Plan(
 void main() {
   setUp(() {
     PlatformUtils.isTv = true;
-    PlatformUtils.debugTvShell = true;
     sl.registerSingleton<AppPurchase>(
       AppPurchase(inAppPurchase: _Store(), canUseBilling: () => false),
     );
   });
   tearDown(() {
     PlatformUtils.isTv = false;
-    PlatformUtils.debugTvShell = null;
     sl.unregister<AppPurchase>();
   });
 

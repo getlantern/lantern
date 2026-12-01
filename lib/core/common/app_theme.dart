@@ -113,10 +113,10 @@ class AppTheme {
         backgroundColor: AppColors.gray1, // bg.surface
         // The TV shell's headers have no line (Figma "Android TV / Settings")
         // and no tint when a list scrolls under them.
-        shape: PlatformUtils.tvShellEnabled
+        shape: PlatformUtils.isTv
             ? null
             : Border(bottom: BorderSide(color: cs.outline)), // border.default
-        scrolledUnderElevation: PlatformUtils.tvShellEnabled ? 0 : null,
+        scrolledUnderElevation: PlatformUtils.isTv ? 0 : null,
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: AppColors.white,
           statusBarBrightness: Brightness.light,
@@ -345,10 +345,10 @@ class AppTheme {
         backgroundColor: AppColors.gray9, // bg.surface dark
         // The TV shell's headers have no line (Figma "Android TV / Settings")
         // and no tint when a list scrolls under them.
-        shape: PlatformUtils.tvShellEnabled
+        shape: PlatformUtils.isTv
             ? null
             : Border(bottom: BorderSide(color: cs.outline)), // border.default
-        scrolledUnderElevation: PlatformUtils.tvShellEnabled ? 0 : null,
+        scrolledUnderElevation: PlatformUtils.isTv ? 0 : null,
         systemOverlayStyle: SystemUiOverlayStyle(
           statusBarColor: AppColors.gray9,
           statusBarBrightness: Brightness.dark,
@@ -494,7 +494,7 @@ class AppTheme {
 /// 3px onSurface focus ring, since a D-pad user cannot see hover; null
 /// elsewhere, so the button keeps Material's own highlight.
 IconButtonThemeData? _tvIconButtonTheme(ColorScheme cs) {
-  if (!PlatformUtils.tvShellEnabled) return null;
+  if (!PlatformUtils.isTv) return null;
   final ring = BorderSide(color: cs.onSurface, width: 3);
   return IconButtonThemeData(
     style: ButtonStyle(

@@ -118,14 +118,14 @@ void registerPlansSmokeTests() {
         // Billing is currently available, and never on the TV shell's Plans
         // (Settings keeps Restore there).
         final restoreShown =
-            canUseStoreBilling() && !PlatformUtils.tvShellEnabled;
+            canUseStoreBilling() && !PlatformUtils.isTv;
         expect(
           _restoreLink,
           restoreShown ? findsOneWidget : findsNothing,
           reason:
               'Restore-purchase link does not match '
               'canUseStoreBilling()=${canUseStoreBilling()} '
-              'tvShellEnabled=${PlatformUtils.tvShellEnabled}',
+              'isTv=${PlatformUtils.isTv}',
         );
       } finally {
         await appRobot.resetToRoot();

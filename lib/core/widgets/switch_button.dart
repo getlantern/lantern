@@ -22,7 +22,7 @@ class SwitchButton extends StatelessWidget {
     const trackWidth = 70.0;
     // The TV shell: the track is as tall as the knob plus the 5dp it has at
     // the sides, and the focus ring sits outside the track.
-    final tvShell = PlatformUtils.tvShellEnabled;
+    final tvShell = PlatformUtils.isTv;
 
     // The switch handles its own taps; this adds D-pad and keyboard focus.
     return AppFocusable(

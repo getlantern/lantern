@@ -30,7 +30,7 @@ void showAppBottomSheet({
   // panel-wide box instead, while the modal barrier still dims everything.
   // Opened from a full-screen route (no panel), the box sits under that
   // route's centred column instead.
-  final tvShell = PlatformUtils.tvShellEnabled;
+  final tvShell = PlatformUtils.isTv;
   final inPanel =
       tvShell && context.findAncestorWidgetOfExactType<TvShell>() != null;
   showModalBottomSheet(

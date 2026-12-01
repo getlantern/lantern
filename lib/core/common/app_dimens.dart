@@ -48,7 +48,7 @@ double tvRightPanelWidth(BuildContext context) {
 /// shell's panel is 513dp tall but shows the regular rows (the Figma TV
 /// frames), with the pill upsell chosen on its own.
 bool isSmallScreen(BuildContext context) =>
-    !PlatformUtils.tvShellEnabled && MediaQuery.sizeOf(context).height < 600;
+    !PlatformUtils.isTv && MediaQuery.sizeOf(context).height < 600;
 
 /// Narrow-width phones (e.g. iPhone 12 mini at 375dp); width-based, unlike
 /// [isSmallScreen].
@@ -58,8 +58,8 @@ bool isNarrowScreen(BuildContext context) =>
 Size designSizeFor(BuildContext context) {
   final s = MediaQuery.sizeOf(context);
 
-  // TVs: TvFrame narrows the layout, but ScreenUtil measures the full View,
-  // so design against the View's size to keep scaling at 1:1.
+  // TVs: TvFrame narrows full-screen routes, but ScreenUtil measures the full
+  // View, so design against the View's size to keep scaling at 1:1.
   if (PlatformUtils.isTv) {
     final view = View.of(context);
     return view.physicalSize / view.devicePixelRatio;

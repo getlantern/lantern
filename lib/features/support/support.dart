@@ -22,7 +22,7 @@ class Support extends ConsumerWidget {
       title: toBeginningOfSentenceCase('support'.i18n),
       // The TV shell's lists run off the bottom edge.
       body: SafeArea(
-        bottom: !PlatformUtils.tvShellEnabled,
+        bottom: !PlatformUtils.isTv,
         child: ListView(
           padding: EdgeInsets.zero,
           children: <Widget>[

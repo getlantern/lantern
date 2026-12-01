@@ -84,7 +84,7 @@ BorderSide tvFocusRingBorder(BuildContext context) =>
 /// A Material button style that draws [tvFocusRingBorder] while focused,
 /// only in the TV shell; elsewhere null, so the button keeps its own style.
 ButtonStyle? tvFocusRingButtonStyle(BuildContext context) {
-  if (!PlatformUtils.tvShellEnabled) return null;
+  if (!PlatformUtils.isTv) return null;
   final ring = tvFocusRingBorder(context);
   return ButtonStyle(
     side: WidgetStateProperty.resolveWith(
@@ -149,7 +149,7 @@ class _TvFocusRingState extends State<TvFocusRing> {
 
   @override
   Widget build(BuildContext context) {
-    if (!PlatformUtils.tvShellEnabled) {
+    if (!PlatformUtils.isTv) {
       return widget.builder(context, _node);
     }
     return Container(

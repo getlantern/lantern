@@ -86,7 +86,7 @@ class PrimaryButton extends StatelessWidget {
     // Heights
     final height = isTaller == true ? hCap(context, 56) : hCap(context, 48);
 
-    final tvRing = PlatformUtils.tvShellEnabled
+    final tvRing = PlatformUtils.isTv
         ? tvFocusRingBorder(context)
         : null;
 

@@ -182,7 +182,7 @@ class HelpersNotifier extends _$HelpersNotifier {
   // pairing keys handed to the core, from whichever screen or resume asks.
   static bool get _buildEnabled =>
       (debugBuildEnabled ?? AppBuildInfo.enableHelperInvites) &&
-      !PlatformUtils.tvShellEnabled;
+      !PlatformUtils.isTv;
 
   /// Whether this build has helper invites; a stealth build does not, and
   /// neither does the TV shell.

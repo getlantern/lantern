@@ -6,10 +6,10 @@ import 'package:lantern/core/router/tv_route_builder.dart';
 import 'package:lantern/core/utils/platform_utils.dart';
 
 void main() {
-  tearDown(() => PlatformUtils.debugTvShell = null);
+  tearDown(() => PlatformUtils.isTv = false);
 
   test('on TV the router builds every route through tvRouteBuilder', () {
-    PlatformUtils.debugTvShell = true;
+    PlatformUtils.isTv = true;
     final router = AppRouter();
     final type = router.defaultRouteType;
     expect(type, isA<CustomRouteType>());
@@ -20,7 +20,7 @@ void main() {
   });
 
   test('elsewhere the router keeps the adaptive route and the slide', () {
-    PlatformUtils.debugTvShell = false;
+    PlatformUtils.isTv = false;
     final router = AppRouter();
     expect(router.defaultRouteType, isA<AdaptiveRouteType>());
     final setting = router.routes.singleWhere((r) => r.path == '/setting');

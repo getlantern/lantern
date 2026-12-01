@@ -58,8 +58,8 @@ void main() {
     tester,
   ) async {
     // Manage Private Locations hides its Personal Proxies tab on TV.
-    PlatformUtils.debugTvShell = true;
-    addTearDown(() => PlatformUtils.debugTvShell = null);
+    PlatformUtils.isTv = true;
+    addTearDown(() => PlatformUtils.isTv = false);
     await _pump(tester, servers: false, proxies: true);
     expect(find.byKey(manage), findsNothing);
     await _pump(tester, servers: true, proxies: true);

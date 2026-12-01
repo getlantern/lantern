@@ -126,7 +126,7 @@ class Home extends HookConsumerWidget {
     // The TV shell has no Action Mode entry points (the code stays), so the
     // feature counts as unavailable there: nothing may start or resume a
     // session the user could not stop.
-    final tvShell = PlatformUtils.tvShellEnabled;
+    final tvShell = PlatformUtils.isTv;
     final unboundedAvailable =
         featureFlag.getBool(FeatureFlag.unbounded) && !tvShell;
     final showUnboundedTab = unboundedAvailable && !unboundedHidden;

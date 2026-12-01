@@ -9,7 +9,6 @@ import 'package:lantern/core/widgets/search_bar.dart';
 void main() {
   tearDown(() {
     PlatformUtils.isTv = false;
-    PlatformUtils.debugTvShell = null;
   });
 
   Future<void> pump(WidgetTester tester, {VoidCallback? onBack}) async {
@@ -39,7 +38,6 @@ void main() {
 
   testWidgets('in the TV shell the bar matches CustomAppBar', (tester) async {
     PlatformUtils.isTv = true;
-    PlatformUtils.debugTvShell = true;
     await pump(tester);
     final bar = tester.widget<AppSearchBar>(find.byType(AppSearchBar));
     expect(bar.preferredSize.height, tvToolbarHeight);
@@ -52,7 +50,6 @@ void main() {
     tester,
   ) async {
     PlatformUtils.isTv = true;
-    PlatformUtils.debugTvShell = true;
     var called = 0;
     await pump(tester, onBack: () => called++);
     await tester.tap(

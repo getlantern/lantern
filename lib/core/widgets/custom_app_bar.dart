@@ -24,11 +24,11 @@ class CustomAppBar extends AppBar {
     super.backgroundColor,
   }) : leading =
            leading ??
-           (PlatformUtils.tvShellEnabled ? const BackButton() : null),
+           (PlatformUtils.isTv ? const BackButton() : null),
        super(
          title: title,
          leading: leading ?? const BackButton(),
-         toolbarHeight: PlatformUtils.tvShellEnabled
+         toolbarHeight: PlatformUtils.isTv
              ? tvToolbarHeight
              : kToolbarHeight,
          elevation: 0,
@@ -36,7 +36,7 @@ class CustomAppBar extends AppBar {
 
   @override
   Size get preferredSize => Size.fromHeight(
-    PlatformUtils.tvShellEnabled ? tvToolbarHeight : kToolbarHeight,
+    PlatformUtils.isTv ? tvToolbarHeight : kToolbarHeight,
   );
 }
 
@@ -53,7 +53,7 @@ class BackButton extends StatelessWidget {
   Widget build(BuildContext context) {
     // Like Material's implied button, nothing to go back to means no arrow,
     // unless the caller gave it something else to do.
-    if (PlatformUtils.tvShellEnabled &&
+    if (PlatformUtils.isTv &&
         onPressed == null &&
         !(ModalRoute.of(context)?.canPop ?? false)) {
       return const SizedBox.shrink();

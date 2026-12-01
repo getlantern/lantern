@@ -42,11 +42,9 @@ class _FakeVpnStatus extends VPNStatusNotifier {
 void main() {
   setUp(() {
     PlatformUtils.isTv = true;
-    PlatformUtils.debugTvShell = true;
   });
   tearDown(() {
     PlatformUtils.isTv = false;
-    PlatformUtils.debugTvShell = null;
   });
 
   Widget rows(int count) => Scaffold(

@@ -117,7 +117,7 @@ class ShareNotifier extends _$ShareNotifier {
     // later is stopped where it is seen; and the core itself is told once
     // it is ready, since radiance resumes a persisted session on its own
     // after reporting ready and that resume may land after every read.
-    if (PlatformUtils.tvShellEnabled) {
+    if (PlatformUtils.isTv) {
       listenSelf(_enforceTvPolicy);
       Future.microtask(_turnSharingOffAtCore);
     }
@@ -198,7 +198,7 @@ class ShareNotifier extends _$ShareNotifier {
     // a core still starting answers with nothing: wait for it once, then
     // ask again. Elsewhere the first answer stands, as before: the UI opens
     // at off and the launch auto-start reads that.
-    if (phase == null && PlatformUtils.tvShellEnabled) {
+    if (phase == null && PlatformUtils.isTv) {
       try {
         await svc.waitForRadiance().timeout(radianceWait);
       } catch (_) {
@@ -413,7 +413,7 @@ class ShareNotifier extends _$ShareNotifier {
   bool _launchWanted() {
     // The TV shell has no Action Mode controls, so nothing it could not
     // stop may keep running.
-    if (PlatformUtils.tvShellEnabled) return false;
+    if (PlatformUtils.isTv) return false;
     final settings = ref.read(appSettingProvider);
     if (settings.unboundedHidden || !settings.unboundedAutoEnable) {
       return false;
@@ -439,7 +439,7 @@ class ShareNotifier extends _$ShareNotifier {
     if (!_launchWanted()) {
       // A view that never loaded keeps the session: a local read failure
       // must never cut off a friend. Not on TV, where nothing could stop it.
-      if (PlatformUtils.tvShellEnabled ||
+      if (PlatformUtils.isTv ||
           ref.read(helpersProvider.notifier).helpsSomeoneNow == false) {
         appLogger.info('Action Mode resumed at launch: not wanted, stopping');
         await _stop(mode: state.mode);
@@ -612,7 +612,7 @@ class ShareNotifier extends _$ShareNotifier {
   }) async {
     // The TV shell has no Personal Proxies controls, so it never shares for
     // a friend (retryPendingHelperStart comes through here too).
-    if (PlatformUtils.tvShellEnabled) return;
+    if (PlatformUtils.isTv) return;
     // Kept with a start held back below, so its retry asks the same. A
     // start already waiting without the tie is not tied after the fact.
     final needsAutoEnable =
@@ -663,7 +663,7 @@ class ShareNotifier extends _$ShareNotifier {
   /// the consent ack.
   Future<void> _autoStartWith(Future<void> Function() start) async {
     // The TV shell has no Action Mode controls: nothing starts on its own.
-    if (PlatformUtils.tvShellEnabled) return;
+    if (PlatformUtils.isTv) return;
     if (_changing || state.active || state.probing) return;
     if (!_consentAcked) return;
     _changes++;
@@ -865,7 +865,7 @@ class ShareNotifier extends _$ShareNotifier {
     // A helper start may have lost its eligibility while SmC registered;
     // on TV nothing may start at all (see build).
     final guard = _startGuard;
-    if (PlatformUtils.tvShellEnabled || (guard != null && !guard())) {
+    if (PlatformUtils.isTv || (guard != null && !guard())) {
       _stopEventSubscription();
       state = ShareState(totalCount: state.totalCount, relay: _idleRelay());
       _persistRelay(force: true);

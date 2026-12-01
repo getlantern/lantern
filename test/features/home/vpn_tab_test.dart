@@ -353,10 +353,8 @@ void main() {
     testWidgets('TV shell keeps the ${isPro ? 'Pro' : 'free'} status card on '
         'the panel bottom', (tester) async {
       PlatformUtils.isTv = true;
-      PlatformUtils.debugTvShell = true;
       addTearDown(() {
         PlatformUtils.isTv = false;
-        PlatformUtils.debugTvShell = null;
       });
       tester.view.devicePixelRatio = 2;
       tester.view.physicalSize = const Size(1920, 1080);

@@ -9,7 +9,6 @@ import 'package:lantern/core/widgets/switch_button.dart';
 void main() {
   tearDown(() {
     PlatformUtils.isTv = false;
-    PlatformUtils.debugTvShell = null;
   });
 
   Future<void> pump(WidgetTester tester) async {
@@ -30,7 +29,6 @@ void main() {
     tester,
   ) async {
     PlatformUtils.isTv = true;
-    PlatformUtils.debugTvShell = true;
     await pump(tester);
     final track = tester.getSize(find.byType(CustomAnimatedToggleSwitch<bool>));
     expect(track.height, 40, reason: '30 knob plus 5 above and below');

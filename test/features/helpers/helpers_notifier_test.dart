@@ -911,8 +911,8 @@ void main() {
     }
 
     test('is off in the TV shell even with the flag on', () async {
-      PlatformUtils.debugTvShell = true;
-      addTearDown(() => PlatformUtils.debugTvShell = null);
+      PlatformUtils.isTv = true;
+      addTearDown(() => PlatformUtils.isTv = false);
       svc.flags = '{"helper_invites":true}';
       final c = container();
       await c.read(featureFlagProvider.notifier).fetchFeatureFlags();

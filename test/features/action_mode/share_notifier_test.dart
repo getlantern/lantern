@@ -680,8 +680,8 @@ void main() {
     ) async {
       // A TV that opted in before the shell, or helps a friend: nothing on
       // its screens could stop sharing, so launch stops it.
-      PlatformUtils.debugTvShell = true;
-      addTearDown(() => PlatformUtils.debugTvShell = null);
+      PlatformUtils.isTv = true;
+      addTearDown(() => PlatformUtils.isTv = false);
       _appSetting = autoOn;
       _helps = true;
       final (notifier, ref, service) = await _start(tester);
@@ -704,8 +704,8 @@ void main() {
     ) async {
       // The core could not answer at launch (nothing resumed), then reports
       // a running SmC session: stopped where it is seen, not only at launch.
-      PlatformUtils.debugTvShell = true;
-      addTearDown(() => PlatformUtils.debugTvShell = null);
+      PlatformUtils.isTv = true;
+      addTearDown(() => PlatformUtils.isTv = false);
       ShareNotifier.tvOffAttempts = 1;
       addTearDown(() => ShareNotifier.tvOffAttempts = 5);
       _appSetting = autoOn;
@@ -725,8 +725,8 @@ void main() {
         'ready', (tester) async {
       // radiance resumes a persisted session on its own after reporting
       // ready, possibly after every read: the core is told directly.
-      PlatformUtils.debugTvShell = true;
-      addTearDown(() => PlatformUtils.debugTvShell = null);
+      PlatformUtils.isTv = true;
+      addTearDown(() => PlatformUtils.isTv = false);
       _appSetting = autoOn;
       // Hold the core "not ready": nothing is written until it is.
       _readiness = Completer<void>();
@@ -748,8 +748,8 @@ void main() {
 
     testWidgets('the TV shell keeps asking the core until it accepts the '
         'disables', (tester) async {
-      PlatformUtils.debugTvShell = true;
-      addTearDown(() => PlatformUtils.debugTvShell = null);
+      PlatformUtils.isTv = true;
+      addTearDown(() => PlatformUtils.isTv = false);
       _appSetting = autoOn;
       ShareNotifier.tvOffAttempts = 5;
       // unboundedOk starts false: the fake refuses the Unbounded write.
@@ -775,8 +775,8 @@ void main() {
       // and the SmC error reaches _runFallback: only its own guard stands.
       _appSetting = autoOff;
       final (notifier, ref, service) = await _start(tester);
-      PlatformUtils.debugTvShell = true;
-      addTearDown(() => PlatformUtils.debugTvShell = null);
+      PlatformUtils.isTv = true;
+      addTearDown(() => PlatformUtils.isTv = false);
       service.peerStatus = '{"phase":"serving"}';
       service.unboundedOk = true;
       await notifier.syncFromBackend(ref);
@@ -794,8 +794,8 @@ void main() {
         'SmC session, then stops it', (tester) async {
       // Android's core answers with nothing until it is ready; the policy
       // must not mistake that for no session.
-      PlatformUtils.debugTvShell = true;
-      addTearDown(() => PlatformUtils.debugTvShell = null);
+      PlatformUtils.isTv = true;
+      addTearDown(() => PlatformUtils.isTv = false);
       ShareNotifier.tvOffAttempts = 1;
       addTearDown(() => ShareNotifier.tvOffAttempts = 5);
       _appSetting = autoOn;
@@ -815,8 +815,8 @@ void main() {
     });
 
     testWidgets('the TV shell never falls back to Unbounded', (tester) async {
-      PlatformUtils.debugTvShell = true;
-      addTearDown(() => PlatformUtils.debugTvShell = null);
+      PlatformUtils.isTv = true;
+      addTearDown(() => PlatformUtils.isTv = false);
       _appSetting = autoOff;
       final (notifier, ref, service) = await _start(tester);
       service.peerStatus = '{"phase":"serving"}';

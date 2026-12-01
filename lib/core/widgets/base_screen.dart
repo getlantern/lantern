@@ -41,7 +41,7 @@ class BaseScreen extends StatelessWidget {
         // here, and a list that wants its last row inside the safe area
         // reads the panel's MediaQuery padding (a SafeArea does).
         padding: padded
-            ? (PlatformUtils.tvShellEnabled
+            ? (PlatformUtils.isTv
                 ? defaultPadding.copyWith(bottom: 0)
                 : defaultPadding)
             : EdgeInsets.zero,

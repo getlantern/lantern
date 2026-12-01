@@ -10,7 +10,7 @@ import 'package:lantern/core/utils/route_utils.dart';
 class AppRouter extends RootStackRouter {
   // The TV shell wraps every screen (lib/core/router/tv_route_builder.dart).
   @override
-  RouteType get defaultRouteType => PlatformUtils.tvShellEnabled
+  RouteType get defaultRouteType => PlatformUtils.isTv
       ? RouteType.custom(customRouteBuilder: tvRouteBuilder)
       : const RouteType.adaptive();
 
@@ -22,7 +22,7 @@ class AppRouter extends RootStackRouter {
     ),
     // A per-route type wins over defaultRouteType, so the TV shell gets a
     // plain route here instead of the phone's slide.
-    if (PlatformUtils.tvShellEnabled)
+    if (PlatformUtils.isTv)
       AutoRoute(
         path: '/setting',
         page: Setting.page,

@@ -32,7 +32,7 @@ class VPNSwitch extends HookConsumerWidget {
       // messenger is app-wide, so each error is reported once, by whichever
       // switch hears it first: every listener gets the same state object,
       // and a full-screen route (Plans, sign-in) has no switch of its own.
-      if (PlatformUtils.tvShellEnabled) {
+      if (PlatformUtils.isTv) {
         if (identical(next, _tvReported)) return;
         _tvReported = next;
       }
@@ -62,7 +62,7 @@ class VPNSwitch extends HookConsumerWidget {
       color: Theme.of(context).colorScheme.onSurface,
       width: 3,
     );
-    final tvShell = PlatformUtils.tvShellEnabled;
+    final tvShell = PlatformUtils.isTv;
     // The knob is a bare GestureDetector, so make the whole switch focusable
     // for D-pad and keyboard users (Android TV, desktop Tab).
     return FocusableActionDetector(

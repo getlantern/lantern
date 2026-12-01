@@ -92,7 +92,7 @@ class _PlansState extends ConsumerState<Plans>
     // Billing availability changes when the country-code event arrives.
     ref.watch(countryCodeProvider);
     textTheme = Theme.of(context).textTheme;
-    if (PlatformUtils.tvShellEnabled && AppBuildInfo.enablePayments) {
+    if (PlatformUtils.isTv && AppBuildInfo.enablePayments) {
       return _buildTvScreen();
     }
     return BaseScreen(
@@ -252,7 +252,7 @@ class _PlansState extends ConsumerState<Plans>
     return Column(
       children: [
         Text('plans_fetch_error'.i18n, style: textTheme.labelLarge),
-        if (PlatformUtils.tvShellEnabled)
+        if (PlatformUtils.isTv)
           PrimaryButton(
             buttonKey: const Key('plans.retry'),
             focusNode: _tvRetryFocus,

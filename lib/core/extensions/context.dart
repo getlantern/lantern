@@ -8,12 +8,12 @@ import '../utils/platform_utils.dart';
 
 /// In the TV shell the snackbar sits inside the bottom safe margin and has
 /// no close button, which would take D-pad focus; null elsewhere.
-EdgeInsets? _tvSnackBarMargin() => PlatformUtils.tvShellEnabled
+EdgeInsets? _tvSnackBarMargin() => PlatformUtils.isTv
     ? const EdgeInsets.fromLTRB(16, 0, 16, tvSafeMarginV)
     : null;
 
 bool _snackBarCloseButton(bool closeButton) =>
-    closeButton && !PlatformUtils.tvShellEnabled;
+    closeButton && !PlatformUtils.isTv;
 
 extension SnackBarExtensions on BuildContext {
   void showSnackBarError(String message, {bool closeButton = false}) {

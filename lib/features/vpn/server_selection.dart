@@ -94,7 +94,7 @@ class _ServerSelectionState extends ConsumerState<ServerSelection> {
     // Not in the TV shell, where the invite flow has no entry points.
     final inviteRow =
         ref.watch(helperInvitesAvailableProvider) &&
-        !PlatformUtils.tvShellEnabled;
+        !PlatformUtils.isTv;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -295,7 +295,7 @@ class PrivateLocationsMenu extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final invites =
         ref.watch(helperInvitesAvailableProvider) &&
-        !PlatformUtils.tvShellEnabled;
+        !PlatformUtils.isTv;
     return ListView(
       padding: EdgeInsets.zero,
       shrinkWrap: true,
@@ -354,7 +354,7 @@ class _ServerLocationListViewState
 
     return SafeArea(
       // The TV shell's lists run off the bottom edge.
-      bottom: !PlatformUtils.tvShellEnabled,
+      bottom: !PlatformUtils.isTv,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

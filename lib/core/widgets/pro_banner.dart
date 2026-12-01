@@ -38,7 +38,7 @@ class ProBanner extends HookConsumerWidget {
 
     final textTheme = Theme.of(context).textTheme;
     // The TV shell's Home shows the pill above full-size rows.
-    if (isSmallScreen(context) || PlatformUtils.tvShellEnabled) {
+    if (isSmallScreen(context) || PlatformUtils.isTv) {
       return _CompactProBanner(
         isExpired: isExpired,
         topMargin: topMargin,
@@ -108,7 +108,7 @@ class ProBanner extends HookConsumerWidget {
     };
 
     final isError = info.state != ProRenewalState.withinWeek;
-    if (isSmallScreen(context) || PlatformUtils.tvShellEnabled) {
+    if (isSmallScreen(context) || PlatformUtils.isTv) {
       return Tooltip(
         message: '$bannerTitle\n$subtitle',
         child: _CompactProBanner(
