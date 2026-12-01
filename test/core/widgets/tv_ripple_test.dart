@@ -1,9 +1,9 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/widgets/setting_tile.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// The rows' ripples are rounded the same everywhere: the TV focus ring
 /// wraps them without changing the shape the phone had.
@@ -39,26 +39,29 @@ void main() {
 
   BorderRadius? radiusIn(WidgetTester tester, Type widget) => tester
       .widget<InkWell>(
-        find.descendant(of: find.byType(widget), matching: find.byType(InkWell)),
+        find.descendant(
+          of: find.byType(widget),
+          matching: find.byType(InkWell),
+        ),
       )
       .borderRadius;
 
   Border? ringAround(WidgetTester tester, Type widget) =>
       (tester
-                  .widget<Container>(
-                    find
-                        .ancestor(
-                          of: find.descendant(
-                            of: find.byType(widget),
-                            matching: find.byType(InkWell),
-                          ),
-                          matching: find.byType(Container),
-                        )
-                        .first,
-                  )
-                  .foregroundDecoration
-              as BoxDecoration?)
-          ?.border
+                      .widget<Container>(
+                        find
+                            .ancestor(
+                              of: find.descendant(
+                                of: find.byType(widget),
+                                matching: find.byType(InkWell),
+                              ),
+                              matching: find.byType(Container),
+                            )
+                            .first,
+                      )
+                      .foregroundDecoration
+                  as BoxDecoration?)
+              ?.border
           as Border?;
 
   for (final (name, widget, text) in [
@@ -84,7 +87,12 @@ void main() {
       expect(ringAround(tester, widget), isNull);
       final inside = text != null
           ? find.text(text)
-          : find.descendant(of: find.byType(widget), matching: find.byType(Text)).first;
+          : find
+                .descendant(
+                  of: find.byType(widget),
+                  matching: find.byType(Text),
+                )
+                .first;
       final node = Focus.of(tester.element(inside));
       node.requestFocus();
       await tester.pumpAndSettle();

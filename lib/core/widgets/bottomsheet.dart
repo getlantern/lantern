@@ -1,12 +1,11 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:lantern/core/common/app_semantic_colors.dart';
-import 'package:lantern/core/utils/platform_utils.dart';
-import 'package:lantern/core/widgets/app_focusable.dart';
-import 'package:lantern/core/widgets/divider_space.dart';
+import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/widgets/tv_shell.dart';
+import 'package:material_ui/material_ui.dart';
 
 typedef BottomSheetBuilder = Function(
-    BuildContext context, ScrollController scrollController);
+  BuildContext context,
+  ScrollController scrollController,
+);
 
 /// A modal sheet with the app's title, optional [subtitle] and divider, then
 /// [builder]'s content. By default it opens at [scrollControlDisabledMaxHeightRatio]
@@ -130,9 +129,8 @@ Widget _sheetColumn(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: Text(
           title,
-          style: Theme.of(
-            context,
-          ).textTheme.headlineSmall!.copyWith(color: context.textPrimary),
+          style: Theme.of(context).textTheme.headlineSmall!
+              .copyWith(color: context.textPrimary),
         ),
       ),
       if (subtitle != null)

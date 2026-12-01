@@ -1,6 +1,6 @@
-import 'package:animated_toggle_switch/animated_toggle_switch.dart';
 import 'dart:async';
-import 'package:flutter/material.dart';
+
+import 'package:animated_toggle_switch/animated_toggle_switch.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,14 +10,14 @@ import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/models/lantern_status.dart';
 import 'package:lantern/core/models/macos_extension_state.dart';
 import 'package:lantern/core/widgets/custom_app_bar.dart' as app_bar;
-import 'package:lantern/core/widgets/app_tile.dart';
-import 'package:lantern/core/widgets/switch_button.dart';
 import 'package:lantern/core/widgets/setting_tile.dart';
+import 'package:lantern/core/widgets/switch_button.dart';
 import 'package:lantern/core/widgets/tv_shell.dart';
 import 'package:lantern/features/macos_extension/provider/macos_extension_notifier.dart';
 import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
 import 'package:lantern/features/vpn/provider/vpn_status_notifier.dart';
 import 'package:lantern/features/vpn/vpn_switch.dart';
+import 'package:material_ui/material_ui.dart';
 
 class _FakeVpnNotifier extends VpnNotifier {
   int toggles = 0;
@@ -189,10 +189,7 @@ void main() {
         ),
       ),
     );
-    expect(
-      Focus.of(tester.element(find.text('open'))).hasPrimaryFocus,
-      isTrue,
-    );
+    expect(Focus.of(tester.element(find.text('open'))).hasPrimaryFocus, isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.select);
     await tester.pumpAndSettle();
     final box = tester.getRect(find.byKey(const Key('bottomsheet.tv_box')));
@@ -223,32 +220,34 @@ void main() {
     addTearDown(loaded.dispose);
     // Two marked controls, as on Apps split tunneling: the arrow and a
     // search icon.
-    tester.state<NavigatorState>(find.byType(Navigator)).push(
-      PageRouteBuilder<void>(
-        pageBuilder: (_, _, _) => TvShell(
-          routeName: Setting.name,
-          child: ValueListenableBuilder<bool>(
-            valueListenable: loaded,
-            builder: (_, ready, _) => BaseScreen(
-              title: 'Settings',
-              appBar: CustomAppBar(
-                title: const Text('Settings'),
-                actions: [
-                  TvNotInitialFocus(
-                    child: IconButton(
-                      key: const Key('search'),
-                      icon: const Icon(Icons.search),
-                      onPressed: () {},
-                    ),
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .push(
+          PageRouteBuilder<void>(
+            pageBuilder: (_, _, _) => TvShell(
+              routeName: Setting.name,
+              child: ValueListenableBuilder<bool>(
+                valueListenable: loaded,
+                builder: (_, ready, _) => BaseScreen(
+                  title: 'Settings',
+                  appBar: CustomAppBar(
+                    title: const Text('Settings'),
+                    actions: [
+                      TvNotInitialFocus(
+                        child: IconButton(
+                          key: const Key('search'),
+                          icon: const Icon(Icons.search),
+                          onPressed: () {},
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                  body: ready ? rows(2) : const SizedBox(),
+                ),
               ),
-              body: ready ? rows(2) : const SizedBox(),
             ),
           ),
-        ),
-      ),
-    );
+        );
     await tester.pumpAndSettle();
     final placeholder = FocusManager.instance.primaryFocus!;
     expect(
@@ -274,20 +273,22 @@ void main() {
     await pumpShell(tester, routeName: Home.name);
     final loaded = ValueNotifier(false);
     addTearDown(loaded.dispose);
-    tester.state<NavigatorState>(find.byType(Navigator)).push(
-      PageRouteBuilder<void>(
-        pageBuilder: (_, _, _) => TvShell(
-          routeName: Setting.name,
-          child: ValueListenableBuilder<bool>(
-            valueListenable: loaded,
-            builder: (_, ready, _) => BaseScreen(
-              title: 'Settings',
-              body: ready ? rows(2) : const SizedBox(),
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .push(
+          PageRouteBuilder<void>(
+            pageBuilder: (_, _, _) => TvShell(
+              routeName: Setting.name,
+              child: ValueListenableBuilder<bool>(
+                valueListenable: loaded,
+                builder: (_, ready, _) => BaseScreen(
+                  title: 'Settings',
+                  body: ready ? rows(2) : const SizedBox(),
+                ),
+              ),
             ),
           ),
-        ),
-      ),
-    );
+        );
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
     await tester.pumpAndSettle();
@@ -301,27 +302,31 @@ void main() {
 
   for (final viaSwitch in [false, true]) {
     testWidgets('a row that appears after the deadline is left alone'
-        '${viaSwitch ? ', also on Right from the switch' : ''}', (tester) async {
+        '${viaSwitch ? ', also on Right from the switch' : ''}', (
+      tester,
+    ) async {
       var clock = DateTime(2026, 11, 24, 12);
       TvShell.now = () => clock;
       addTearDown(() => TvShell.now = DateTime.now);
       await pumpShell(tester, routeName: Home.name);
       final loaded = ValueNotifier(false);
       addTearDown(loaded.dispose);
-      tester.state<NavigatorState>(find.byType(Navigator)).push(
-        PageRouteBuilder<void>(
-          pageBuilder: (_, _, _) => TvShell(
-            routeName: Setting.name,
-            child: ValueListenableBuilder<bool>(
-              valueListenable: loaded,
-              builder: (_, ready, _) => BaseScreen(
-                title: 'Settings',
-                body: ready ? rows(2) : const SizedBox(),
+      tester
+          .state<NavigatorState>(find.byType(Navigator))
+          .push(
+            PageRouteBuilder<void>(
+              pageBuilder: (_, _, _) => TvShell(
+                routeName: Setting.name,
+                child: ValueListenableBuilder<bool>(
+                  valueListenable: loaded,
+                  builder: (_, ready, _) => BaseScreen(
+                    title: 'Settings',
+                    body: ready ? rows(2) : const SizedBox(),
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-      );
+          );
       await tester.pumpAndSettle();
       final placeholder = FocusManager.instance.primaryFocus!;
       expect(TvNotInitialFocus.skips(placeholder), isTrue);
@@ -464,17 +469,20 @@ void main() {
         ),
       ),
     );
-    Border? rowRing() => (tester
-            .widget<Container>(
-              find
-                  .ancestor(
-                    of: find.byType(ListTile),
-                    matching: find.byType(Container),
-                  )
-                  .first,
-            )
-            .foregroundDecoration as BoxDecoration?)
-        ?.border as Border?;
+    Border? rowRing() =>
+        (tester
+                        .widget<Container>(
+                          find
+                              .ancestor(
+                                of: find.byType(ListTile),
+                                matching: find.byType(Container),
+                              )
+                              .first,
+                        )
+                        .foregroundDecoration
+                    as BoxDecoration?)
+                ?.border
+            as Border?;
     expect(rowRing(), isNotNull, reason: 'the row has focus');
 
     // The D-pad stops on the row in this step; give the toggle focus the
@@ -505,17 +513,19 @@ void main() {
       routeName: Home.name,
       textDirection: TextDirection.rtl,
     );
-    tester.state<NavigatorState>(find.byType(Navigator)).push(
-      PageRouteBuilder<void>(
-        pageBuilder: (_, _, _) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: TvShell(
-            routeName: Setting.name,
-            child: BaseScreen(title: 'Settings', body: rows(2)),
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .push(
+          PageRouteBuilder<void>(
+            pageBuilder: (_, _, _) => Directionality(
+              textDirection: TextDirection.rtl,
+              child: TvShell(
+                routeName: Setting.name,
+                child: BaseScreen(title: 'Settings', body: rows(2)),
+              ),
+            ),
           ),
-        ),
-      ),
-    );
+        );
     await tester.pumpAndSettle();
     final flip = tester.widget<Transform>(
       find.descendant(
@@ -593,18 +603,18 @@ void main() {
       events.close();
     });
     await pumpShell(tester, routeName: Home.name);
-    tester.state<NavigatorState>(find.byType(Navigator)).push(
-      PageRouteBuilder<void>(
-        pageBuilder: (_, _, _) =>
-            TvShell(routeName: Setting.name, child: rows(2)),
-      ),
-    );
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .push(
+          PageRouteBuilder<void>(
+            pageBuilder: (_, _, _) =>
+                TvShell(routeName: Setting.name, child: rows(2)),
+          ),
+        );
     await tester.pumpAndSettle();
     // The first shell stays mounted under the opaque route, offstage.
     expect(find.byType(VPNSwitch, skipOffstage: false), findsNWidgets(2));
-    events.add(
-      LanternStatus(status: VPNStatus.error, error: 'tunnel failed'),
-    );
+    events.add(LanternStatus(status: VPNStatus.error, error: 'tunnel failed'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('tunnel failed'), findsOneWidget);
@@ -625,7 +635,10 @@ void main() {
       routeName: Setting.name,
       textDirection: TextDirection.rtl,
     );
-    expect(tester.getCenter(find.byType(VPNSwitch)).dx, lessThan(tvRightPanelX));
+    expect(
+      tester.getCenter(find.byType(VPNSwitch)).dx,
+      lessThan(tvRightPanelX),
+    );
     final row = find.byKey(const Key('row0'));
     expect(tester.getTopLeft(row).dx, greaterThanOrEqualTo(tvRightPanelX));
     expect(

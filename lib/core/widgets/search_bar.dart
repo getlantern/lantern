@@ -1,4 +1,3 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/app_asset.dart';
@@ -9,6 +8,7 @@ import 'package:lantern/core/utils/platform_utils.dart';
 import 'package:lantern/core/widgets/app_focusable.dart';
 import 'package:lantern/core/widgets/custom_app_bar.dart';
 import 'package:lantern/features/split_tunneling/provider/search_query.dart';
+import 'package:material_ui/material_ui.dart' hide BackButton;
 
 class AppSearchBar extends AppBar {
   AppSearchBar({
@@ -18,29 +18,29 @@ class AppSearchBar extends AppBar {
     required String hintText,
     VoidCallback? onBack,
   }) : super(
-          automaticallyImplyLeading: false,
-          // On TV the arrow sits where every other screen's does: the same
-          // widget, in the leading slot, on the 44dp bar.
-          leading: PlatformUtils.tvShellEnabled
-              ? BackButton(onPressed: onBack)
-              : null,
-          toolbarHeight: PlatformUtils.tvShellEnabled
-              ? tvToolbarHeight
-              : kToolbarHeight,
-          elevation: 0,
-          title: Padding(
-            padding: PlatformUtils.tvShellEnabled
-                ? EdgeInsets.zero
-                : const EdgeInsets.symmetric(horizontal: 16),
-            child: _SearchBarContent(
-              ref: ref,
-              title: title,
-              hintText: hintText,
-              onBack: onBack,
-              showBack: !PlatformUtils.tvShellEnabled,
-            ),
-          ),
-        );
+         automaticallyImplyLeading: false,
+         // On TV the arrow sits where every other screen's does: the same
+         // widget, in the leading slot, on the 44dp bar.
+         leading: PlatformUtils.tvShellEnabled
+             ? BackButton(onPressed: onBack)
+             : null,
+         toolbarHeight: PlatformUtils.tvShellEnabled
+             ? tvToolbarHeight
+             : kToolbarHeight,
+         elevation: 0,
+         title: Padding(
+           padding: PlatformUtils.tvShellEnabled
+               ? EdgeInsets.zero
+               : const EdgeInsets.symmetric(horizontal: 16),
+           child: _SearchBarContent(
+             ref: ref,
+             title: title,
+             hintText: hintText,
+             onBack: onBack,
+             showBack: !PlatformUtils.tvShellEnabled,
+           ),
+         ),
+       );
 }
 
 class _SearchBarContent extends HookConsumerWidget {
@@ -80,8 +80,10 @@ class _SearchBarContent extends HookConsumerWidget {
                   onChanged: (value) =>
                       ref.read(searchQueryProvider.notifier).setQuery(value),
                   decoration: InputDecoration(
-                    contentPadding:
-                        const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+                    contentPadding: const EdgeInsets.symmetric(
+                      vertical: 8,
+                      horizontal: 12,
+                    ),
                     hintText: hintText,
                     hintStyle: TextStyle(
                       color: context.textSecondary,
@@ -90,17 +92,21 @@ class _SearchBarContent extends HookConsumerWidget {
                     ),
                     border: InputBorder.none,
                     focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none),
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
+                    ),
                     errorBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none),
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
+                    ),
                     disabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none),
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
+                    ),
                     enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: BorderSide.none),
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
+                    ),
                     isDense: true,
                   ),
                   style: TextStyle(
