@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/models/lantern_status.dart';
 import 'package:lantern/features/macos_extension/provider/macos_extension_notifier.dart';
+import 'package:lantern/features/vpn/connect_with_warnings.dart';
 import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
 import 'package:lantern/features/vpn/provider/vpn_status_notifier.dart';
 
@@ -186,30 +187,14 @@ class VPNSwitch extends HookConsumerWidget {
       }
     }
 
-    final result = await ref.read(vpnProvider.notifier).onVPNStateChange();
-
-    if (!context.mounted) return;
-    result.fold((failure) {
-      if (failure is VpnConflictFailure) {
-        AppDialog.vpnConflictDialog(
-          context: context,
-          onConnectAnyway: () async {
-            appRouter.maybePop();
-            final retryResult = await ref
-                .read(vpnProvider.notifier)
-                .startVPN(skipConflictCheck: true);
-            if (!context.mounted) return;
-            retryResult.fold((failure) {
-              context.showSnackBar(failure.localizedErrorMessage);
-              appLogger.error("Error changing VPN state: ${failure.error}");
-            }, (_) => null);
-          },
-        );
-      } else {
-        context.showSnackBar(failure.localizedErrorMessage);
-        appLogger.error("Error changing VPN state: ${failure.error}");
-      }
-    }, (_) => null);
+    final vpn = ref.read(vpnProvider.notifier);
+    await connectWithWarnings(
+      context,
+      ref,
+      (skipConflictCheck) => skipConflictCheck
+          ? vpn.startVPN(skipConflictCheck: true)
+          : vpn.onVPNStateChange(),
+    );
   }
 
   Color _wrapperColor(VPNStatus vpnStatus, BuildContext context) {

@@ -96,6 +96,11 @@ abstract class LanternCoreService {
 
   Future<bool> checkVpnConflict();
 
+  /// Whether Android allows Lantern to access local network addresses.
+  Future<bool> checkLocalNetworkAccess();
+
+  Future<void> openAppSettings();
+
   Stream<LanternStatus> watchVPNStatus();
 
   Stream<List<String>> watchLogs(String path);
