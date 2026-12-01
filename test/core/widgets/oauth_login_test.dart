@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fpdart/fpdart.dart' show Either, Left, Right;
+import 'package:fpdart/fpdart.dart' show Either, Left;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/models/lantern_status.dart';
@@ -24,12 +24,7 @@ class _Vpn extends VpnNotifier {
   Future<Either<Failure, String>> startVPN({
     bool force = false,
     bool skipConflictCheck = false,
-    bool skipLocalNetworkCheck = false,
-  }) async {
-    if (!skipLocalNetworkCheck) return Left(LocalNetworkDeniedFailure());
-    if (!skipConflictCheck) return Left(VpnConflictFailure());
-    return const Right('ok');
-  }
+  }) async => Left(LocalNetworkDeniedFailure());
 }
 
 class _Service extends Fake implements LanternService {
@@ -88,7 +83,7 @@ void main() {
   }
 
   testWidgets(
-    'opening Settings or dismissing VPN warnings does not start OAuth',
+    'opening Settings or dismissing the permission dialog does not start OAuth',
     (tester) async {
       final service = await openSignIn(tester);
       final turnOnVpn = find.text('turn_on_vpn'.i18n);
@@ -102,9 +97,7 @@ void main() {
 
       await tester.tap(turnOnVpn);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('vpn_conflict_connect_anyway'.i18n));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('vpn_conflict_dismiss'.i18n));
+      await tester.tap(find.text('not_now'.i18n));
       await tester.pumpAndSettle();
       expect(turnOnVpn, findsOneWidget);
       expect(service.oauthRequests, isEmpty);

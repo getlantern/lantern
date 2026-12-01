@@ -271,11 +271,10 @@ class AppDialog {
     );
   }
 
-  /// Asks the user to re-allow "Nearby devices"; completes when it closes.
+  /// Offers app settings so the user can grant Nearby devices access.
   static Future<void> localNetworkDeniedDialog({
     required BuildContext context,
     required VoidCallback onOpenSettings,
-    required VoidCallback onConnectAnyway,
   }) {
     appLogger.info('Showing local network permission dialog');
     return show(
@@ -285,13 +284,7 @@ class AppDialog {
       scrollable: true,
       primaryLabel: 'open_settings'.i18n,
       onPrimaryPressed: onOpenSettings,
-      secondaryLabel: 'vpn_conflict_connect_anyway'.i18n,
-      onSecondaryPressed: () {
-        appLogger.info('Local network dialog: user chose connect anyway');
-        onConnectAnyway();
-      },
-      // Callers pop the dialog inside onConnectAnyway themselves.
-      dismissOnSecondary: false,
+      secondaryLabel: 'not_now'.i18n,
     );
   }
 

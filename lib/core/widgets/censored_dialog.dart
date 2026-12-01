@@ -69,16 +69,15 @@ class _CensoredDialogState extends ConsumerState<CensoredDialog> {
               if (!context.mounted || value != true) return;
             }
             final vpn = ref.read(vpnProvider.notifier);
-            await connectWithWarnings(
+            final started = await connectWithWarnings(
               context,
               ref,
-              (skipConflictCheck, skipLocalNetworkCheck) => vpn.startVPN(
+              (skipConflictCheck) => vpn.startVPN(
                 skipConflictCheck: skipConflictCheck,
-                skipLocalNetworkCheck: skipLocalNetworkCheck,
               ),
             );
             // The VPN can also connect while a warning covers this dialog.
-            if (mounted) {
+            if (started && mounted) {
               _continueIfConnected(ref.read(vPNStatusProvider).value?.status);
             }
           },

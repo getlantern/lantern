@@ -25,7 +25,7 @@ fun isVPNRunning(context: Context): Boolean {
     return isServiceRunning(context, LanternVpnService::class.java)
 }
 
-/** Used to warn before connecting when Android reports that local network access is denied. */
+/** Returns false only when Android reports that local network access is denied. */
 fun hasLocalNetworkAccess(context: Context): Boolean {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN) return true
     return try {

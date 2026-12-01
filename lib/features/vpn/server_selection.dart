@@ -256,13 +256,9 @@ class _ServerSelectionState extends ConsumerState<ServerSelection> {
     await _connectAndReturnHome(
       context,
       ref,
-      attempt: (skipConflictCheck, skipLocalNetworkCheck) => ref
+      attempt: (skipConflictCheck) => ref
           .read(vpnProvider.notifier)
-          .startVPN(
-            force: true,
-            skipConflictCheck: skipConflictCheck,
-            skipLocalNetworkCheck: skipLocalNetworkCheck,
-          ),
+          .startVPN(force: true, skipConflictCheck: skipConflictCheck),
       save: locationNotifier.switchToAuto,
     );
   }
@@ -460,13 +456,12 @@ class _ServerLocationListViewState
     await _connectAndReturnHome(
       context,
       ref,
-      attempt: (skipConflictCheck, skipLocalNetworkCheck) => ref
+      attempt: (skipConflictCheck) => ref
           .read(vpnProvider.notifier)
           .connectToServer(
             ServerLocationType.lanternLocation,
             server.tag,
             skipConflictCheck: skipConflictCheck,
-            skipLocalNetworkCheck: skipLocalNetworkCheck,
           ),
       save: () => locationNotifier.updateServerLocation(
         ServerLocation.fromServer(server: server),
@@ -855,14 +850,9 @@ Future<void> _selectLocation(
   await _connectAndReturnHome(
     context,
     ref,
-    attempt: (skipConflictCheck, skipLocalNetworkCheck) => ref
+    attempt: (skipConflictCheck) => ref
         .read(vpnProvider.notifier)
-        .connectToServer(
-          type,
-          tag,
-          skipConflictCheck: skipConflictCheck,
-          skipLocalNetworkCheck: skipLocalNetworkCheck,
-        ),
+        .connectToServer(type, tag, skipConflictCheck: skipConflictCheck),
     save: () {
       if (!locationNotifier.confirmedSince(since)) {
         locationNotifier.updateServerLocation(location);
@@ -904,13 +894,12 @@ Future<void> _connectAndReturnHome(
   late int stops;
   final started = await connectWithWarnings(context, ref, (
     skipConflictCheck,
-    skipLocalNetworkCheck,
   ) async {
     // Count stops from this attempt, including those before it answers.
     stops = locationNotifier.vpnStops;
     overlay.show();
     try {
-      return await attempt(skipConflictCheck, skipLocalNetworkCheck);
+      return await attempt(skipConflictCheck);
     } finally {
       overlay.hide();
     }

@@ -6,49 +6,43 @@ import 'package:material_ui/material_ui.dart';
 
 typedef VpnConnectAttempt = Future<Either<Failure, String>> Function(
   bool skipConflictCheck,
-  bool skipLocalNetworkCheck,
 );
 
-/// Retries a connection only for the warnings the user explicitly accepts.
+/// Stops on denied local network access and lets the user confirm a VPN conflict.
 Future<bool> connectWithWarnings(
   BuildContext context,
   WidgetRef ref,
   VpnConnectAttempt attempt,
 ) async {
   var skipConflictCheck = false;
-  var skipLocalNetworkCheck = false;
   while (context.mounted) {
-    final result = await attempt(skipConflictCheck, skipLocalNetworkCheck);
+    final result = await attempt(skipConflictCheck);
     final failure = result.getLeft().toNullable();
     if (failure == null) return true;
     if (!context.mounted) return false;
 
-    var confirmed = false;
-    final navigator = Navigator.of(context, rootNavigator: true);
-    void connectAnyway() {
-      confirmed = true;
-      navigator.pop();
-    }
-
-    if (failure is LocalNetworkDeniedFailure && !skipLocalNetworkCheck) {
+    if (failure is LocalNetworkDeniedFailure) {
       await AppDialog.localNetworkDeniedDialog(
         context: context,
         onOpenSettings: ref.read(lanternServiceProvider).openAppSettings,
-        onConnectAnyway: connectAnyway,
       );
-      skipLocalNetworkCheck = confirmed;
-    } else if (failure is VpnConflictFailure && !skipConflictCheck) {
-      await AppDialog.vpnConflictDialog(
-        context: context,
-        onConnectAnyway: connectAnyway,
-      );
-      skipConflictCheck = confirmed;
-    } else {
+      return false;
+    }
+    if (failure is! VpnConflictFailure || skipConflictCheck) {
       context.showSnackBar(failure.localizedErrorMessage);
       appLogger.error('VPN connection failed: ${failure.error}');
       return false;
     }
-    if (!confirmed) return false;
+
+    final navigator = Navigator.of(context, rootNavigator: true);
+    await AppDialog.vpnConflictDialog(
+      context: context,
+      onConnectAnyway: () {
+        skipConflictCheck = true;
+        navigator.pop();
+      },
+    );
+    if (!skipConflictCheck) return false;
   }
   return false;
 }

@@ -46,7 +46,6 @@ class _Vpn extends VpnNotifier {
   _Vpn([this.status = VPNStatus.connected]);
   final VPNStatus status;
   final connects = <(ServerLocationType, String)>[];
-  final skippedChecks = <({bool localNetwork, bool vpnConflict})>[];
 
   /// Runs while the connect is in flight, before it answers.
   Future<void> Function()? beforeReply;
@@ -61,16 +60,9 @@ class _Vpn extends VpnNotifier {
     ServerLocationType location,
     String tag, {
     bool skipConflictCheck = false,
-    bool skipLocalNetworkCheck = false,
   }) async {
     connects.add((location, tag));
-    skippedChecks.add((
-      localNetwork: skipLocalNetworkCheck,
-      vpnConflict: skipConflictCheck,
-    ));
-    if (localNetworkDenied && !skipLocalNetworkCheck) {
-      return Left(LocalNetworkDeniedFailure());
-    }
+    if (localNetworkDenied) return Left(LocalNetworkDeniedFailure());
     if (conflict && !skipConflictCheck) return Left(VpnConflictFailure());
     await beforeReply?.call();
     return const Right('ok');
@@ -598,32 +590,61 @@ void main() {
     expect(vpn.connects, hasLength(1));
   });
 
+  testWidgets('accepting a VPN conflict still checks local network access', (
+    tester,
+  ) async {
+    await sl.reset();
+    final vpn = _Vpn(VPNStatus.disconnected)..conflict = true;
+    final container = _selectionContainer(vpn, _Location());
+    addTearDown(container.dispose);
+    final done = await _connectNow(tester, container);
+
+    vpn.localNetworkDenied = true;
+    await tester.tap(find.text('vpn_conflict_connect_anyway'.i18n));
+    await tester.pumpAndSettle();
+    expect(find.text('local_network_denied_title'.i18n), findsOneWidget);
+    await tester.tap(find.text('not_now'.i18n));
+    await tester.pumpAndSettle();
+    expect(done(), isTrue);
+    expect(vpn.connects, hasLength(2));
+    expect(
+      container.read(serverLocationProvider).personalProxyFriendTag,
+      isNull,
+    );
+  });
+
   testWidgets(
-    'Connect Anyway confirms local access and VPN conflicts separately',
+    'selecting a server requires a fresh attempt after permission is granted',
     (tester) async {
       await sl.reset();
-      final vpn = _Vpn()
-        ..localNetworkDenied = true
-        ..conflict = true;
+      final vpn = _Vpn(VPNStatus.disconnected)..localNetworkDenied = true;
       final container = _selectionContainer(vpn, _Location());
       addTearDown(container.dispose);
-      final done = await _connectNow(tester, container);
-      final connectAnyway = find.text('vpn_conflict_connect_anyway'.i18n);
+      await _pumpSelection(tester, container);
+      final friend = find.byKey(
+        const Key('server_selection.personal_proxy.p1'),
+      );
+      await tester.tap(friend);
+      await tester.pumpAndSettle();
 
       expect(find.text('local_network_denied_title'.i18n), findsOneWidget);
-      await tester.tap(connectAnyway);
+      expect(find.text('vpn_conflict_connect_anyway'.i18n), findsNothing);
+      await tester.tap(find.text('not_now'.i18n));
       await tester.pumpAndSettle();
-      expect(find.text('vpn_conflict_title'.i18n), findsOneWidget);
-      expect(done(), isFalse);
+      expect(vpn.connects, hasLength(1));
+      expect(
+        container.read(serverLocationProvider).personalProxyFriendTag,
+        isNull,
+      );
 
-      await tester.tap(connectAnyway);
+      vpn.localNetworkDenied = false;
+      await tester.tap(friend);
       await tester.pumpAndSettle();
-      expect(done(), isTrue);
-      expect(vpn.skippedChecks, [
-        (localNetwork: false, vpnConflict: false),
-        (localNetwork: true, vpnConflict: false),
-        (localNetwork: true, vpnConflict: true),
-      ]);
+      expect(vpn.connects, hasLength(2));
+      expect(
+        container.read(serverLocationProvider).personalProxyFriendTag,
+        'helper-0123456789ab',
+      );
     },
   );
 
@@ -643,11 +664,11 @@ void main() {
     expect(done(), isTrue);
   });
 
-  testWidgets('a permission warning cannot retry after its screen is removed', (
+  testWidgets('a VPN conflict cannot retry after its screen is removed', (
     tester,
   ) async {
     await sl.reset();
-    final vpn = _Vpn()..localNetworkDenied = true;
+    final vpn = _Vpn()..conflict = true;
     final container = _selectionContainer(vpn, _Location());
     addTearDown(container.dispose);
     final done = await _connectNow(tester, container);

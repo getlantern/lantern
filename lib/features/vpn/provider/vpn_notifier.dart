@@ -200,13 +200,11 @@ class VpnNotifier extends _$VpnNotifier {
   Future<Either<Failure, String>> startVPN({
     bool force = false,
     bool skipConflictCheck = false,
-    bool skipLocalNetworkCheck = false,
   }) async {
     final lantern = ref.read(lanternServiceProvider);
 
     final warning = await _connectionWarning(
       lantern,
-      skipLocalNetworkCheck: skipLocalNetworkCheck,
       skipConflictCheck: skipConflictCheck,
     );
     if (warning != null) return Left(warning);
@@ -249,12 +247,10 @@ class VpnNotifier extends _$VpnNotifier {
     ServerLocationType location,
     String tag, {
     bool skipConflictCheck = false,
-    bool skipLocalNetworkCheck = false,
   }) async {
     final lantern = ref.read(lanternServiceProvider);
     final warning = await _connectionWarning(
       lantern,
-      skipLocalNetworkCheck: skipLocalNetworkCheck,
       skipConflictCheck: skipConflictCheck,
     );
     if (warning != null) return Left(warning);
@@ -265,12 +261,9 @@ class VpnNotifier extends _$VpnNotifier {
 
   Future<Failure?> _connectionWarning(
     LanternService lantern, {
-    required bool skipLocalNetworkCheck,
     required bool skipConflictCheck,
   }) async {
-    if (!skipLocalNetworkCheck &&
-        Platform.isAndroid &&
-        !await lantern.checkLocalNetworkAccess()) {
+    if (!await lantern.checkLocalNetworkAccess()) {
       appLogger.warning('Local network access is off');
       return LocalNetworkDeniedFailure();
     }

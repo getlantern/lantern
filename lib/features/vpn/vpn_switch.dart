@@ -142,18 +142,13 @@ class VPNSwitch extends HookConsumerWidget {
     }
 
     final vpn = ref.read(vpnProvider.notifier);
-    await connectWithWarnings(context, ref, (
-      skipConflictCheck,
-      skipLocalNetworkCheck,
-    ) {
-      if (!skipConflictCheck && !skipLocalNetworkCheck) {
-        return vpn.onVPNStateChange();
-      }
-      return vpn.startVPN(
-        skipConflictCheck: skipConflictCheck,
-        skipLocalNetworkCheck: skipLocalNetworkCheck,
-      );
-    });
+    await connectWithWarnings(
+      context,
+      ref,
+      (skipConflictCheck) => skipConflictCheck
+          ? vpn.startVPN(skipConflictCheck: true)
+          : vpn.onVPNStateChange(),
+    );
   }
 
   Color _wrapperColor(VPNStatus vpnStatus, BuildContext context) {

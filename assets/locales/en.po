@@ -1653,7 +1653,7 @@ msgid "local_network_denied_title"
 msgstr "Nearby devices access is off"
 
 msgid "local_network_denied_body"
-msgstr "Lantern may be unable to reach servers on your local network. To allow access, open Settings and choose Permissions, then Nearby devices."
+msgstr "To connect Lantern, open Settings, choose Permissions, and allow Nearby devices."
 
 msgid "vpn_conflict_title"
 msgstr "Another VPN is already on"
