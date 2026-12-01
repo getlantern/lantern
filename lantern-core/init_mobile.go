@@ -19,8 +19,10 @@ func createClient(ctx context.Context, opts *utils.Opts) (*ipc.Client, error) {
 	return ipc.NewClient(ctx, backendOptions(opts))
 }
 
-// backendOptions keeps the saved telemetry_enabled setting: it is the only
-// record of the user's consent, and a startup value would overwrite it.
+// backendOptions keeps the saved telemetry_enabled setting once
+// TelemetryConsentKept, and otherwise starts with telemetry off. The app's
+// client can use the extension's backend instead of its own, so this path
+// never records the reset: the extension does, or the user's choice.
 func backendOptions(opts *utils.Opts) backend.Options {
 	return backend.Options{
 		DataDir:                  opts.DataDir,
@@ -29,7 +31,7 @@ func backendOptions(opts *utils.Opts) backend.Options {
 		LogLevel:                 opts.LogLevel,
 		Locale:                   opts.Locale,
 		TimeZone:                 opts.TimeZone,
-		PreserveTelemetryConsent: true,
+		PreserveTelemetryConsent: TelemetryConsentKept(opts.DataDir),
 		EnvOverrides:             opts.RadianceEnvOverrides(),
 		UserMessageCapabilities:  utils.UserMessageCapabilities(),
 	}

@@ -1,74 +1,26 @@
 package lanterncore
 
 import (
-	"context"
-	"errors"
+	"os"
 	"path/filepath"
 	"testing"
-	"time"
 
-	"github.com/getlantern/radiance/common/settings"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
-type fakeConsentSettings struct {
-	telemetry any
-	patchErrs []error
-	patches   int
-}
+func TestTelemetryConsentKept(t *testing.T) {
+	dir := t.TempDir()
+	assert.False(t, TelemetryConsentKept(dir), "reset until the marker exists")
 
-func (f *fakeConsentSettings) PatchSettings(_ context.Context, updates settings.Settings) (settings.Settings, error) {
-	f.patches++
-	if len(f.patchErrs) > 0 {
-		err := f.patchErrs[0]
-		f.patchErrs = f.patchErrs[1:]
-		return nil, err
-	}
-	f.telemetry = updates[settings.TelemetryKey]
-	return updates, nil
-}
+	MarkTelemetryConsentKept(dir)
+	assert.True(t, TelemetryConsentKept(dir), "keep the saved setting once marked")
 
-func TestResetTelemetryConsent(t *testing.T) {
-	ctx := context.Background()
+	assert.True(t, TelemetryConsentKept(""), "no data dir: keep the saved setting")
 
-	t.Run("turns telemetry off once", func(t *testing.T) {
-		dir := t.TempDir()
-		client := &fakeConsentSettings{telemetry: true}
-
-		resetTelemetryConsent(ctx, client, nil, dir, nil)
-		assert.Equal(t, false, client.telemetry)
-		assert.FileExists(t, filepath.Join(dir, telemetryConsentResetMarker))
-
-		// A user who then opts in keeps it.
-		client.telemetry = true
-		resetTelemetryConsent(ctx, client, nil, dir, nil)
-		assert.Equal(t, true, client.telemetry)
-		assert.Equal(t, 1, client.patches)
-	})
-
-	t.Run("retries while the backend comes up", func(t *testing.T) {
-		dir := t.TempDir()
-		client := &fakeConsentSettings{telemetry: true, patchErrs: []error{errors.New("not ready")}}
-
-		resetTelemetryConsent(ctx, client, nil, dir, []time.Duration{time.Millisecond})
-		assert.Equal(t, false, client.telemetry)
-		assert.FileExists(t, filepath.Join(dir, telemetryConsentResetMarker))
-	})
-
-	t.Run("leaves the marker unset when the reset fails", func(t *testing.T) {
-		dir := t.TempDir()
-		client := &fakeConsentSettings{telemetry: true, patchErrs: []error{errors.New("down"), errors.New("down")}}
-
-		resetTelemetryConsent(ctx, client, nil, dir, []time.Duration{time.Millisecond})
-		assert.Equal(t, true, client.telemetry)
-		assert.NoFileExists(t, filepath.Join(dir, telemetryConsentResetMarker))
-	})
-
-	t.Run("leaves the marker unset when the local reload fails", func(t *testing.T) {
-		dir := t.TempDir()
-		client := &fakeConsentSettings{telemetry: true}
-
-		resetTelemetryConsent(ctx, client, func() error { return errors.New("reload") }, dir, nil)
-		assert.NoFileExists(t, filepath.Join(dir, telemetryConsentResetMarker))
-	})
+	// A marker that can't be checked keeps the saved setting rather than
+	// resetting a choice on every start.
+	notDir := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(notDir, nil, 0o600))
+	assert.True(t, TelemetryConsentKept(notDir))
 }

@@ -383,12 +383,6 @@ func (lc *LanternCore) initialize(opts *utils.Opts, eventEmitter utils.FlutterEv
 	}
 	go migrateNightlyLogLevel(ctx, client, migrateLocal, opts.DataDir, nightlyLogLevelMigrationDelays)
 	go disableSigNozLogUploadOffNightly(ctx, client, nightlyLogLevelMigrationDelays)
-	switch runtime.GOOS {
-	case "android":
-		go resetTelemetryConsent(ctx, client, nil, opts.DataDir, nightlyLogLevelMigrationDelays)
-	case "darwin", "ios":
-		go resetTelemetryConsent(ctx, client, settings.Reload, opts.DataDir, nightlyLogLevelMigrationDelays)
-	}
 
 	slog.Debug("LanternCore initialized successfully")
 	return nil
@@ -711,7 +705,11 @@ func (lc *LanternCore) settings() settings.Settings {
 }
 
 func (lc *LanternCore) UpdateTelemetryConsent(consent bool) error {
-	return lc.client.EnableTelemetry(lc.ctx, consent)
+	if err := lc.client.EnableTelemetry(lc.ctx, consent); err != nil {
+		return err
+	}
+	MarkTelemetryConsentKept(lc.splitTunnel.dir)
+	return nil
 }
 
 func (lc *LanternCore) SetBlockAdsEnabled(enabled bool) error {

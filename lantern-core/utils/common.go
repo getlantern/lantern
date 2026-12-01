@@ -14,8 +14,8 @@ type Opts struct {
 	Locale     string
 	TimeZone   string
 	Env        string
-	// TelemetryConsent is ignored: radiance keeps the saved telemetry_enabled
-	// setting, which only the user's choice changes.
+	// TelemetryConsent is ignored: the backend keeps the saved
+	// telemetry_enabled setting, or starts it off once (TelemetryConsentKept).
 	TelemetryConsent bool
 	Platform         PlatformInterface
 }

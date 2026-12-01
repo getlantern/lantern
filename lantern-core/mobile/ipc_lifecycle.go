@@ -136,9 +136,13 @@ func startIPCServer(platform utils.PlatformInterface, opts *utils.Opts) error {
 	startupCtx, cancelStartup := context.WithTimeout(context.Background(), ipcStartTimeout)
 	defer cancelStartup()
 
-	resources, err := startIPCResources(startupCtx, ipcBackendOptions(platform, opts, logLevel))
+	backendOpts := ipcBackendOptions(platform, opts, logLevel)
+	resources, err := startIPCResources(startupCtx, backendOpts)
 	if err != nil {
 		return err
+	}
+	if !backendOpts.PreserveTelemetryConsent {
+		lanterncore.MarkTelemetryConsentKept(opts.DataDir)
 	}
 	return publishIPCResources(generation, resources)
 }
@@ -318,8 +322,9 @@ func finishIPCClose() {
 	ipcLifecycle.mu.Unlock()
 }
 
-// ipcBackendOptions keeps the saved telemetry_enabled setting: it is the only
-// record of the user's consent, and a startup value would overwrite it.
+// ipcBackendOptions keeps the saved telemetry_enabled setting once
+// lanterncore.TelemetryConsentKept, and otherwise starts with telemetry off;
+// startIPCServer records the reset once that backend has started.
 func ipcBackendOptions(platform utils.PlatformInterface, opts *utils.Opts, logLevel string) backend.Options {
 	return backend.Options{
 		DataDir:                  opts.DataDir,
@@ -328,7 +333,7 @@ func ipcBackendOptions(platform utils.PlatformInterface, opts *utils.Opts, logLe
 		TimeZone:                 opts.TimeZone,
 		LogLevel:                 logLevel,
 		DeviceID:                 opts.Deviceid,
-		PreserveTelemetryConsent: true,
+		PreserveTelemetryConsent: lanterncore.TelemetryConsentKept(opts.DataDir),
 		PlatformInterface:        platform,
 		EnvOverrides:             opts.RadianceEnvOverrides(),
 		UserMessageCapabilities:  utils.UserMessageCapabilities(),
