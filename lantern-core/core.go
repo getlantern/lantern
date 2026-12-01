@@ -383,6 +383,12 @@ func (lc *LanternCore) initialize(opts *utils.Opts, eventEmitter utils.FlutterEv
 	}
 	go migrateNightlyLogLevel(ctx, client, migrateLocal, opts.DataDir, nightlyLogLevelMigrationDelays)
 	go disableSigNozLogUploadOffNightly(ctx, client, nightlyLogLevelMigrationDelays)
+	switch runtime.GOOS {
+	case "android":
+		go resetTelemetryConsent(ctx, client, nil, opts.DataDir, nightlyLogLevelMigrationDelays)
+	case "darwin", "ios":
+		go resetTelemetryConsent(ctx, client, settings.Reload, opts.DataDir, nightlyLogLevelMigrationDelays)
+	}
 
 	slog.Debug("LanternCore initialized successfully")
 	return nil
