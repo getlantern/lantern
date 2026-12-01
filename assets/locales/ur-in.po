@@ -2534,7 +2534,7 @@ msgid "proxyless_reaches_blocked"
 msgstr "ممکن ہونے پر بلاک شدہ سائٹس تک براہ راست رسائی"
 
 msgid "smart_routing_direct_description"
-msgstr "سمارٹ روٹنگ علاقائی اصول استعمال کرتی ہے تاکہ صرف وہ ٹریفک Lantern سے گزرے جسے VPN کی ضرورت ہو۔ \"پہلے براہ راست آزمائیں\" آن ہونے پر بلاک شدہ سائٹس کو پہلے سنسرشپ مخالف تکنیکوں سے براہ راست کھولنے کی کوشش کی جاتی ہے، اور ناکامی پر VPN استعمال ہوتا ہے۔"
+msgstr "اسمارٹ روٹنگ علاقے کے مخصوص اصول استعمال کرتی ہے تاکہ صرف وہی ٹریفک Lantern سے گزرے جسے VPN کی ضرورت ہو۔ \"پہلے ڈائریکٹ آزمائیں\" آن ہونے پر Lantern پہلے ڈائریکٹ کنکشن آزماتا ہے، اور ناکام ہونے پر VPN استعمال کرتا ہے۔"
 
 msgid "usage_stats"
 msgstr "استعمال کے اعداد و شمار"
@@ -2598,3 +2598,30 @@ msgstr "استعمال کے اعداد و شمار ری سیٹ نہیں ہو س�
 
 msgid "usage_stats_load_failed"
 msgstr "استعمال کے اعداد و شمار لوڈ نہیں ہو سکے"
+
+msgid "payment_method_credit_card"
+msgstr "کریڈٹ کارڈ"
+
+msgid "payment_method_alipay"
+msgstr "Alipay"
+
+msgid "payment_method_wechatpay"
+msgstr "WeChat Pay"
+
+msgid "billed_monthly_cancel_anytime"
+msgstr "ہر مہینے بل کیا جاتا ہے۔ کبھی بھی منسوخ کریں۔"
+
+msgid "billed_yearly_cancel_anytime"
+msgstr "ہر سال بل کیا جاتا ہے۔ کبھی بھی منسوخ کریں۔"
+
+msgid "billed_every_two_years_cancel_anytime"
+msgstr "ہر دو سال بعد بل کیا جاتا ہے۔ کبھی بھی منسوخ کریں۔"
+
+msgid "renews_automatically_cancel_anytime"
+msgstr "خود بخود رینیو ہوتا ہے۔ کبھی بھی منسوخ کریں۔"
+
+msgid "price_per_month"
+msgstr "%s/ماہ"
+
+msgid "no_payment_methods_available"
+msgstr "ابھی ادائیگی کا کوئی طریقہ دستیاب نہیں ہے۔ براہ کرم بعد میں دوبارہ کوشش کریں۔"

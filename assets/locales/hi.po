@@ -2531,7 +2531,7 @@ msgid "proxyless_reaches_blocked"
 msgstr "संभव होने पर ब्लॉक की गई साइटों तक सीधे पहुंचता है"
 
 msgid "smart_routing_direct_description"
-msgstr "स्मार्ट रूटिंग क्षेत्र-विशिष्ट नियमों का उपयोग करती है ताकि केवल VPN की ज़रूरत वाला ट्रैफ़िक Lantern से होकर जाए। \"पहले सीधे आज़माएं\" चालू होने पर, ब्लॉक की गई साइटों को पहले सेंसरशिप-रोधी तकनीकों से सीधे खोलने की कोशिश की जाती है, और विफल होने पर VPN का उपयोग किया जाता है।"
+msgstr "स्मार्ट रूटिंग क्षेत्र-विशेष नियमों का उपयोग करता है ताकि केवल वही ट्रैफ़िक Lantern से होकर जाए जिसे VPN की ज़रूरत है। \"पहले डायरेक्ट आज़माएं\" चालू होने पर Lantern पहले डायरेक्ट कनेक्शन की कोशिश करता है, और विफल होने पर VPN का उपयोग करता है।"
 
 msgid "usage_stats"
 msgstr "उपयोग के आंकड़े"
@@ -2595,3 +2595,30 @@ msgstr "उपयोग के आंकड़े रीसेट नहीं �
 
 msgid "usage_stats_load_failed"
 msgstr "उपयोग के आंकड़े लोड नहीं हो सके"
+
+msgid "payment_method_credit_card"
+msgstr "क्रेडिट कार्ड"
+
+msgid "payment_method_alipay"
+msgstr "Alipay"
+
+msgid "payment_method_wechatpay"
+msgstr "WeChat Pay"
+
+msgid "billed_monthly_cancel_anytime"
+msgstr "हर महीने बिल किया जाता है। कभी भी रद्द करें।"
+
+msgid "billed_yearly_cancel_anytime"
+msgstr "हर साल बिल किया जाता है। कभी भी रद्द करें।"
+
+msgid "billed_every_two_years_cancel_anytime"
+msgstr "हर दो साल में बिल किया जाता है। कभी भी रद्द करें।"
+
+msgid "renews_automatically_cancel_anytime"
+msgstr "अपने आप रिन्यू होता है। कभी भी रद्द करें।"
+
+msgid "price_per_month"
+msgstr "%s/माह"
+
+msgid "no_payment_methods_available"
+msgstr "अभी कोई भुगतान तरीका उपलब्ध नहीं है। कृपया बाद में फिर से कोशिश करें।"

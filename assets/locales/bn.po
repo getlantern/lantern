@@ -2527,7 +2527,7 @@ msgid "proxyless_reaches_blocked"
 msgstr "সম্ভব হলে ব্লক করা সাইটে সরাসরি পৌঁছায়"
 
 msgid "smart_routing_direct_description"
-msgstr "স্মার্ট রাউটিং অঞ্চল-নির্দিষ্ট নিয়ম ব্যবহার করে, যাতে শুধু ভিপিএন প্রয়োজন এমন ট্রাফিক Lantern-এর মাধ্যমে যায়। \"আগে সরাসরি চেষ্টা করুন\" চালু থাকলে, ব্লক করা সাইটে প্রথমে সেন্সরশিপ-বিরোধী কৌশল ব্যবহার করে সরাসরি পৌঁছানোর চেষ্টা করা হয়, আর তা ব্যর্থ হলে ভিপিএন ব্যবহার করা হয়।"
+msgstr "স্মার্ট রাউটিং অঞ্চলভিত্তিক নিয়ম ব্যবহার করে, যাতে শুধু যে ট্রাফিকের ভিপিএন প্রয়োজন সেটিই Lantern দিয়ে যায়। \"আগে সরাসরি চেষ্টা করুন\" চালু থাকলে Lantern প্রথমে সরাসরি সংযোগের চেষ্টা করে, এবং তা ব্যর্থ হলে ভিপিএন ব্যবহার করে।"
 
 msgid "usage_stats"
 msgstr "ব্যবহারের পরিসংখ্যান"
@@ -2591,3 +2591,30 @@ msgstr "ব্যবহারের পরিসংখ্যান রিসে�
 
 msgid "usage_stats_load_failed"
 msgstr "ব্যবহারের পরিসংখ্যান লোড করা যায়নি"
+
+msgid "payment_method_credit_card"
+msgstr "ক্রেডিট কার্ড"
+
+msgid "payment_method_alipay"
+msgstr "Alipay"
+
+msgid "payment_method_wechatpay"
+msgstr "WeChat Pay"
+
+msgid "billed_monthly_cancel_anytime"
+msgstr "প্রতি মাসে বিল করা হয়। যেকোনো সময় বাতিল করুন।"
+
+msgid "billed_yearly_cancel_anytime"
+msgstr "প্রতি বছর বিল করা হয়। যেকোনো সময় বাতিল করুন।"
+
+msgid "billed_every_two_years_cancel_anytime"
+msgstr "প্রতি দুই বছরে বিল করা হয়। যেকোনো সময় বাতিল করুন।"
+
+msgid "renews_automatically_cancel_anytime"
+msgstr "স্বয়ংক্রিয়ভাবে নবায়ন হয়। যেকোনো সময় বাতিল করুন।"
+
+msgid "price_per_month"
+msgstr "%s/মাস"
+
+msgid "no_payment_methods_available"
+msgstr "এই মুহূর্তে কোনো পেমেন্ট পদ্ধতি উপলব্ধ নেই। অনুগ্রহ করে পরে আবার চেষ্টা করুন।"

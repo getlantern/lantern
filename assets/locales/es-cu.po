@@ -2541,7 +2541,7 @@ msgid "proxyless_reaches_blocked"
 msgstr "Accede directamente a sitios bloqueados cuando se puede"
 
 msgid "smart_routing_direct_description"
-msgstr "El enrutamiento inteligente usa reglas específicas por región para que solo el tráfico que necesita la VPN pase por Lantern. Con «Probar conexión directa primero» activado, se intenta entrar primero a los sitios bloqueados de forma directa con técnicas anticensura y, si eso falla, se usa la VPN."
+msgstr "El enrutamiento inteligente usa reglas específicas de cada región para que solo el tráfico que necesita la VPN pase por Lantern. Con Probar conexión directa primero activado, Lantern intenta primero una conexión directa y usa la VPN si falla."
 
 msgid "usage_stats"
 msgstr "Estadísticas de uso"
@@ -2605,3 +2605,30 @@ msgstr "No se pudieron restablecer las estadísticas de uso"
 
 msgid "usage_stats_load_failed"
 msgstr "No se pudieron cargar las estadísticas de uso"
+
+msgid "payment_method_credit_card"
+msgstr "Tarjeta de crédito"
+
+msgid "payment_method_alipay"
+msgstr "Alipay"
+
+msgid "payment_method_wechatpay"
+msgstr "WeChat Pay"
+
+msgid "billed_monthly_cancel_anytime"
+msgstr "Se cobra cada mes. Cancela cuando quieras."
+
+msgid "billed_yearly_cancel_anytime"
+msgstr "Se cobra cada año. Cancela cuando quieras."
+
+msgid "billed_every_two_years_cancel_anytime"
+msgstr "Se cobra cada dos años. Cancela cuando quieras."
+
+msgid "renews_automatically_cancel_anytime"
+msgstr "Se renueva automáticamente. Cancela cuando quieras."
+
+msgid "price_per_month"
+msgstr "%s/mes"
+
+msgid "no_payment_methods_available"
+msgstr "No hay métodos de pago disponibles ahora mismo. Inténtalo de nuevo más tarde."
