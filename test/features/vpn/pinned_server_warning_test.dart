@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import 'dart:async';
+
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart' show Either, Left, Right;
@@ -15,6 +16,7 @@ import 'package:lantern/features/vpn/provider/available_servers_notifier.dart';
 import 'package:lantern/features/vpn/provider/server_location_notifier.dart';
 import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
 import 'package:loader_overlay/loader_overlay.dart';
+import 'package:material_ui/material_ui.dart';
 
 class _Vpn extends VpnNotifier {
   _Vpn(this.initial);

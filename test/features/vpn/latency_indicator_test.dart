@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:i18n_extension/i18n_extension.dart' show Translations;
@@ -9,6 +9,7 @@ import 'package:lantern/features/vpn/latency_indicator.dart';
 import 'package:lantern/features/vpn/provider/available_servers_notifier.dart';
 import 'package:lantern/features/vpn/server_selection.dart';
 import 'package:lantern/features/vpn/single_city_server_view.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
   group('LatencyStatus.of', () {
@@ -129,9 +130,11 @@ void main() {
     final oldTranslations = Localization.translations;
     final oldLocale = Localization.defaultLocale;
     Localization.defaultLocale = 'ru';
-    Localization.translations = Translations.byLocale('ru') + {
-      'ru': {'latency_check_failed': failed},
-    };
+    Localization.translations =
+        Translations.byLocale('ru') +
+        {
+          'ru': {'latency_check_failed': failed},
+        };
     addTearDown(() {
       Localization.defaultLocale = oldLocale;
       Localization.translations = oldTranslations;
@@ -146,9 +149,8 @@ void main() {
         MaterialApp(
           home: Builder(
             builder: (context) => MediaQuery(
-              data: MediaQuery.of(context).copyWith(
-                textScaler: TextScaler.linear(scale),
-              ),
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
               child: Scaffold(
                 body: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
