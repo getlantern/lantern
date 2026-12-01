@@ -2478,3 +2478,12 @@ msgstr "無法重設使用統計資料"
 
 msgid "usage_stats_load_failed"
 msgstr "無法載入使用統計"
+
+msgid "open_settings"
+msgstr "開啟設定"
+
+msgid "local_network_denied_title"
+msgstr "鄰近裝置存取權已關閉"
+
+msgid "local_network_denied_body"
+msgstr "若要連線 Lantern，請開啟「設定」，選擇「權限」，然後允許「鄰近裝置」。"

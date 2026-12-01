@@ -2631,3 +2631,12 @@ msgstr "%s/bulan"
 
 msgid "no_payment_methods_available"
 msgstr "Tiada kaedah pembayaran tersedia buat masa ini. Sila cuba lagi kemudian."
+
+msgid "open_settings"
+msgstr "Buka Tetapan"
+
+msgid "local_network_denied_title"
+msgstr "Akses peranti berdekatan dimatikan"
+
+msgid "local_network_denied_body"
+msgstr "Untuk menyambungkan Lantern, buka Tetapan, pilih Kebenaran dan benarkan Peranti berdekatan."

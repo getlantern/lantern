@@ -2634,3 +2634,12 @@ msgstr "%s/mês"
 
 msgid "no_payment_methods_available"
 msgstr "Nenhuma forma de pagamento está disponível no momento. Tente novamente mais tarde."
+
+msgid "open_settings"
+msgstr "Abrir configurações"
+
+msgid "local_network_denied_title"
+msgstr "O acesso a dispositivos próximos está desativado"
+
+msgid "local_network_denied_body"
+msgstr "Para conectar o Lantern, abra Configurações, escolha Permissões e permita Dispositivos próximos."

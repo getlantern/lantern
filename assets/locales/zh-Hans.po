@@ -2473,3 +2473,12 @@ msgstr "无法重置使用统计"
 
 msgid "usage_stats_load_failed"
 msgstr "无法加载使用统计"
+
+msgid "open_settings"
+msgstr "打开设置"
+
+msgid "local_network_denied_title"
+msgstr "附近设备访问权限已关闭"
+
+msgid "local_network_denied_body"
+msgstr "要连接蓝灯，请打开“设置”，选择“权限”，然后允许“附近的设备”。"
