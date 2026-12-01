@@ -174,7 +174,8 @@ void main() {
         isNotEmpty,
         reason: 'first city letter at scale $scale',
       );
-      expect(find.byTooltip(failed), findsOneWidget);
+      final tooltip = tester.widget<Tooltip>(find.byType(Tooltip));
+      expect(tooltip.message, failed);
       expect(tester.takeException(), isNull);
     }
   });

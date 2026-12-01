@@ -227,7 +227,7 @@ class MethodHandler : FlutterPlugin,
                         MainActivity.instance.startVPN()
                         success("VPN started")
                     }.onFailure { e ->
-                        result.error("start_vpn", e.localizedMessage ?: "Please try again", e)
+                        result.error("start_vpn", e.localizedMessage ?: "Please try again", null)
                     }
                 }
             }
@@ -248,13 +248,13 @@ class MethodHandler : FlutterPlugin,
                     result.runCatching {
                         val map = call.arguments as Map<*, *>
                         val tag = map["serverName"] as String? ?: error("Missing serverName")
-                        MainActivity.instance.connectToServer(tag)
+                        MainActivity.instance.startVPN(tag)
                         success("ok")
                     }.onFailure { e ->
                         result.error(
                             "set_private_server",
                             e.localizedMessage ?: "Please try again",
-                            e
+                            null,
                         )
                     }
                 }
