@@ -83,13 +83,17 @@ open class QuickTileService : TileService() {
 
     override fun onClick() {
         AppLogger.d(TAG, "onClick")
-        when {
-            Mobile.isRadianceConnected() -> handleVPNState()
-            else -> {
-                connectService(LanternVpnService.ACTION_START_RADIANCE)
-                connectVPN()
-            }
+        val radianceConnected = Mobile.isRadianceConnected()
+        if (radianceConnected && Mobile.isVPNConnected()) {
+            stopVPN()
+            return
         }
+        if (!hasLocalNetworkAccess(this)) {
+            Toast.makeText(this, R.string.local_network_denied_tile, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!radianceConnected) connectService(LanternVpnService.ACTION_START_RADIANCE)
+        connectVPN()
     }
 
     private fun registerTileReceiver() {
@@ -111,17 +115,7 @@ open class QuickTileService : TileService() {
 
     }
 
-    private fun handleVPNState() {
-        if (Mobile.isVPNConnected()) stopVPN() else connectVPN()
-    }
-
     private fun connectVPN() {
-        // A failed check must not block connecting.
-        if (!runCatching { hasLocalNetworkAccess(this) }.getOrDefault(true)) {
-            AppLogger.w(TAG, "Local network permission denied, not starting from tile")
-            Toast.makeText(this, R.string.local_network_denied_tile, Toast.LENGTH_LONG).show()
-            return
-        }
         isPermissionIntent()?.let { handleVpnPermissionRequest(it) }
             ?: ContextCompat.startForegroundService(
                 this, Intent(this, vpnServiceClass).apply {

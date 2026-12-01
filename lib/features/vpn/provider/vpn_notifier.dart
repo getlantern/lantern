@@ -13,6 +13,7 @@ import 'package:lantern/core/utils/helper_tags.dart';
 import 'package:lantern/features/home/provider/app_setting_notifier.dart';
 import 'package:lantern/features/vpn/provider/server_location_notifier.dart';
 import 'package:lantern/features/vpn/provider/vpn_status_notifier.dart';
+import 'package:lantern/lantern/lantern_service.dart';
 import 'package:lantern/lantern/lantern_service_notifier.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -199,18 +200,14 @@ class VpnNotifier extends _$VpnNotifier {
   Future<Either<Failure, String>> startVPN({
     bool force = false,
     bool skipConflictCheck = false,
-    bool skipLocalNetworkCheck = false,
   }) async {
     final lantern = ref.read(lanternServiceProvider);
 
-    if (!skipLocalNetworkCheck) {
-      final denied = await _checkLocalNetworkAccess();
-      if (denied != null) return denied;
-    }
-    if (!skipConflictCheck) {
-      final conflict = await _checkVpnConflict();
-      if (conflict != null) return conflict;
-    }
+    final warning = await _connectionWarning(
+      lantern,
+      skipConflictCheck: skipConflictCheck,
+    );
+    if (warning != null) return Left(warning);
 
     final serverLocation = ref.read(serverLocationProvider);
 
@@ -233,12 +230,7 @@ class VpnNotifier extends _$VpnNotifier {
         // exists, as radiance does for a running tunnel.
         if (serverLocation.personalProxyFriendTag != null &&
             await lantern.isTagAvailable(personalProxiesTag)) {
-          return connectToServer(
-            type,
-            personalProxiesTag,
-            skipConflictCheck: true,
-            skipLocalNetworkCheck: true,
-          );
+          return lantern.connectToServer(type.name, personalProxiesTag);
         }
         // The group is gone with the last pairing: show Smart Location, which
         // is what connects.
@@ -246,12 +238,7 @@ class VpnNotifier extends _$VpnNotifier {
       }
       return lantern.startVPN();
     }
-    return connectToServer(
-      type,
-      tag,
-      skipConflictCheck: skipConflictCheck,
-      skipLocalNetworkCheck: skipLocalNetworkCheck,
-    );
+    return lantern.connectToServer(type.name, tag);
   }
 
   /// Connects to a specific server location.
@@ -260,49 +247,33 @@ class VpnNotifier extends _$VpnNotifier {
     ServerLocationType location,
     String tag, {
     bool skipConflictCheck = false,
-    bool skipLocalNetworkCheck = false,
   }) async {
-    // Check for a conflicting VPN before initiating a new connection.
-    // The native side guards against false positives by returning false when
-    // Lantern's own VPN is already active (e.g. server switching while connected).
-    if (!skipLocalNetworkCheck) {
-      final denied = await _checkLocalNetworkAccess();
-      if (denied != null) return denied;
-    }
-    if (!skipConflictCheck) {
-      final conflict = await _checkVpnConflict();
-      if (conflict != null) return conflict;
-    }
+    final lantern = ref.read(lanternServiceProvider);
+    final warning = await _connectionWarning(
+      lantern,
+      skipConflictCheck: skipConflictCheck,
+    );
+    if (warning != null) return Left(warning);
 
     appLogger.debug("Connecting to server: $location with tag: $tag");
-    final result = await ref
-        .read(lanternServiceProvider)
-        .connectToServer(location.name, tag);
-    return result;
+    return lantern.connectToServer(location.name, tag);
   }
 
-  /// Blocks connecting without Android's local network permission: the
-  /// tunnel would report connected and carry no traffic.
-  Future<Left<Failure, String>?> _checkLocalNetworkAccess() async {
-    if (!Platform.isAndroid) return null;
-    final granted = await ref
-        .read(lanternServiceProvider)
-        .checkLocalNetworkAccess();
-    if (granted) return null;
-    appLogger.warning('Local network permission denied, blocking connect');
-    return Left(LocalNetworkDeniedFailure());
-  }
-
-  Future<Left<Failure, String>?> _checkVpnConflict() async {
-    if (!Platform.isAndroid && !Platform.isMacOS) return null;
-    final hasConflict = await ref
-        .read(lanternServiceProvider)
-        .checkVpnConflict();
-    if (!hasConflict) return null;
-    appLogger.warning(
-      'Another VPN is active, blocking connect until user confirms',
-    );
-    return Left(VpnConflictFailure());
+  Future<Failure?> _connectionWarning(
+    LanternService lantern, {
+    required bool skipConflictCheck,
+  }) async {
+    if (!await lantern.checkLocalNetworkAccess()) {
+      appLogger.warning('Local network access is off');
+      return LocalNetworkDeniedFailure();
+    }
+    if (!skipConflictCheck &&
+        (Platform.isAndroid || Platform.isMacOS) &&
+        await lantern.checkVpnConflict()) {
+      appLogger.warning('Another VPN is active');
+      return VpnConflictFailure();
+    }
+    return null;
   }
 
   Future<Either<Failure, String>> stopVPN({bool userInitiated = false}) {

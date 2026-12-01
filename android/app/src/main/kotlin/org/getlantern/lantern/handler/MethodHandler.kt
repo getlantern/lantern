@@ -1519,8 +1519,7 @@ class MethodHandler : FlutterPlugin,
             }
 
             Methods.CheckLocalNetworkAccess.method -> {
-                // A failed check must not block connecting.
-                result.success(runCatching { hasLocalNetworkAccess(appContext) }.getOrDefault(true))
+                result.success(hasLocalNetworkAccess(appContext))
             }
 
             Methods.OpenAppSettings.method -> {
