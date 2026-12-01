@@ -88,11 +88,6 @@ fun logDir(): String {
     return dir.absolutePath
 }
 
-fun isTelemetryEnabled(): Boolean {
-    val telemetryConsentFile = File(initConfigDir(),".telemetry_enabled")
-    return  telemetryConsentFile.exists()
-}
-
 fun getRadianceEnv(): String {
     val envFile = File(initConfigDir(), ".radiance_env")
     return try {
