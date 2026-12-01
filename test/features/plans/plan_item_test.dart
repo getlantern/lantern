@@ -75,7 +75,7 @@ void main() {
     expect(find.text('Best Value!'), findsOneWidget);
     // The badge sits centered over the card.
     expect(
-      tester.getCenter(find.byKey(const Key('plans.item.badge'))).dx,
+      tester.getCenter(find.text('Best Value!')).dx,
       moreOrLessEquals(tester.getCenter(find.byType(PlanItem)).dx, epsilon: 1),
     );
     expect(find.textContaining('/month'), findsOneWidget);

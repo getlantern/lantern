@@ -1,6 +1,6 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:lantern/core/extensions/plan.dart';
 import 'package:lantern/core/models/plan_data.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/common/common.dart';
 
@@ -35,9 +35,9 @@ class PlanItem extends StatelessWidget {
         (discountPct > 0 || hasStoreOffer) && originalPrice.isNotEmpty;
     final monthlyPrice = plan.displayMonthlyPrice;
 
-    // Hide the Best Value badge when an affiliate discount is applied so it
-    // doesn't compete with the discounted strikethrough pricing.
-    final showBadge = plan.bestValue && discountPct == 0;
+    // An offer can sit on any one plan. No badge when an affiliate discount is
+    // applied, so it doesn't compete with the strikethrough pricing.
+    final showBadge = (plan.bestValue || hasStoreOffer) && discountPct == 0;
     final badgeLabel = !hasStoreOffer
         ? 'best_value'.i18n
         : offerPercent > 0
@@ -48,7 +48,7 @@ class PlanItem extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Padding(
-          padding: EdgeInsets.only(top: 14),
+          padding: EdgeInsets.only(top: 18),
           child: AppFocusable(
             onActivate: () => onPressed.call(plan),
             borderRadius: BorderRadius.circular(16),
@@ -103,7 +103,7 @@ class PlanItem extends StatelessWidget {
                                 if (showOriginalPrice)
                                   Text(
                                     originalPrice,
-                                    style: textTheme.labelMedium!.copyWith(
+                                    style: textTheme.titleSmall!.copyWith(
                                       color: context.textTertiary,
                                       decoration: TextDecoration.lineThrough,
                                       decorationColor: context.textTertiary,
