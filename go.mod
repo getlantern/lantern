@@ -10,9 +10,9 @@ go 1.26.11
 
 replace github.com/sagernet/sing-box => github.com/getlantern/sing-box-minimal v1.14.2-lantern.3
 
-// lantern-box v0.0.252 builds against this fork, which changes sing's UDP batching
-// (recvmmsg, UoT, canceler, udpnat2) for all of sing-box. Replaces aren't inherited:
-// without it lantern-box silently falls back to unbatched UDP (lantern-box#476).
+// lantern-box v0.0.252 needs this fork to build (N.WritePacketBatchProgress), and its
+// UDP batching (recvmmsg, UoT, canceler, udpnat2) applies to all of sing-box.
+// Replaces aren't inherited, so lantern repeats lantern-box's (lantern-box#476).
 replace github.com/sagernet/sing => github.com/getlantern/sing v0.9.7-lantern.7
 
 replace github.com/sagernet/sing-shadowsocks => github.com/getlantern/sing-shadowsocks v0.2.8-lantern.3
