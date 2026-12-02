@@ -140,10 +140,9 @@ class PlansNotifier extends _$PlansNotifier {
   /// delay or skip the prefetch, and the timeout bounds the cost where Play
   /// is unreachable.
   ///
-  /// Returns false only when the store rejected the request, i.e. the SKU set
-  /// is not the one asked for. A timeout still returns true: the fetch keeps
-  /// running and checkout waits for it, so the cards stay consistent.
-  Future<bool> _loadStoreProducts({bool includeOffers = false}) async {
+  /// A slow public catalog can update the cards later. An affiliate catalog
+  /// must confirm every advertised plan before the discounted cards appear.
+  Future<bool> _loadStoreProducts({Set<String>? affiliatePlanIds}) async {
     if (!isStoreVersion()) {
       return true;
     }
@@ -151,15 +150,19 @@ class PlansNotifier extends _$PlansNotifier {
       return true;
     }
     try {
-      await sl<AppPurchase>()
-          .fetchSubscriptions(includeOffers: includeOffers)
-          .timeout(const Duration(seconds: 5));
+      final purchase = sl<AppPurchase>();
+      if (affiliatePlanIds != null) {
+        await purchase.fetchSubscriptions(
+          includeOffers: true,
+          requiredPlanIds: affiliatePlanIds,
+        );
+      } else {
+        await purchase.fetchSubscriptions().timeout(const Duration(seconds: 5));
+      }
       return true;
     } on TimeoutException catch (e) {
-      appLogger.warning(
-        '[PlansNotifier] Store products slow, showing API prices for now: $e',
-      );
-      return true;
+      appLogger.warning('[PlansNotifier] Store product lookup timed out: $e');
+      return affiliatePlanIds == null;
     } catch (e) {
       appLogger.warning(
         '[PlansNotifier] Store products unavailable, showing API prices: $e',
@@ -192,7 +195,9 @@ class PlansNotifier extends _$PlansNotifier {
   /// cards must not be shown.
   Future<bool> updatePlans(PlansData plans) async {
     appLogger.info('[PlansNotifier] updatePlans: ${plans.plans.length} plans');
-    _storeProductsReady = _loadStoreProducts(includeOffers: true);
+    _storeProductsReady = _loadStoreProducts(
+      affiliatePlanIds: plans.plans.map((plan) => plan.id).toSet(),
+    );
     final loaded = await _storeProductsReady;
     if (!loaded) return false;
     // The plans screen may have closed while the store was queried.

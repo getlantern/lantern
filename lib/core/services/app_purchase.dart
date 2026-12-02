@@ -40,18 +40,39 @@ class _PurchaseSession {
   bool restoreReceivedAny = false;
 }
 
-/// A store-quoted price: display string, amount in major units, currency
-/// code, the base SKU's display price ([regular] == [formatted] when no
-/// discount applies), the per-month amount ([monthly] is null when the
-/// charge doesn't cover whole months, e.g. a weekly intro offer), and how
-/// many months an introductory price lasts ([offerMonths], null without one).
+enum StorePeriodUnit { day, week, month, year }
+
+typedef StoreBillingPeriod = ({int value, StorePeriodUnit unit});
+
+/// One price per billing period, for [cycles] payments or indefinitely
+/// when the store reports an ongoing renewal.
+typedef StorePricingPhase = ({
+  String formatted,
+  StoreBillingPeriod period,
+  int? cycles,
+});
+
+int? storePeriodMonths(StoreBillingPeriod period) => switch (period.unit) {
+  StorePeriodUnit.month => period.value,
+  StorePeriodUnit.year => period.value * 12,
+  _ => null,
+};
+
+/// Store quote for the selected SKU. Offer phases are in billing order,
+/// including renewal. An ordinary base plan has no offer phases.
 typedef StorePrice = ({
   String formatted,
   double amount,
   String currencyCode,
   String regular,
+  double regularAmount,
   double? monthly,
-  int? offerMonths,
+  List<StorePricingPhase> offerPhases,
+});
+
+typedef _StoreCatalog = ({
+  List<ProductDetails> products,
+  Map<String, StorePrice> prices,
 });
 
 class AppPurchase {
@@ -145,6 +166,8 @@ class AppPurchase {
 
   /// Mode of the fetch behind [_productsLoadedCompleter].
   bool _inFlightIncludeOffers = false;
+  Set<String> _inFlightFamilies = const {};
+  Future<void>? _catalogQueue;
 
   final _PurchaseSession _session = _PurchaseSession();
 
@@ -214,32 +237,64 @@ class AppPurchase {
   Future<void> fetchSubscriptions({
     bool includeOffers = false,
     int maxAttempts = 3,
+    Set<String> requiredPlanIds = const {},
   }) async {
-    // Piggy-back only on a running fetch of the same mode. An opposite-mode
-    // request queues behind it so the SKU set and prices always end up
-    // matching the latest request; a completed fetch must re-run so the set
-    // can switch between base plans and offers.
+    final families = requiredPlanIds.map(_planPrefix).toSet();
     final inFlight = _productsLoadedCompleter;
-    final completer = Completer<void>();
-    // Callers that piggy-back await this future; when none do, its error must
-    // not surface as an unhandled async error alongside the thrown one.
-    completer.future.ignore();
-    if (inFlight != null && !inFlight.isCompleted) {
-      if (_inFlightIncludeOffers == includeOffers) {
-        return inFlight.future;
-      }
-      _productsLoadedCompleter = completer;
-      _inFlightIncludeOffers = includeOffers;
-      try {
-        await inFlight.future;
-      } catch (_) {
-        // The chained fetch below decides the outcome.
-      }
-    } else {
-      _productsLoadedCompleter = completer;
-      _inFlightIncludeOffers = includeOffers;
+    if (inFlight != null &&
+        !inFlight.isCompleted &&
+        _inFlightIncludeOffers == includeOffers &&
+        setEquals(_inFlightFamilies, families)) {
+      return inFlight.future;
     }
 
+    final previous = _catalogQueue;
+    final completer = Completer<void>();
+    _productsLoadedCompleter = completer;
+    _inFlightIncludeOffers = includeOffers;
+    _inFlightFamilies = families;
+    // Keep later requests behind earlier ones even if a queued offer times out.
+    final settled = completer.future.then<void>((_) {}, onError: (Object _) {});
+    _catalogQueue = previous == null ? settled : previous.then((_) => settled);
+    Future<_StoreCatalog> lookup() async {
+      if (previous != null) await previous;
+      if (completer.isCompleted) {
+        throw TimeoutException('Store offer expired');
+      }
+      return _queryCatalog(includeOffers, families, maxAttempts);
+    }
+
+    try {
+      // Applying a code commits the quote only when the store confirms it.
+      // A late response belongs to an abandoned request and cannot change checkout.
+      final catalog = includeOffers
+          ? await lookup().timeout(const Duration(seconds: 5))
+          : await lookup();
+      _subscriptionSku
+        ..clear()
+        ..addAll(catalog.products);
+      _storePrices
+        ..clear()
+        ..addAll(catalog.prices);
+      _productsLoaded.value = true;
+      _storePricesVersion.value++;
+      completer.complete();
+    } catch (error, stack) {
+      if (!includeOffers) {
+        _subscriptionSku.clear();
+        _productsLoaded.value = false;
+        _clearStorePrices();
+      }
+      completer.completeError(error, stack);
+      rethrow;
+    }
+  }
+
+  Future<_StoreCatalog> _queryCatalog(
+    bool includeOffers,
+    Set<String> families,
+    int maxAttempts,
+  ) async {
     for (int attempt = 0; attempt < maxAttempts; attempt++) {
       try {
         appLogger.info(
@@ -269,29 +324,20 @@ class AppPurchase {
             'subscriptions, ${products.length} match '
             '(includeOffers=$includeOffers)',
           );
-          if (products.isNotEmpty &&
-              _coversEveryPlan(products, response.productDetails)) {
-            _subscriptionSku
-              ..clear()
-              ..addAll(products);
-            await _resolveStorePrices(
-              products,
-              _basePlans(response.productDetails),
-            );
-            _productsLoaded.value = true;
-            if (!completer.isCompleted) completer.complete();
-            return;
+          final bases = _basePlans(response.productDetails);
+          final needed = families.isEmpty
+              ? bases.map((p) => _planPrefix(p.id))
+              : families;
+          final available = products.map((p) => _planPrefix(p.id)).toSet();
+          if (products.isEmpty || !needed.every(available.contains)) {
+            throw StateError('Store SKUs do not cover the requested plans');
           }
-
-          // The store is reachable and returned SKUs, but they don't cover
-          // the requested set (e.g. offers requested but not on every plan).
-          // Retrying the same query won't change that, so fail fast. Callers
-          // fall back to the base-plan fetch.
-          final error = StateError(
-            'No ${includeOffers ? 'offer' : 'base plan'} SKUs available',
-          );
-          if (!completer.isCompleted) completer.completeError(error);
-          throw error;
+          final prices = await _resolveStorePrices(products, bases);
+          // An applied code must discount every plan it advertises.
+          if (includeOffers && !needed.every((f) => _isDiscounted(prices[f]))) {
+            throw StateError('Store did not confirm a discount on every plan');
+          }
+          return (products: products, prices: prices);
         }
       } on StateError {
         rethrow;
@@ -305,15 +351,9 @@ class AppPurchase {
       }
     }
 
-    _productsLoaded.value = false;
-    // The cached prices belong to the previous SKU set; the next purchase
-    // refetches, so cards must fall back to API prices rather than quote them.
-    _clearStorePrices();
-    final error = StateError(
+    throw StateError(
       'Unable to load in-app purchase products after $maxAttempts attempts',
     );
-    if (!completer.isCompleted) completer.completeError(error);
-    throw error;
   }
 
   /// Resolves each loaded SKU's charge price, keyed by plan family. If a
@@ -321,7 +361,7 @@ class AppPurchase {
   /// [_normalizePlan] purchases. The strikethrough
   /// comes from the matching base SKU in [baseProducts] so both prices share
   /// the storefront's currency.
-  Future<void> _resolveStorePrices(
+  Future<Map<String, StorePrice>> _resolveStorePrices(
     List<ProductDetails> products,
     List<ProductDetails> baseProducts,
   ) async {
@@ -338,16 +378,15 @@ class AppPurchase {
                   _basePlanIdFor(p) == _basePlanIdFor(product),
             )
             .firstOrNull;
-        return _chargePrice(product, regular: (base ?? product).price);
+        return _chargePrice(product, regular: base ?? product);
       }),
     );
-    _storePrices
-      ..clear()
-      ..addEntries(
-        selected.keys.indexed.map((e) => MapEntry(e.$2, prices[e.$1])),
-      );
-    _storePricesVersion.value++;
+    return Map.fromIterables(selected.keys, prices);
   }
+
+  static bool _isDiscounted(StorePrice? price) =>
+      price != null &&
+      (price.offerPhases.isNotEmpty || price.amount < price.regularAmount);
 
   void _clearStorePrices() {
     if (_storePrices.isEmpty) return;
@@ -363,67 +402,90 @@ class AppPurchase {
     return match.group(2) == 'y' ? count * 12 : count;
   }
 
-  /// Months an SK2 offer's price pays for: pay-up-front charges once for all
-  /// its periods, pay-as-you-go (and free trials) per period. Null for
-  /// weekly/daily periods, which have no honest per-month figure.
-  static int? _offerMonths(SK2SubscriptionOffer offer) {
-    final total = _offerTermMonths(offer);
-    if (total == null) return null;
-    return offer.paymentMode == SK2SubscriptionOfferPaymentMode.payUpFront
-        ? total
-        : total ~/ offer.periodCount;
-  }
+  static StoreBillingPeriod _storeKitPeriod(
+    SK2SubscriptionPeriod period, {
+    int count = 1,
+  }) => (
+    value: period.value * count,
+    unit: switch (period.unit) {
+      SK2SubscriptionPeriodUnit.day => StorePeriodUnit.day,
+      SK2SubscriptionPeriodUnit.week => StorePeriodUnit.week,
+      SK2SubscriptionPeriodUnit.month => StorePeriodUnit.month,
+      SK2SubscriptionPeriodUnit.year => StorePeriodUnit.year,
+    },
+  );
 
-  /// Months an SK2 offer lasts across all its periods.
-  static int? _offerTermMonths(SK2SubscriptionOffer offer) {
-    final perPeriod = switch (offer.period.unit) {
-      SK2SubscriptionPeriodUnit.month => offer.period.value,
-      SK2SubscriptionPeriodUnit.year => offer.period.value * 12,
-      _ => null,
+  /// Reads Play's ordered charges, including renewal. If a period is
+  /// unrecognized, omit the schedule rather than quote only part of it.
+  static List<StorePricingPhase> _playPricingPhases(
+    List<PricingPhaseWrapper> phases,
+  ) {
+    const units = {
+      'D': StorePeriodUnit.day,
+      'W': StorePeriodUnit.week,
+      'M': StorePeriodUnit.month,
+      'Y': StorePeriodUnit.year,
     };
-    return perPeriod == null ? null : perPeriod * offer.periodCount;
-  }
-
-  /// Months a Play offer's discounted phase lasts. Null for a base plan, and
-  /// for offers with several discounted phases, which one term can't describe.
-  int? _playOfferMonths(ProductDetails product) {
-    final phases = _offerDetailsFor(product)?.pricingPhases;
-    if (phases == null || phases.length != 2) return null;
-    final match = RegExp(
-      r'^P(\d+)([MY])$',
-    ).firstMatch(phases.first.billingPeriod);
-    if (match == null) return null;
-    final count = int.parse(match.group(1)!);
-    final months = match.group(2) == 'Y' ? count * 12 : count;
-    // A single-payment phase reports no cycle count.
-    final cycles = phases.first.billingCycleCount;
-    return months * (cycles > 0 ? cycles : 1);
+    final schedule = <StorePricingPhase>[];
+    for (final phase in phases) {
+      final match = RegExp(r'^P(\d+)([A-Z])$').firstMatch(phase.billingPeriod);
+      if (match == null) return const [];
+      final value = int.tryParse(match.group(1)!);
+      final unit = units[match.group(2)];
+      if (value == null || value <= 0 || unit == null) return const [];
+      final cycles = switch (phase.recurrenceMode) {
+        RecurrenceMode.finiteRecurring => phase.billingCycleCount,
+        RecurrenceMode.nonRecurring => 1,
+        RecurrenceMode.infiniteRecurring => null,
+      };
+      if (cycles != null && cycles <= 0) return const [];
+      schedule.add((
+        formatted: phase.formattedPrice,
+        period: (value: value, unit: unit),
+        cycles: cycles,
+      ));
+    }
+    return schedule;
   }
 
   static double? _perMonth(double amount, int? months) =>
       months == null || months == 0 ? null : amount / months;
 
-  /// The intro offer price of an iOS affiliate SKU when the user is eligible,
-  /// otherwise `ProductDetails.price` (Play already folds its offer into it).
-  /// A failed eligibility lookup only affects display, so it is treated as
-  /// eligible.
+  /// Quotes an iOS introductory offer only when StoreKit confirms eligibility.
+  /// Play includes the selected offer in its product details.
   Future<StorePrice> _chargePrice(
     ProductDetails product, {
-    required String regular,
+    required ProductDetails regular,
   }) async {
+    final play = _offerDetailsFor(product);
+    final playPhases = _playPricingPhases(play?.pricingPhases ?? const []);
+    final months = play == null
+        ? _planMonths(product.id)
+        : playPhases.isEmpty
+        ? null
+        : storePeriodMonths(playPhases.first.period);
     final undiscounted = (
       formatted: product.price,
       amount: product.rawPrice,
       currencyCode: product.currencyCode,
-      regular: regular,
-      monthly: _perMonth(product.rawPrice, _planMonths(product.id)),
-      offerMonths: _playOfferMonths(product),
+      regular: regular.price,
+      regularAmount: regular.rawPrice,
+      monthly: _perMonth(product.rawPrice, months),
+      offerPhases: play?.offerId == null
+          ? const <StorePricingPhase>[]
+          : playPhases,
     );
     if (product is! AppStoreProduct2Details) return undiscounted;
-    final intro = product.sk2Product.subscription?.promotionalOffers
+    final subscription = product.sk2Product.subscription;
+    if (subscription == null || subscription.subscriptionPeriod.value <= 0) {
+      return undiscounted;
+    }
+    final intro = subscription.promotionalOffers
         .where((offer) => offer.type == SK2SubscriptionOfferType.introductory)
         .firstOrNull;
-    if (intro == null) return undiscounted;
+    if (intro == null || intro.periodCount <= 0 || intro.period.value <= 0) {
+      return undiscounted;
+    }
     try {
       final eligible = await _introOfferEligibility(product.id);
       appLogger.info(
@@ -433,18 +495,41 @@ class AppPurchase {
     } catch (e) {
       appLogger.warning(
         '[AppPurchase] Intro offer eligibility check failed for '
-        '${product.id}, assuming eligible: $e',
+        '${product.id}, showing the regular price: $e',
       );
+      return undiscounted;
     }
     // SK2 offers carry no localized display string, only the amount.
     final currencyCode = product.sk2Product.priceLocale.currencyCode;
+    final formatted = CurrencyUtils.formatCurrency(
+      intro.price * 100,
+      currencyCode,
+    );
+    final recurring =
+        intro.paymentMode == SK2SubscriptionOfferPaymentMode.payAsYouGo;
+    final period = _storeKitPeriod(
+      intro.period,
+      count: recurring ? 1 : intro.periodCount,
+    );
     return (
-      formatted: CurrencyUtils.formatCurrency(intro.price * 100, currencyCode),
+      formatted: formatted,
       amount: intro.price,
       currencyCode: currencyCode,
-      regular: regular,
-      monthly: _perMonth(intro.price, _offerMonths(intro)),
-      offerMonths: _offerTermMonths(intro),
+      regular: regular.price,
+      regularAmount: regular.rawPrice,
+      monthly: _perMonth(intro.price, storePeriodMonths(period)),
+      offerPhases: <StorePricingPhase>[
+        (
+          formatted: formatted,
+          period: period,
+          cycles: recurring ? intro.periodCount : 1,
+        ),
+        (
+          formatted: product.price,
+          period: _storeKitPeriod(subscription.subscriptionPeriod),
+          cycles: null,
+        ),
+      ],
     );
   }
 
@@ -455,11 +540,11 @@ class AppPurchase {
   Future<void> _waitForProducts() async {
     // If a fetch is already in progress, piggy-back on it so the purchase
     // uses the SKU set being loaded rather than the previous one.
-    if (_productsLoadedCompleter != null &&
-        !_productsLoadedCompleter!.isCompleted) {
-      await _productsLoadedCompleter!.future;
-      return;
-    }
+    final latest = _productsLoadedCompleter;
+    if (latest != null && !latest.isCompleted) await latest.future;
+    // A queued affiliate lookup can time out before a public refresh finishes.
+    // The committed catalog is safe to use once that refresh also settles.
+    if (_catalogQueue != null) await _catalogQueue;
     if (_productsLoaded.value) return;
 
     // No active fetch — reset so fetchSubscriptions creates a fresh completer.
@@ -510,7 +595,7 @@ class AppPurchase {
     }
 
     final PurchaseParam purchaseParam;
-    if (Platform.isAndroid && product is GooglePlayProductDetails) {
+    if (_isAndroid && product is GooglePlayProductDetails) {
       purchaseParam = GooglePlayPurchaseParam(
         productDetails: product,
         offerToken: product.offerToken,
@@ -894,18 +979,13 @@ class AppPurchase {
   String? _basePlanIdFor(ProductDetails product) =>
       _offerDetailsFor(product)?.basePlanId;
 
-  /// Whether [selected] has a SKU for every plan family the store sells, so
-  /// no card is published without something to buy.
-  bool _coversEveryPlan(
-    List<ProductDetails> selected,
-    List<ProductDetails> all,
-  ) {
-    final families = selected.map((p) => _planPrefix(p.id)).toSet();
-    return _basePlans(all).every((p) => families.contains(_planPrefix(p.id)));
+  bool _hasTag(ProductDetails product, String tag) {
+    final offer = _offerDetailsFor(product);
+    return offer != null &&
+        (offer.offerId?.isNotEmpty ?? false) &&
+        offer.offerTags.contains(tag) &&
+        _playPricingPhases(offer.pricingPhases).isNotEmpty;
   }
-
-  bool _hasTag(ProductDetails product, String tag) =>
-      _offerDetailsFor(product)?.offerTags.contains(tag) ?? false;
 
   /// The Play offer (or base plan) entry backing [product]; null when it's
   /// not an Android subscription product.
