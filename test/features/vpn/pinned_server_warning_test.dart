@@ -162,6 +162,7 @@ void main() {
     _vpn.respond = (_) => pending.future;
     await tester.tap(_useSmart);
     await tester.tap(_useSmart);
+    await tester.pump();
     expect(_vpn.starts, [(force: true, skipConflictCheck: false)]);
     expect(_warning, findsOneWidget);
     pending.complete(const Right('ok'));
