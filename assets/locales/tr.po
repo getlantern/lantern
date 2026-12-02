@@ -2624,3 +2624,12 @@ msgstr "%s/ay"
 
 msgid "no_payment_methods_available"
 msgstr "Şu anda kullanılabilir ödeme yöntemi yok. Lütfen daha sonra tekrar deneyin."
+
+msgid "open_settings"
+msgstr "Ayarları Aç"
+
+msgid "local_network_denied_title"
+msgstr "Yakındaki cihazlara erişim kapalı"
+
+msgid "local_network_denied_body"
+msgstr "Lantern'i bağlamak için Ayarlar'ı açın, İzinler'i seçin ve Yakındaki cihazlar'a izin verin."

@@ -7,7 +7,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:i18n_extension/i18n_extension.dart';
-import 'package:lantern/core/widgets/tv_frame.dart';
 import 'package:lantern/core/localization/localization_constants.dart';
 import 'package:lantern/core/router/router.dart';
 import 'package:lantern/core/updater/updater.dart';
@@ -140,6 +139,11 @@ class _LanternAppState extends ConsumerState<LanternApp>
 
     if (isHelperInviteUri(uri)) {
       // The invite secret is the fragment: never log it.
+      if (PlatformUtils.isTv) {
+        // No invite flow on TV: nothing holds the link.
+        appLogger.debug('DeepLink helper invite ignored on TV');
+        return;
+      }
       appLogger.debug('DeepLink helper invite');
       // Held by the notifier, not put in route arguments.
       ref.read(helpersProvider.notifier).holdLink(helperInviteLink(uri));
@@ -296,15 +300,6 @@ class _LanternAppState extends ConsumerState<LanternApp>
     return uri.toString();
   }
 
-  Color _tvBackground(BuildContext context, String themeMode) {
-    final mode = resolveThemeMode(themeMode);
-    final dark =
-        mode == ThemeMode.dark ||
-        (mode == ThemeMode.system &&
-            MediaQuery.platformBrightnessOf(context) == Brightness.dark);
-    return dark ? AppColors.gray9 : AppColors.gray1;
-  }
-
   @override
   Widget build(BuildContext context) {
     ref.listen(vpnProvider, (previous, next) {
@@ -322,67 +317,61 @@ class _LanternAppState extends ConsumerState<LanternApp>
       overlayWidgetBuilder: (_) => Center(child: LoadingIndicator()),
       child: WindowWrapper(
         child: SystemTrayWrapper(
-          child: TvFrame(
-            background: _tvBackground(context, appSetting.themeMode),
-            child: Builder(
-              builder: (context) => ScreenUtilInit(
-                ensureScreenSize: true,
-                designSize: designSizeFor(context),
-                minTextAdapt: true,
-                child: I18n(
-                  initialLocale: locale.toLocale,
-                  localizationsDelegates: GlobalMaterialLocalizations.delegates,
-                  child: MaterialApp.router(
-                    locale: locale.toLocale,
-                    debugShowCheckedModeBanner: false,
-                    builder: (context, child) {
-                      // Hands the theme to packages still on flutter/material.
-                      final router = MaterialUiCompatibilityBridge(
-                        child: child ?? const SizedBox.shrink(),
-                      );
-                      final shell = isStaging
-                          ? Banner(
-                              message: 'STAGING',
-                              location: BannerLocation.topEnd,
-                              color: AppColors.red6,
-                              child: router,
-                            )
-                          : router;
-                      return UserMessageHost(
-                        routeObserver: userMessageRouteObserver,
-                        actionDispatcher: _userMessageActionDispatcher,
-                        enabled:
-                            appSetting.onboardingCompleted &&
-                            !paymentSessionActive,
-                        child: shell,
-                      );
-                    },
-                    theme: AppTheme.appTheme(),
-                    darkTheme: AppTheme.darkTheme(),
-                    themeMode: resolveThemeMode(appSetting.themeMode),
-                    supportedLocales: languages
-                        .map(
-                          (lang) => Locale(
-                            lang.split('_').first,
-                            lang.split('_').last,
-                          ),
+          child: ScreenUtilInit(
+            ensureScreenSize: true,
+            designSize: designSizeFor(context),
+            minTextAdapt: true,
+            child: I18n(
+              initialLocale: locale.toLocale,
+              localizationsDelegates: GlobalMaterialLocalizations.delegates,
+              child: MaterialApp.router(
+                locale: locale.toLocale,
+                debugShowCheckedModeBanner: false,
+                builder: (context, child) {
+                  // Hands the theme to packages still on flutter/material.
+                  final router = MaterialUiCompatibilityBridge(
+                    child: child ?? const SizedBox.shrink(),
+                  );
+                  final shell = isStaging
+                      ? Banner(
+                          message: 'STAGING',
+                          location: BannerLocation.topEnd,
+                          color: AppColors.red6,
+                          child: router,
                         )
-                        .toList(),
-                    // List of supported languages
-                    routerConfig: globalRouter.config(
-                      deepLinkBuilder: (deepLink) {
-                        return DeepLink
-                            .defaultPath; // We handle deep links manually, so return null to use the default route
-                      },
-                      navigatorObservers: () => [
-                        routeObserver,
-                        userMessageRouteObserver,
-                      ],
-                    ),
-                    localizationsDelegates:
-                        GlobalMaterialLocalizations.delegates,
-                  ),
+                      : router;
+                  return UserMessageHost(
+                    routeObserver: userMessageRouteObserver,
+                    actionDispatcher: _userMessageActionDispatcher,
+                    // Not on TV until its action button can take D-pad
+                    // focus.
+                    enabled:
+                        appSetting.onboardingCompleted &&
+                        !paymentSessionActive &&
+                        !PlatformUtils.isTv,
+                    child: shell,
+                  );
+                },
+                theme: AppTheme.appTheme(),
+                darkTheme: AppTheme.darkTheme(),
+                themeMode: resolveThemeMode(appSetting.themeMode),
+                supportedLocales: languages
+                    .map(
+                      (lang) =>
+                          Locale(lang.split('_').first, lang.split('_').last),
+                    )
+                    .toList(),
+                // List of supported languages
+                routerConfig: globalRouter.config(
+                  deepLinkBuilder: (deepLink) {
+                    return DeepLink.defaultPath; // We handle deep links manually, so return null to use the default route
+                  },
+                  navigatorObservers: () => [
+                    routeObserver,
+                    userMessageRouteObserver,
+                  ],
                 ),
+                localizationsDelegates: GlobalMaterialLocalizations.delegates,
               ),
             ),
           ),
