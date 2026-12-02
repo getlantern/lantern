@@ -992,8 +992,11 @@ msgstr "Özel Sunucular"
 msgid "fastest_server"
 msgstr "En Hızlı Sunucu"
 
-msgid "latency_testing"
-msgstr "Test ediliyor…"
+msgid "latency_untested"
+msgstr "Henüz test edilmedi"
+
+msgid "latency_check_failed"
+msgstr "Son test başarısız oldu"
 
 msgid "latency_unreachable"
 msgstr "Ulaşılamıyor"
@@ -2518,7 +2521,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "Yine de Bağlan"
 
 msgid "pinned_server_unreachable"
-msgstr "%s, ağınızdan erişilemez görünüyor. Başka bir konum seçmek için dokunun."
+msgstr "%s, ağınızdan erişilemez görünüyor."
+
+msgid "use_smart_location"
+msgstr "Akıllı Konumu kullan"
 
 msgid "proxyless"
 msgstr "Önce Doğrudan Dene"

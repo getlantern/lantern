@@ -943,8 +943,11 @@ msgstr "私有服务器"
 msgid "fastest_server"
 msgstr "最快服务器"
 
-msgid "latency_testing"
-msgstr "测试中…"
+msgid "latency_untested"
+msgstr "尚未测试"
+
+msgid "latency_check_failed"
+msgstr "上次测试失败"
 
 msgid "latency_unreachable"
 msgstr "无法连接"
@@ -2394,7 +2397,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "仍然连接"
 
 msgid "pinned_server_unreachable"
-msgstr "从您的网络似乎无法访问 %s。点按以选择其他位置。"
+msgstr "从您的网络似乎无法访问 %s。"
+
+msgid "use_smart_location"
+msgstr "使用智能位置"
 
 msgid "proxyless"
 msgstr "优先直连"

@@ -946,8 +946,11 @@ msgstr "私人伺服器"
 msgid "fastest_server"
 msgstr "最快伺服器"
 
-msgid "latency_testing"
-msgstr "測試中…"
+msgid "latency_untested"
+msgstr "尚未測試"
+
+msgid "latency_check_failed"
+msgstr "上次測試失敗"
 
 msgid "latency_unreachable"
 msgstr "無法連線"
@@ -2399,7 +2402,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "仍要連線"
 
 msgid "pinned_server_unreachable"
-msgstr "從你的網路似乎無法連上 %s。輕觸以選擇其他位置。"
+msgstr "從你的網路似乎無法連上 %s。"
+
+msgid "use_smart_location"
+msgstr "使用智慧位置"
 
 msgid "proxyless"
 msgstr "優先直連"

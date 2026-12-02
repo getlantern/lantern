@@ -981,8 +981,11 @@ msgstr "الخوادم الخاصة"
 msgid "fastest_server"
 msgstr "أسرع خادم"
 
-msgid "latency_testing"
-msgstr "جارٍ الاختبار…"
+msgid "latency_untested"
+msgstr "لم يُختبر بعد"
+
+msgid "latency_check_failed"
+msgstr "فشل الاختبار الأخير"
 
 msgid "latency_unreachable"
 msgstr "يتعذّر الوصول"
@@ -2482,7 +2485,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "الاتصال على أي حال"
 
 msgid "pinned_server_unreachable"
-msgstr "يبدو أن %s غير متاح من شبكتك. انقر لاختيار موقع آخر."
+msgstr "يبدو أن %s غير متاح من شبكتك."
+
+msgid "use_smart_location"
+msgstr "استخدام الموقع الذكي"
 
 msgid "proxyless"
 msgstr "المحاولة المباشرة أولًا"

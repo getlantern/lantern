@@ -991,8 +991,11 @@ msgstr "سرورهای خصوصی"
 msgid "fastest_server"
 msgstr "سریع‌ترین سرور"
 
-msgid "latency_testing"
-msgstr "در حال آزمایش…"
+msgid "latency_untested"
+msgstr "هنوز آزمایش نشده"
+
+msgid "latency_check_failed"
+msgstr "آخرین آزمایش ناموفق بود"
 
 msgid "latency_unreachable"
 msgstr "در دسترس نیست"
@@ -2513,7 +2516,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "اتصال در هر صورت"
 
 msgid "pinned_server_unreachable"
-msgstr "به نظر می‌رسد %s از شبکه شما در دسترس نیست. برای انتخاب مکان دیگر ضربه بزنید."
+msgstr "به نظر می‌رسد %s از شبکه شما در دسترس نیست."
+
+msgid "use_smart_location"
+msgstr "استفاده از مکان هوشمند"
 
 msgid "proxyless"
 msgstr "ابتدا اتصال مستقیم"

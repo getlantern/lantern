@@ -212,7 +212,8 @@ class _ServerSelectionState extends ConsumerState<ServerSelection> {
                 : Flag(countryCode: flag),
             tileKey: const Key('server_selection.smart_location'),
             label: displayName,
-            onPressed: onSmartLocation,
+            onPressed: () =>
+                selectSmartLocation(context, ref, returnHome: true),
             subtitle: protocol.isEmpty
                 ? null
                 : Text(
@@ -236,33 +237,6 @@ class _ServerSelectionState extends ConsumerState<ServerSelection> {
           ),
         ),
       ],
-    );
-  }
-
-  Future<void> onSmartLocation() async {
-    if (!_macOSExtensionReady(ref)) return;
-
-    final type = ref
-        .read(serverLocationProvider)
-        .serverType
-        .toServerLocationType;
-    if (type == ServerLocationType.auto) {
-      appLogger.debug(
-        'Already in smart location, no need to switch, Just pop the screen',
-      );
-      appRouter.popUntilRoot();
-      return;
-    }
-
-    // Tapping here means switch to auto regardless of the VPN state.
-    final locationNotifier = ref.read(serverLocationProvider.notifier);
-    await _connectAndReturnHome(
-      context,
-      ref,
-      attempt: (skipConflictCheck) => ref
-          .read(vpnProvider.notifier)
-          .startVPN(force: true, skipConflictCheck: skipConflictCheck),
-      save: locationNotifier.switchToAuto,
     );
   }
 
@@ -460,7 +434,7 @@ class _ServerLocationListViewState
     }
 
     final locationNotifier = ref.read(serverLocationProvider.notifier);
-    await _connectAndReturnHome(
+    await _connectAndSaveSelection(
       context,
       ref,
       attempt: (skipConflictCheck) => ref
@@ -854,7 +828,7 @@ Future<void> _selectLocation(
 
   final locationNotifier = ref.read(serverLocationProvider.notifier);
   final since = locationNotifier.readsStarted;
-  await _connectAndReturnHome(
+  await _connectAndSaveSelection(
     context,
     ref,
     attempt: (skipConflictCheck) => ref
@@ -867,6 +841,34 @@ Future<void> _selectLocation(
       return locationNotifier.syncSelection();
     },
     connectedMessage: connectedMessage,
+  );
+}
+
+/// Switches to Smart Location using the same conflict and connection checks
+/// from the server picker or the pinned-server warning on home.
+Future<void> selectSmartLocation(
+  BuildContext context,
+  WidgetRef ref, {
+  required bool returnHome,
+}) async {
+  if (!_macOSExtensionReady(ref)) return;
+
+  final type = ref.read(serverLocationProvider).serverType.toServerLocationType;
+  if (type == ServerLocationType.auto) {
+    if (returnHome) appRouter.popUntilRoot();
+    return;
+  }
+
+  // Tapping here means switch to auto regardless of the VPN state.
+  final locationNotifier = ref.read(serverLocationProvider.notifier);
+  await _connectAndSaveSelection(
+    context,
+    ref,
+    attempt: (skipConflictCheck) => ref
+        .read(vpnProvider.notifier)
+        .startVPN(force: true, skipConflictCheck: skipConflictCheck),
+    save: locationNotifier.switchToAuto,
+    returnHome: returnHome,
   );
 }
 
@@ -884,17 +886,15 @@ bool _macOSExtensionReady(WidgetRef ref) {
 @visibleForTesting
 Duration returnHomeWait = const Duration(seconds: 60);
 
-/// The connect flow shared by every row on this screen. Runs [attempt] behind
-/// the loading overlay, confirms any warnings, then saves the selection
-/// once the VPN reports connected and returns to the home screen. It completes once
-/// that save has run or been dropped, or after [returnHomeWait], so a caller
-/// that keeps [context] until then is still there to return home from.
-Future<void> _connectAndReturnHome(
+/// Runs [attempt] behind the loading overlay and handles connection warnings.
+/// Saves the selection once connected and returns home if requested.
+Future<void> _connectAndSaveSelection(
   BuildContext context,
   WidgetRef ref, {
   required VpnConnectAttempt attempt,
   required FutureOr<void> Function() save,
   String? connectedMessage,
+  bool returnHome = true,
 }) async {
   final locationNotifier = ref.read(serverLocationProvider.notifier);
   final overlay = context.loaderOverlay;
@@ -917,7 +917,7 @@ Future<void> _connectAndReturnHome(
       .then((saved) {
         if (!saved || !context.mounted) return;
         if (connectedMessage != null) context.showSnackBar(connectedMessage);
-        appRouter.popUntilRoot();
+        if (returnHome) appRouter.popUntilRoot();
       })
       .timeout(returnHomeWait, onTimeout: () {});
 }

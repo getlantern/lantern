@@ -989,8 +989,11 @@ msgstr "نجی سرورز"
 msgid "fastest_server"
 msgstr "تیز ترین سرور"
 
-msgid "latency_testing"
-msgstr "جانچ ہو رہی ہے…"
+msgid "latency_untested"
+msgstr "ابھی جانچ نہیں ہوئی"
+
+msgid "latency_check_failed"
+msgstr "آخری جانچ ناکام رہی"
 
 msgid "latency_unreachable"
 msgstr "ناقابلِ رسائی"
@@ -2519,7 +2522,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "پھر بھی منسلک کریں"
 
 msgid "pinned_server_unreachable"
-msgstr "آپ کے نیٹ ورک سے %s تک رسائی ممکن نہیں لگتی۔ دوسرا مقام منتخب کرنے کے لیے ٹیپ کریں۔"
+msgstr "آپ کے نیٹ ورک سے %s تک رسائی ممکن نہیں لگتی۔"
+
+msgid "use_smart_location"
+msgstr "سمارٹ لوکیشن استعمال کریں"
 
 msgid "proxyless"
 msgstr "پہلے سیدھے کوشش"

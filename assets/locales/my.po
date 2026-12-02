@@ -1002,8 +1002,11 @@ msgstr "ကိုယ်ပိုင်ဆာဗာများ"
 msgid "fastest_server"
 msgstr "အမြန်ဆုံး ဆာဗာ"
 
-msgid "latency_testing"
-msgstr "စမ်းသပ်နေသည်…"
+msgid "latency_untested"
+msgstr "မစမ်းသပ်ရသေးပါ"
+
+msgid "latency_check_failed"
+msgstr "နောက်ဆုံးစမ်းသပ်မှု မအောင်မြင်ပါ"
 
 msgid "latency_unreachable"
 msgstr "ချိတ်ဆက်၍ မရပါ"
@@ -2552,7 +2555,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "မည်သို့ပင်ဖြစ်စေ ချိတ်ဆက်ပါ"
 
 msgid "pinned_server_unreachable"
-msgstr "သင့်ကွန်ရက်မှ %s ကို ချိတ်ဆက်၍မရနိုင်ပုံရသည်။ အခြားတည်နေရာ ရွေးရန် နှိပ်ပါ။"
+msgstr "သင့်ကွန်ရက်မှ %s ကို ချိတ်ဆက်၍မရနိုင်ပုံရသည်။"
+
+msgid "use_smart_location"
+msgstr "စမတ် တည်နေရာကို သုံးပါ"
 
 msgid "proxyless"
 msgstr "တိုက်ရိုက် အရင်စမ်းရန်"

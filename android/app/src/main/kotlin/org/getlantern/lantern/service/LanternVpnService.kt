@@ -341,6 +341,20 @@ open class LanternVpnService :
         }
     }
 
+    /** A live selection changes the outbound on the existing tunnel. */
+    suspend fun switchServer(tag: String) {
+        val switched = vpnStartGate.run { attempt ->
+            attempt.connect(
+                VPN_START_TIMEOUT_MS,
+                onTimeout = { AppLogger.w(TAG, "VPN server switch timed out") },
+            ) {
+                check(Mobile.isVPNConnected()) { "VPN disconnected before switching servers" }
+                Mobile.connectToServer(tag)
+            }
+        }
+        check(switched) { "Another VPN operation is in progress" }
+    }
+
     private suspend fun launchVPN(
         errorCode: String,
         restart: Boolean = false,

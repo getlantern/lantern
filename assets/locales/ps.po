@@ -999,8 +999,11 @@ msgstr "شخصي سرورونه"
 msgid "fastest_server"
 msgstr "ترټولو ګړندی سرور"
 
-msgid "latency_testing"
-msgstr "د ازموینې په حال کې…"
+msgid "latency_untested"
+msgstr "لا نه دی ازمویل شوی"
+
+msgid "latency_check_failed"
+msgstr "وروستۍ ازموینه ناکامه شوه"
 
 msgid "latency_unreachable"
 msgstr "د لاسرسي وړ نه دی"
@@ -2537,7 +2540,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "بیا هم وصل کړئ"
 
 msgid "pinned_server_unreachable"
-msgstr "داسې ښکاري چې %s ستاسو له شبکې د لاسرسي وړ نه دی. د بل ځای ټاکلو لپاره ټک وکړئ."
+msgstr "داسې ښکاري چې %s ستاسو له شبکې د لاسرسي وړ نه دی."
+
+msgid "use_smart_location"
+msgstr "هوښیار موقعیت وکاروئ"
 
 msgid "proxyless"
 msgstr "لومړی مستقیم هڅه"

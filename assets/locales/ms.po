@@ -995,8 +995,11 @@ msgstr "Pelayan Peribadi"
 msgid "fastest_server"
 msgstr "Pelayan Terpantas"
 
-msgid "latency_testing"
-msgstr "Sedang diuji…"
+msgid "latency_untested"
+msgstr "Belum diuji"
+
+msgid "latency_check_failed"
+msgstr "Ujian terakhir gagal"
 
 msgid "latency_unreachable"
 msgstr "Tidak dapat dicapai"
@@ -2525,7 +2528,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "Sambung Juga"
 
 msgid "pinned_server_unreachable"
-msgstr "%s nampaknya tidak dapat dicapai dari rangkaian anda. Ketik untuk memilih lokasi lain."
+msgstr "%s nampaknya tidak dapat dicapai dari rangkaian anda."
+
+msgid "use_smart_location"
+msgstr "Gunakan Lokasi Pintar"
 
 msgid "proxyless"
 msgstr "Cuba Terus Dahulu"

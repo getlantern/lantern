@@ -992,8 +992,11 @@ msgstr "Máy chủ riêng"
 msgid "fastest_server"
 msgstr "Máy chủ nhanh nhất"
 
-msgid "latency_testing"
-msgstr "Đang kiểm tra…"
+msgid "latency_untested"
+msgstr "Chưa kiểm tra"
+
+msgid "latency_check_failed"
+msgstr "Lần kiểm tra gần nhất thất bại"
 
 msgid "latency_unreachable"
 msgstr "Không thể kết nối"
@@ -2516,7 +2519,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "Vẫn kết nối"
 
 msgid "pinned_server_unreachable"
-msgstr "Có vẻ không thể truy cập %s từ mạng của bạn. Nhấn để chọn vị trí khác."
+msgstr "Có vẻ không thể truy cập %s từ mạng của bạn."
+
+msgid "use_smart_location"
+msgstr "Dùng Vị trí thông minh"
 
 msgid "proxyless"
 msgstr "Thử trực tiếp trước"
