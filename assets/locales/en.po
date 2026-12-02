@@ -522,6 +522,63 @@ msgstr "Unable to load the discounted plans from the store. Please try again."
 msgid "best_value"
 msgstr "Best Value!"
 
+msgid "introductory_offer"
+msgstr "Introductory Offer"
+
+msgid "introductory_offer_percent"
+msgstr "Introductory Offer %s Off!"
+
+msgid "offer_first_day"
+msgstr "First day"
+
+msgid "offer_first_week"
+msgstr "First week"
+
+msgid "offer_first_month"
+msgstr "First month"
+
+msgid "offer_first_year"
+msgstr "First year"
+
+msgid "offer_first_term"
+msgstr "First %s"
+
+msgid "offer_day_count"
+msgstr "%s day"
+
+msgid "offer_days_count"
+msgstr "%s days"
+
+msgid "offer_week_count"
+msgstr "%s week"
+
+msgid "offer_weeks_count"
+msgstr "%s weeks"
+
+msgid "offer_year_count"
+msgstr "%s year"
+
+msgid "offer_years_count"
+msgstr "%s years"
+
+msgid "price_per_day"
+msgstr "%s/day"
+
+msgid "price_per_week"
+msgstr "%s/week"
+
+msgid "price_per_year"
+msgstr "%s/year"
+
+msgid "offer_price_every"
+msgstr "%s every %s"
+
+msgid "offer_price_for"
+msgstr "%s for %s"
+
+msgid "offer_then"
+msgstr "%s, then %s"
+
 msgid "choose_payment_method"
 msgstr "Choose Payment Method"
 

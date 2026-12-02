@@ -56,13 +56,20 @@ void registerPlansSmokeTests() {
         );
 
         final bestValue = items.singleWhere((item) => item.plan.bestValue);
+        // A store intro offer relabels the badge, with its percent if any.
+        final percent = bestValue.plan.storeOfferPercent;
+        final badgeLabel = bestValue.plan.storeOfferCaption.isEmpty
+            ? 'best_value'.i18n
+            : percent > 0
+            ? 'introductory_offer_percent'.i18n.fill(['$percent%'])
+            : 'introductory_offer'.i18n;
         expect(
           find.descendant(
             of: find.byKey(Key('plans.item.${bestValue.plan.id}')),
-            matching: find.text('best_value'.i18n),
+            matching: find.text(badgeLabel),
           ),
           findsOneWidget,
-          reason: 'Best Value badge not shown on plan ${bestValue.plan.id}',
+          reason: '"$badgeLabel" badge not shown on plan ${bestValue.plan.id}',
         );
 
         expect(_plansCta, findsOneWidget);
@@ -117,8 +124,7 @@ void registerPlansSmokeTests() {
         // The restore-purchase link is present only when StoreKit or Play
         // Billing is currently available, and never on the TV shell's Plans
         // (Settings keeps Restore there).
-        final restoreShown =
-            canUseStoreBilling() && !PlatformUtils.isTv;
+        final restoreShown = canUseStoreBilling() && !PlatformUtils.isTv;
         expect(
           _restoreLink,
           restoreShown ? findsOneWidget : findsNothing,
