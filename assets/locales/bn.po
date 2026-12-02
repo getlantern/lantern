@@ -2515,7 +2515,7 @@ msgid "unreachable_server_connect_anyway"
 msgstr "তবুও সংযোগ করুন"
 
 msgid "pinned_server_unreachable"
-msgstr "আপনার নেটওয়ার্ক থেকে %s অপ্রাপ্য মনে হচ্ছে।"
+msgstr "আপনার নেটওয়ার্ক থেকে %s এ পৌঁছানো যাচ্ছে না বলে মনে হচ্ছে।"
 
 msgid "use_smart_location"
 msgstr "স্মার্ট লোকেশন ব্যবহার করুন"

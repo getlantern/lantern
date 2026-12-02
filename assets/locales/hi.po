@@ -2519,7 +2519,7 @@ msgid "unreachable_server_connect_anyway"
 msgstr "फिर भी कनेक्ट करें"
 
 msgid "pinned_server_unreachable"
-msgstr "आपके नेटवर्क से %s तक पहुंचना संभव नहीं लगता।"
+msgstr "लगता है कि आपके नेटवर्क से %s तक नहीं पहुंचा जा सकता।"
 
 msgid "use_smart_location"
 msgstr "स्मार्ट लोकेशन इस्तेमाल करें"

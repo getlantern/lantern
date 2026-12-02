@@ -2338,7 +2338,7 @@ msgid "unreachable_server_connect_anyway"
 msgstr "Se connecter quand même"
 
 msgid "pinned_server_unreachable"
-msgstr "%s semble inaccessible depuis votre réseau."
+msgstr "%s semble inaccessible à partir de votre réseau."
 
 msgid "use_smart_location"
 msgstr "Utiliser l’emplacement intelligent"

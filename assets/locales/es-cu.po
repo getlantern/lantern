@@ -2529,7 +2529,7 @@ msgid "unreachable_server_connect_anyway"
 msgstr "Conectar de todas formas"
 
 msgid "pinned_server_unreachable"
-msgstr "%s parece inaccesible desde tu red."
+msgstr "Parece que no se puede llegar a %s desde tu red."
 
 msgid "use_smart_location"
 msgstr "Usar Ubicación Inteligente"

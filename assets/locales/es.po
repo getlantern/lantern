@@ -2535,7 +2535,7 @@ msgid "unreachable_server_connect_anyway"
 msgstr "Conectar de todos modos"
 
 msgid "pinned_server_unreachable"
-msgstr "%s parece inaccesible desde tu red."
+msgstr "Parece que no se puede acceder a %s desde tu red."
 
 msgid "use_smart_location"
 msgstr "Usar Ubicación Inteligente"

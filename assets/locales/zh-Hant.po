@@ -2402,7 +2402,7 @@ msgid "unreachable_server_connect_anyway"
 msgstr "仍要連線"
 
 msgid "pinned_server_unreachable"
-msgstr "從你的網路似乎無法連上 %s。"
+msgstr "從你的網路似乎無法連線至 %s。"
 
 msgid "use_smart_location"
 msgstr "使用智慧位置"

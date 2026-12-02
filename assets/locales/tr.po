@@ -2521,7 +2521,7 @@ msgid "unreachable_server_connect_anyway"
 msgstr "Yine de Bağlan"
 
 msgid "pinned_server_unreachable"
-msgstr "%s, ağınızdan erişilemez görünüyor."
+msgstr "%s ağınızdan erişilemez görünüyor."
 
 msgid "use_smart_location"
 msgstr "Akıllı Konumu kullan"

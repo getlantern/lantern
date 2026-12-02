@@ -2555,7 +2555,7 @@ msgid "unreachable_server_connect_anyway"
 msgstr "မည်သို့ပင်ဖြစ်စေ ချိတ်ဆက်ပါ"
 
 msgid "pinned_server_unreachable"
-msgstr "သင့်ကွန်ရက်မှ %s ကို ချိတ်ဆက်၍မရနိုင်ပုံရသည်။"
+msgstr "သင့်ကွန်ရက်မှ %s ကို ချိတ်ဆက်၍ မရနိုင်ပုံရသည်။"
 
 msgid "use_smart_location"
 msgstr "စမတ် တည်နေရာကို သုံးပါ"

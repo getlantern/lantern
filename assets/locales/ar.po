@@ -2485,7 +2485,7 @@ msgid "unreachable_server_connect_anyway"
 msgstr "الاتصال على أي حال"
 
 msgid "pinned_server_unreachable"
-msgstr "يبدو أن %s غير متاح من شبكتك."
+msgstr "يبدو أنه لا يمكن الوصول إلى %s من شبكتك."
 
 msgid "use_smart_location"
 msgstr "استخدام الموقع الذكي"

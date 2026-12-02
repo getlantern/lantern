@@ -2351,7 +2351,7 @@ msgid "unreachable_server_connect_anyway"
 msgstr "پھر بھی منسلک کریں"
 
 msgid "pinned_server_unreachable"
-msgstr "آپ کے نیٹ ورک سے %s تک رسائی ممکن نہیں لگتی۔"
+msgstr "لگتا ہے آپ کے نیٹ ورک سے %s تک رسائی ممکن نہیں۔"
 
 msgid "use_smart_location"
 msgstr "اسمارٹ مقام استعمال کریں"

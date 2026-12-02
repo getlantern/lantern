@@ -2519,7 +2519,7 @@ msgid "unreachable_server_connect_anyway"
 msgstr "Vẫn kết nối"
 
 msgid "pinned_server_unreachable"
-msgstr "Có vẻ không thể truy cập %s từ mạng của bạn."
+msgstr "Có vẻ như không thể truy cập %s từ mạng của bạn."
 
 msgid "use_smart_location"
 msgstr "Dùng Vị trí thông minh"
