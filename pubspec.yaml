@@ -130,6 +130,7 @@ dependencies:
   in_app_review: ^2.0.12
   # payment
   in_app_purchase: ^3.3.1
+  in_app_purchase_android: ^0.5.5
   # Imported directly for the StoreKit 2 product type and intro-offer
   # eligibility check (affiliate pricing).
   in_app_purchase_storekit: ^0.4.17

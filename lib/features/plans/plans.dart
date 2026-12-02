@@ -233,15 +233,11 @@ class _PlansState extends ConsumerState<Plans>
   }
 
   /// The plan cards, or their loading or error state.
-  Widget _plansListOrStatus(
-    AsyncValue<PlansData> plansState, {
-    double? cardWidth,
-  }) {
+  Widget _plansListOrStatus(AsyncValue<PlansData> plansState) {
     return plansState.when(
       // An empty list is a failed fetch too, with the same Retry.
-      data: (data) => data.plans.isEmpty
-          ? _plansFetchError()
-          : PlansListView(data: data, cardWidth: cardWidth),
+      data: (data) =>
+          data.plans.isEmpty ? _plansFetchError() : PlansListView(data: data),
       loading: () => Center(child: LoadingIndicator()),
       error: (_, _) => _plansFetchError(),
     );
@@ -368,16 +364,7 @@ class _PlansState extends ConsumerState<Plans>
                                       CrossAxisAlignment.stretch,
                                   children: [
                                     _buildAffiliateBanner(),
-                                    // The badge is placed from the card's width, not the viewport's.
-                                    LayoutBuilder(
-                                      builder: (context, constraints) =>
-                                          _plansListOrStatus(
-                                            plansState,
-                                            cardWidth:
-                                                constraints.maxWidth +
-                                                2 * defaultSize,
-                                          ),
-                                    ),
+                                    _plansListOrStatus(plansState),
                                     const SizedBox(height: 28),
                                     PrimaryButton(
                                       buttonKey: const Key('plans.cta'),
@@ -429,9 +416,8 @@ class _PlansState extends ConsumerState<Plans>
                     child: IconButton(
                       key: const Key('plans.close'),
                       icon: const Icon(Icons.close),
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).closeButtonTooltip,
+                      tooltip: MaterialLocalizations.of(context)
+                          .closeButtonTooltip,
                       onPressed: () => Navigator.of(context).maybePop(),
                     ),
                   ),

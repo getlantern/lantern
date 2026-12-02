@@ -999,8 +999,11 @@ msgstr "Servidores Privados"
 msgid "fastest_server"
 msgstr "Servidor Más Rápido"
 
-msgid "latency_testing"
-msgstr "Probando…"
+msgid "latency_untested"
+msgstr "Aún sin probar"
+
+msgid "latency_check_failed"
+msgstr "Falló la última prueba"
 
 msgid "latency_unreachable"
 msgstr "Inaccesible"
@@ -2532,7 +2535,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "Conectar de todos modos"
 
 msgid "pinned_server_unreachable"
-msgstr "%s parece inaccesible desde tu red. Toca para elegir otra ubicación."
+msgstr "Parece que no se puede acceder a %s desde tu red."
+
+msgid "use_smart_location"
+msgstr "Usar Ubicación Inteligente"
 
 msgid "proxyless"
 msgstr "Probar directo primero"
@@ -2647,3 +2653,60 @@ msgstr "El acceso a dispositivos cercanos está desactivado"
 
 msgid "local_network_denied_body"
 msgstr "Para conectar Lantern, abre Configuración, elige Permisos y permite Dispositivos cercanos."
+
+msgid "introductory_offer"
+msgstr "Oferta de bienvenida"
+
+msgid "introductory_offer_percent"
+msgstr "¡Oferta de bienvenida: %s de descuento!"
+
+msgid "offer_first_day"
+msgstr "Primer día"
+
+msgid "offer_first_week"
+msgstr "Primera semana"
+
+msgid "offer_first_month"
+msgstr "Primer mes"
+
+msgid "offer_first_year"
+msgstr "Primer año"
+
+msgid "offer_first_term"
+msgstr "Primer período: %s"
+
+msgid "offer_day_count"
+msgstr "%s día"
+
+msgid "offer_days_count"
+msgstr "%s días"
+
+msgid "offer_week_count"
+msgstr "%s semana"
+
+msgid "offer_weeks_count"
+msgstr "%s semanas"
+
+msgid "offer_year_count"
+msgstr "%s año"
+
+msgid "offer_years_count"
+msgstr "%s años"
+
+msgid "price_per_day"
+msgstr "%s/día"
+
+msgid "price_per_week"
+msgstr "%s/semana"
+
+msgid "price_per_year"
+msgstr "%s/año"
+
+msgid "offer_price_every"
+msgstr "%s cada %s"
+
+msgid "offer_price_for"
+msgstr "%s por %s"
+
+msgid "offer_then"
+msgstr "%s, luego %s"
