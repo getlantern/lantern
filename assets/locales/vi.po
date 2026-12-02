@@ -2637,3 +2637,60 @@ msgstr "Quyền truy cập thiết bị lân cận đang tắt"
 
 msgid "local_network_denied_body"
 msgstr "Để kết nối Lantern, hãy mở Cài đặt, chọn Quyền và cho phép Thiết bị lân cận."
+
+msgid "introductory_offer"
+msgstr "Ưu đãi chào mừng"
+
+msgid "introductory_offer_percent"
+msgstr "Ưu đãi chào mừng: giảm %s!"
+
+msgid "offer_first_day"
+msgstr "Ngày đầu tiên"
+
+msgid "offer_first_week"
+msgstr "Tuần đầu tiên"
+
+msgid "offer_first_month"
+msgstr "Tháng đầu tiên"
+
+msgid "offer_first_year"
+msgstr "Năm đầu tiên"
+
+msgid "offer_first_term"
+msgstr "%s đầu tiên"
+
+msgid "offer_day_count"
+msgstr "%s ngày"
+
+msgid "offer_days_count"
+msgstr "%s ngày"
+
+msgid "offer_week_count"
+msgstr "%s tuần"
+
+msgid "offer_weeks_count"
+msgstr "%s tuần"
+
+msgid "offer_year_count"
+msgstr "%s năm"
+
+msgid "offer_years_count"
+msgstr "%s năm"
+
+msgid "price_per_day"
+msgstr "%s/ngày"
+
+msgid "price_per_week"
+msgstr "%s/tuần"
+
+msgid "price_per_year"
+msgstr "%s/năm"
+
+msgid "offer_price_every"
+msgstr "%s mỗi %s"
+
+msgid "offer_price_for"
+msgstr "%s cho %s"
+
+msgid "offer_then"
+msgstr "%s, sau đó %s"

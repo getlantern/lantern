@@ -2493,3 +2493,60 @@ msgstr "鄰近裝置存取權已關閉"
 
 msgid "local_network_denied_body"
 msgstr "若要連線 Lantern，請開啟「設定」，選擇「權限」，然後允許「鄰近裝置」。"
+
+msgid "introductory_offer"
+msgstr "新用戶優惠"
+
+msgid "introductory_offer_percent"
+msgstr "新用戶優惠：折抵 %s！"
+
+msgid "offer_first_day"
+msgstr "首日"
+
+msgid "offer_first_week"
+msgstr "首週"
+
+msgid "offer_first_month"
+msgstr "首月"
+
+msgid "offer_first_year"
+msgstr "首年"
+
+msgid "offer_first_term"
+msgstr "首 %s"
+
+msgid "offer_day_count"
+msgstr "%s 天"
+
+msgid "offer_days_count"
+msgstr "%s 天"
+
+msgid "offer_week_count"
+msgstr "%s 週"
+
+msgid "offer_weeks_count"
+msgstr "%s 週"
+
+msgid "offer_year_count"
+msgstr "%s 年"
+
+msgid "offer_years_count"
+msgstr "%s 年"
+
+msgid "price_per_day"
+msgstr "%s/天"
+
+msgid "price_per_week"
+msgstr "%s/週"
+
+msgid "price_per_year"
+msgstr "%s/年"
+
+msgid "offer_price_every"
+msgstr "%s，每 %s"
+
+msgid "offer_price_for"
+msgstr "%s，期間 %s"
+
+msgid "offer_then"
+msgstr "%s，之後 %s"

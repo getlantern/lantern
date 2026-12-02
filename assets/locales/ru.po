@@ -2649,3 +2649,48 @@ msgstr "Доступ к устройствам поблизости отключ
 
 msgid "local_network_denied_body"
 msgstr "Чтобы подключить Lantern, откройте «Настройки», выберите «Разрешения» и разрешите «Устройства поблизости»."
+
+msgid "introductory_offer"
+msgstr "Приветственное предложение"
+
+msgid "introductory_offer_percent"
+msgstr "Приветственное предложение: скидка %s!"
+
+msgid "offer_first_day"
+msgstr "Первый день"
+
+msgid "offer_first_week"
+msgstr "Первая неделя"
+
+msgid "offer_first_month"
+msgstr "Первый месяц"
+
+msgid "offer_first_year"
+msgstr "Первый год"
+
+msgid "offer_first_term"
+msgstr "Первый период: %s"
+
+msgid "offer_weeks_count"
+msgstr "Недель: %s"
+
+msgid "offer_year_count"
+msgstr "Лет: %s"
+
+msgid "offer_years_count"
+msgstr "Лет: %s"
+
+msgid "price_per_day"
+msgstr "%s/день"
+
+msgid "price_per_week"
+msgstr "%s/нед."
+
+msgid "price_per_year"
+msgstr "%s/год"
+
+msgid "offer_price_for"
+msgstr "%s за %s"
+
+msgid "offer_then"
+msgstr "%s, затем %s"

@@ -2603,3 +2603,51 @@ msgstr "الوصول إلى الأجهزة القريبة متوقف"
 
 msgid "local_network_denied_body"
 msgstr "لاتصال Lantern، افتح الإعدادات واختر الأذونات واسمح بالوصول إلى الأجهزة القريبة."
+
+msgid "introductory_offer"
+msgstr "عرض تمهيدي"
+
+msgid "introductory_offer_percent"
+msgstr "عرض تمهيدي: خصم %s!"
+
+msgid "offer_first_day"
+msgstr "اليوم الأول"
+
+msgid "offer_first_week"
+msgstr "الأسبوع الأول"
+
+msgid "offer_first_month"
+msgstr "الشهر الأول"
+
+msgid "offer_first_year"
+msgstr "السنة الأولى"
+
+msgid "offer_first_term"
+msgstr "أول %s"
+
+msgid "offer_day_count"
+msgstr "%s يوم"
+
+msgid "offer_week_count"
+msgstr "%s أسبوع"
+
+msgid "offer_year_count"
+msgstr "%s سنة"
+
+msgid "price_per_day"
+msgstr "%s/يوم"
+
+msgid "price_per_week"
+msgstr "%s/أسبوع"
+
+msgid "price_per_year"
+msgstr "%s/سنة"
+
+msgid "offer_price_every"
+msgstr "%s كل %s"
+
+msgid "offer_price_for"
+msgstr "%s لمدة %s"
+
+msgid "offer_then"
+msgstr "%s، ثم %s"

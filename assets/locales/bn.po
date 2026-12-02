@@ -2633,3 +2633,60 @@ msgstr "কাছাকাছি ডিভাইসের অ্যাক্স�
 
 msgid "local_network_denied_body"
 msgstr "Lantern সংযোগ করতে সেটিংস খুলুন, অনুমতি বেছে নিন এবং কাছাকাছি ডিভাইসের অনুমতি দিন।"
+
+msgid "introductory_offer"
+msgstr "পরিচিতিমূলক অফার"
+
+msgid "introductory_offer_percent"
+msgstr "পরিচিতিমূলক অফার: %s ছাড়!"
+
+msgid "offer_first_day"
+msgstr "প্রথম দিন"
+
+msgid "offer_first_week"
+msgstr "প্রথম সপ্তাহ"
+
+msgid "offer_first_month"
+msgstr "প্রথম মাস"
+
+msgid "offer_first_year"
+msgstr "প্রথম বছর"
+
+msgid "offer_first_term"
+msgstr "প্রথম %s"
+
+msgid "offer_day_count"
+msgstr "%s দিন"
+
+msgid "offer_days_count"
+msgstr "%s দিন"
+
+msgid "offer_week_count"
+msgstr "%s সপ্তাহ"
+
+msgid "offer_weeks_count"
+msgstr "%s সপ্তাহ"
+
+msgid "offer_year_count"
+msgstr "%s বছর"
+
+msgid "offer_years_count"
+msgstr "%s বছর"
+
+msgid "price_per_day"
+msgstr "%s/দিন"
+
+msgid "price_per_week"
+msgstr "%s/সপ্তাহ"
+
+msgid "price_per_year"
+msgstr "%s/বছর"
+
+msgid "offer_price_every"
+msgstr "%s, প্রতি %s"
+
+msgid "offer_price_for"
+msgstr "%s, মেয়াদ %s"
+
+msgid "offer_then"
+msgstr "%s, তারপর %s"

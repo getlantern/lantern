@@ -2639,3 +2639,60 @@ msgstr "Yakındaki cihazlara erişim kapalı"
 
 msgid "local_network_denied_body"
 msgstr "Lantern'i bağlamak için Ayarlar'ı açın, İzinler'i seçin ve Yakındaki cihazlar'a izin verin."
+
+msgid "introductory_offer"
+msgstr "Tanıtım Teklifi"
+
+msgid "introductory_offer_percent"
+msgstr "Tanıtım Teklifi: %s İndirim!"
+
+msgid "offer_first_day"
+msgstr "İlk gün"
+
+msgid "offer_first_week"
+msgstr "İlk hafta"
+
+msgid "offer_first_month"
+msgstr "İlk ay"
+
+msgid "offer_first_year"
+msgstr "İlk yıl"
+
+msgid "offer_first_term"
+msgstr "İlk %s"
+
+msgid "offer_day_count"
+msgstr "%s gün"
+
+msgid "offer_days_count"
+msgstr "%s gün"
+
+msgid "offer_week_count"
+msgstr "%s hafta"
+
+msgid "offer_weeks_count"
+msgstr "%s hafta"
+
+msgid "offer_year_count"
+msgstr "%s yıl"
+
+msgid "offer_years_count"
+msgstr "%s yıl"
+
+msgid "price_per_day"
+msgstr "%s/gün"
+
+msgid "price_per_week"
+msgstr "%s/hafta"
+
+msgid "price_per_year"
+msgstr "%s/yıl"
+
+msgid "offer_price_every"
+msgstr "%s, her %s"
+
+msgid "offer_price_for"
+msgstr "%s, süre: %s"
+
+msgid "offer_then"
+msgstr "%s, ardından %s"

@@ -2658,3 +2658,60 @@ msgstr "نږدې وسیلو ته لاسرسی بند دی"
 
 msgid "local_network_denied_body"
 msgstr "د Lantern د وصلولو لپاره تنظیمات خلاص کړئ، اجازې وټاکئ او نږدې وسیلو ته اجازه ورکړئ."
+
+msgid "introductory_offer"
+msgstr "پیلامې وړاندیز"
+
+msgid "introductory_offer_percent"
+msgstr "پیلامې وړاندیز: %s تخفیف!"
+
+msgid "offer_first_day"
+msgstr "لومړۍ ورځ"
+
+msgid "offer_first_week"
+msgstr "لومړۍ اونۍ"
+
+msgid "offer_first_month"
+msgstr "لومړۍ میاشت"
+
+msgid "offer_first_year"
+msgstr "لومړی کال"
+
+msgid "offer_first_term"
+msgstr "لومړۍ %s"
+
+msgid "offer_day_count"
+msgstr "%s ورځ"
+
+msgid "offer_days_count"
+msgstr "%s ورځې"
+
+msgid "offer_week_count"
+msgstr "%s اونۍ"
+
+msgid "offer_weeks_count"
+msgstr "%s اونۍ"
+
+msgid "offer_year_count"
+msgstr "%s کال"
+
+msgid "offer_years_count"
+msgstr "%s کاله"
+
+msgid "price_per_day"
+msgstr "%s/ورځ"
+
+msgid "price_per_week"
+msgstr "%s/اونۍ"
+
+msgid "price_per_year"
+msgstr "%s/کال"
+
+msgid "offer_price_every"
+msgstr "%s هر %s"
+
+msgid "offer_price_for"
+msgstr "%s، موده %s"
+
+msgid "offer_then"
+msgstr "%s، بیا %s"
