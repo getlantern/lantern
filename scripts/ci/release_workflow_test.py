@@ -18,6 +18,38 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 
+# Stands in for the GitLab API. FAKE_RESPONSES maps "METHOD /path?query" to
+# [status, body] pairs consumed in order; unlisted GETs are 404s and other
+# methods succeed. Each call is logged as ["curl", method, path, data, args].
+FAKE_CURL = '''
+import json, os, sys
+from pathlib import Path
+args = sys.argv[1:]
+method, output, data = "GET", None, None
+for flag, value in zip(args, args[1:]):
+    if flag == "-X":
+        method = value
+    elif flag == "-o":
+        output = value
+    elif flag == "--data":
+        data = json.loads(value)
+path = args[-1].removeprefix(os.environ["GITLAB_API"])
+with open(os.environ["COMMAND_LOG"], "a") as log:
+    log.write(json.dumps(["curl", method, path, data, args]) + "\\n")
+key = f"{method} {path}"
+responses = Path(os.environ["FAKE_RESPONSES"])
+table = json.loads(responses.read_text()) if responses.exists() else {}
+queue = table.get(key, [])
+if queue:
+    status, body = queue.pop(0)
+    responses.write_text(json.dumps(table))
+else:
+    status, body = (404, "") if method == "GET" else (201, "{}")
+if output:
+    Path(output).write_text(body)
+print(status, end="")
+'''
+
 
 class ReleaseWorkflowTest(unittest.TestCase):
     @classmethod
@@ -78,6 +110,9 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
         Path(os.environ["COMMAND_LOG"]).with_suffix(".metadata").write_text(Path(sys.argv[3]).read_text())
 ''')
             command.chmod(0o755)
+        curl = self.bin / "curl"
+        curl.write_text(f"#!{sys.executable}\n" + FAKE_CURL)
+        curl.chmod(0o755)
 
     def commands(self) -> list[list[str]]:
         log = self.work / "commands.jsonl"
@@ -665,6 +700,244 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
         self.assertIn("verify-update-service", notify["needs"])
         self.assertIn("needs.verify-update-service.result == 'success'", notify["if"])
 
+    def run_gitlab_upload(
+        self, build_type: str = "production", platforms: str = "macos,windows",
+        version: str = "9.2.0", responses: dict | None = None, **env: str,
+    ) -> subprocess.CompletedProcess:
+        (self.work / "responses.json").write_text(json.dumps(responses or {}))
+        environment = {
+            **self.env, "GITLAB_API": "https://gitlab.test/api/v4",
+            "GITLAB_PROJECT": "123", "GITLAB_TOKEN": "t", "GITLAB_RETRY_DELAY": "0",
+            "FAKE_RESPONSES": str(self.work / "responses.json"), **env,
+        }
+        environment = {k: v for k, v in environment.items() if v is not None}
+        return subprocess.run(
+            ["bash", str(ROOT / "scripts/ci/publish-to-gitlab.sh"),
+             build_type, version, "lantern-installer", platforms],
+            cwd=self.work, env=environment, text=True, capture_output=True, timeout=10,
+        )
+
+    def gitlab_calls(self, method: str | None = None) -> list[list]:
+        return [
+            command[1:] for command in self.commands()
+            if command[0] == "curl" and method in (None, command[1])
+        ]
+
+    def write_installers(self, *names: str) -> None:
+        for name in names:
+            extension = name.split(".", 1)[1]
+            directory = self.work / f"lantern-installer-{extension.split('.')[0]}"
+            directory.mkdir(exist_ok=True)
+            (directory / name).write_bytes(b"installer")
+
+    def write_all_installers(self, channel: str = "") -> None:
+        base = f"lantern-installer{channel}"
+        self.write_installers(
+            f"{base}.dmg", f"{base}.exe", f"{base}.ipa", f"{base}.apk", f"{base}-armv7.apk",
+        )
+        for arch, suffix in (("amd64", ""), ("arm64", "-arm64")):
+            for extension in ("deb", "rpm", "pkg.tar.zst"):
+                directory = self.work / f"lantern-installer-{extension.split('.')[0]}-{arch}"
+                directory.mkdir(exist_ok=True)
+                (directory / f"{base}{suffix}.{extension}").write_bytes(b"installer")
+
+    PACKAGES = "GET /projects/123/packages?package_type=generic&package_name=lantern&package_version=9.2.0"
+    PACKAGE_FILES = "GET /projects/123/packages/7/package_files?per_page=100"
+
+    def test_gitlab_production_uploads_every_selected_file(self) -> None:
+        self.write_installers("lantern-installer.dmg", "lantern-installer.exe")
+        result = self.run_gitlab_upload()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([call[1] for call in self.gitlab_calls("PUT")], [
+            f"/projects/123/packages/generic/lantern/9.2.0/lantern-installer.{extension}"
+            for extension in ("dmg", "exe")
+        ])
+
+    def test_gitlab_beta_uses_beta_package_and_suffixed_names(self) -> None:
+        self.write_installers("lantern-installer-beta.dmg")
+        result = self.run_gitlab_upload("beta", "macos", version="9.2.0-beta.1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([call[1] for call in self.gitlab_calls("PUT")], [
+            "/projects/123/packages/generic/lantern-beta/9.2.0-beta.1/lantern-installer-beta.dmg",
+        ])
+
+    def test_gitlab_rejects_nightly(self) -> None:
+        self.write_installers("lantern-installer-nightly.dmg")
+        result = self.run_gitlab_upload("nightly", "macos")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.gitlab_calls(), [])
+
+    def test_gitlab_missing_artifact_blocks_all_uploads(self) -> None:
+        self.write_installers("lantern-installer.dmg")
+        result = self.run_gitlab_upload()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("lantern-installer.exe", result.stderr)
+        self.assertEqual(self.gitlab_calls("PUT"), [])
+
+    def test_gitlab_skips_files_already_uploaded_with_the_same_sha(self) -> None:
+        self.write_installers("lantern-installer.dmg", "lantern-installer.exe")
+        checksum = hashlib.sha256(b"installer").hexdigest()
+        result = self.run_gitlab_upload(responses={
+            self.PACKAGES: [[200, '[{"id":7}]']],
+            self.PACKAGE_FILES: [[200, json.dumps([
+                {"file_name": "lantern-installer.dmg", "file_sha256": checksum},
+            ])]],
+        })
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([call[1] for call in self.gitlab_calls("PUT")], [
+            "/projects/123/packages/generic/lantern/9.2.0/lantern-installer.exe",
+        ])
+
+    def test_gitlab_reuploads_files_whose_sha_changed(self) -> None:
+        self.write_installers("lantern-installer.dmg", "lantern-installer.exe")
+        result = self.run_gitlab_upload(responses={
+            self.PACKAGES: [[200, '[{"id":7}]']],
+            self.PACKAGE_FILES: [[200, json.dumps([
+                {"file_name": "lantern-installer.dmg", "file_sha256": "0" * 64},
+            ])]],
+        })
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.gitlab_calls("PUT")), 2)
+
+    def test_gitlab_retries_transient_errors(self) -> None:
+        self.write_installers("lantern-installer.dmg")
+        dmg = "PUT /projects/123/packages/generic/lantern/9.2.0/lantern-installer.dmg"
+        result = self.run_gitlab_upload(platforms="macos", responses={
+            dmg: [[503, ""], [429, ""], [201, "{}"]],
+        })
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.gitlab_calls("PUT")), 3)
+
+    def test_gitlab_auth_errors_fail_without_retry(self) -> None:
+        self.write_installers("lantern-installer.dmg")
+        dmg = "/projects/123/packages/generic/lantern/9.2.0/lantern-installer.dmg"
+        result = self.run_gitlab_upload(platforms="macos", responses={
+            f"PUT {dmg}": [[401, '{"message":"401 Unauthorized"}']],
+        })
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(len(self.gitlab_calls("PUT")), 1)
+        self.assertIn("401", result.stderr)
+        self.assertIn(dmg, result.stderr)
+
+    def test_gitlab_missing_credentials_fail_before_any_request(self) -> None:
+        self.write_installers("lantern-installer.dmg")
+        for variable in ("GITLAB_TOKEN", "GITLAB_PROJECT"):
+            with self.subTest(variable=variable):
+                (self.work / "commands.jsonl").write_text("")
+                result = self.run_gitlab_upload(platforms="macos", **{variable: None})
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(variable, result.stderr)
+                self.assertEqual(self.gitlab_calls(), [])
+
+    PROJECT = {"GET /projects/123": [[200, '{"default_branch":"main"}']]}
+
+    def test_gitlab_full_production_creates_release_with_permalink_links(self) -> None:
+        self.write_all_installers()
+        result = self.run_gitlab_upload(platforms="all", responses=self.PROJECT)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        uploaded = [call[1].rsplit("/", 1)[1] for call in self.gitlab_calls("PUT")]
+        self.assertEqual(len(uploaded), 11)
+        releases = [call for call in self.gitlab_calls("POST") if call[1] == "/projects/123/releases"]
+        self.assertEqual(len(releases), 1)
+        release = releases[0][2]
+        self.assertEqual(release["tag_name"], "v9.2.0")
+        self.assertEqual(release["ref"], "main")
+        self.assertIn("https://github.com/getlantern/lantern/releases/tag/v9.2.0", release["description"])
+        self.assertEqual([link["name"] for link in release["assets"]["links"]], uploaded)
+        for link in release["assets"]["links"]:
+            self.assertEqual(link["direct_asset_path"], "/" + link["name"])
+            self.assertEqual(link["link_type"], "package")
+            self.assertTrue(link["url"].endswith(f"/packages/generic/lantern/9.2.0/{link['name']}"))
+
+    def test_gitlab_existing_release_only_gains_missing_links(self) -> None:
+        self.write_all_installers()
+        result = self.run_gitlab_upload(platforms="all", responses={
+            **self.PROJECT,
+            "GET /projects/123/releases/v9.2.0": [[200, '{"tag_name":"v9.2.0"}']],
+            "GET /projects/123/releases/v9.2.0/assets/links?per_page=100": [
+                [200, '[{"name":"lantern-installer.dmg"}]'],
+            ],
+        })
+        self.assertEqual(result.returncode, 0, result.stderr)
+        posts = self.gitlab_calls("POST")
+        self.assertNotIn("/projects/123/releases", [call[1] for call in posts])
+        linked = [call[2]["name"] for call in posts if call[1] == "/projects/123/releases/v9.2.0/assets/links"]
+        self.assertEqual(len(linked), 10)
+        self.assertNotIn("lantern-installer.dmg", linked)
+
+    def test_gitlab_partial_release_skips_release(self) -> None:
+        for platforms, linux_arch in (("macos,windows", "all"), ("all", "amd64")):
+            with self.subTest(platforms=platforms, linux_arch=linux_arch):
+                self.write_all_installers()
+                (self.work / "commands.jsonl").write_text("")
+                result = self.run_gitlab_upload(
+                    platforms=platforms, responses=self.PROJECT, LINUX_ARCH=linux_arch,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertTrue(self.gitlab_calls("PUT"))
+                self.assertFalse([call for call in self.gitlab_calls() if "/releases" in call[1]])
+
+    def test_gitlab_beta_never_creates_release(self) -> None:
+        self.write_all_installers("-beta")
+        result = self.run_gitlab_upload("beta", "all", responses=self.PROJECT)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse([call for call in self.gitlab_calls() if "/releases" in call[1]])
+
+
+    def test_gitlab_requests_have_timeouts(self) -> None:
+        self.write_installers("lantern-installer.dmg")
+        result = self.run_gitlab_upload(platforms="macos")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for call in self.gitlab_calls():
+            self.assertIn("--max-time", call[3])
+            self.assertIn("--connect-timeout", call[3])
+
+    def test_gitlab_release_keeps_github_publication_time(self) -> None:
+        self.write_all_installers()
+        result = self.run_gitlab_upload(
+            platforms="all", responses=self.PROJECT, RELEASED_AT="2026-11-30T12:00:00Z",
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        release = next(call[2] for call in self.gitlab_calls("POST") if call[1] == "/projects/123/releases")
+        self.assertEqual(release["released_at"], "2026-11-30T12:00:00Z")
+
+    def test_gitlab_unreadable_project_explains_the_failure(self) -> None:
+        for label, responses in (
+            ("missing", {}),
+            ("empty", {"GET /projects/123": [[200, '{"default_branch":null}']]}),
+        ):
+            with self.subTest(label=label):
+                self.write_all_installers()
+                result = self.run_gitlab_upload(platforms="all", responses=responses)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("GitLab project 123", result.stderr)
+                self.assertFalse([call for call in self.gitlab_calls("POST") if call[1] == "/projects/123/releases"])
+
+    def test_gitlab_upload_waits_for_verified_production_or_beta(self) -> None:
+        job = self.jobs["upload-gitlab"]
+        self.assertIn("release-finalize", job["needs"])
+        self.assertIn("needs.release-finalize.outputs.published == 'true'", job["if"])
+        # Beta and partial builds skip ancestors; without always() so would this.
+        self.assertIn("always() && !cancelled()", job["if"])
+        self.assertIn("needs.release-finalize.result == 'success'", job["if"])
+        self.assertLessEqual(job["timeout-minutes"], 60)
+        self.assertIn("'production'", job["if"])
+        self.assertIn("'beta'", job["if"])
+        self.assertNotIn("nightly", job["if"])
+
+    def test_no_job_waits_on_gitlab_upload(self) -> None:
+        for name, job in self.jobs.items():
+            needs = job.get("needs", [])
+            self.assertNotIn("upload-gitlab", [needs] if isinstance(needs, str) else needs, name)
+
+    def test_gitlab_upload_runs_the_script_with_credentials(self) -> None:
+        job = self.jobs["upload-gitlab"]
+        self.assertEqual(job["env"]["GITLAB_PROJECT"], "${{ vars.GITLAB_PROJECT }}")
+        step = next(step for step in job["steps"] if step.get("name") == "Upload to GitLab")
+        self.assertEqual(step["env"]["GITLAB_TOKEN"], "${{ secrets.GITLAB_TOKEN }}")
+        self.assertIn("./scripts/ci/publish-to-gitlab.sh", step["run"])
+        self.assertIn("RELEASED_AT", step["run"])
+        self.assertEqual(step["env"]["GH_TOKEN"], "${{ github.token }}")
 
 if __name__ == "__main__":
     unittest.main()
