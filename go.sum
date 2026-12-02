@@ -284,8 +284,8 @@ github.com/getlantern/pluriconfig v0.0.0-20251126214241-8cc8bc561535 h1:rtDmW8YL
 github.com/getlantern/pluriconfig v0.0.0-20251126214241-8cc8bc561535/go.mod h1:WKJEdjMOD4IuTRYwjQHjT4bmqDl5J82RShMLxPAvi0Q=
 github.com/getlantern/publicip v0.0.0-20260328175246-2c460fe80c6b h1:gMYJzEhLrmIqQ+JnjiYNm+UyUDalK3WUmVyecFwmV5g=
 github.com/getlantern/publicip v0.0.0-20260328175246-2c460fe80c6b/go.mod h1:NpfXdK4ldEKkjQ4P1R+DBF4ua5VFOlxmgHROTnYrApg=
-github.com/getlantern/radiance v0.0.0-20261201190958-286d40fc7b19 h1:PHTgn6zbdjDA5PVU5v0Nc4y3G2hX/G8uQDy25nlf0NE=
-github.com/getlantern/radiance v0.0.0-20261201190958-286d40fc7b19/go.mod h1:rhg19WpRPXt/Y/PPauwplEJ4rzb6Xkhmx3rN/3IaQIA=
+github.com/getlantern/radiance v0.0.0-20261201210957-5332deee7f75 h1:WbywOuS9m9fId6ZWKofnHedD8ciYDOEecvJ0ef/ajw4=
+github.com/getlantern/radiance v0.0.0-20261201210957-5332deee7f75/go.mod h1:YHqBx41pos0vr3U+ykszMAEFp2Jr3FxNJfqijzdrryE=
 github.com/getlantern/samizdat v0.0.3-0.20261130141800-94be735a52bf h1:p0HCTxsighZrQIW2omUgdgIaOf/lNYHL+kqZgUIMUb0=
 github.com/getlantern/samizdat v0.0.3-0.20261130141800-94be735a52bf/go.mod h1:1vTB7fx68ynNnuqZTOsYS8MQvFXHGMRKlwiPaVLlZKI=
 github.com/getlantern/semconv v0.0.0-20261103162524-c0c2ac0e0a3e h1:YuyL8jSRYD782QtcnRgkK1ZRXHQqgq+Ju1H1tSh6PWo=
@@ -296,8 +296,8 @@ github.com/getlantern/sing-box-minimal v1.14.2-lantern.3 h1:CrMSBbhyQxUAk9+8TWIJ
 github.com/getlantern/sing-box-minimal v1.14.2-lantern.3/go.mod h1:O4q0spxb+xwV/p9HYR+Es1cMjK3bBvYl6k08V9rSpwU=
 github.com/getlantern/sing-shadowsocks v0.2.8-lantern.3 h1:1tD2K5v6rowxNa5nZWzjsG9f8XCWHdPM+rIWouOGMS8=
 github.com/getlantern/sing-shadowsocks v0.2.8-lantern.3/go.mod h1:lo7TWEMDcN5/h5B8S0ew+r78ZODn6SwVaFhvB6H+PTI=
-github.com/getlantern/sing-tun v0.0.0-20261110195139-053600b0af9b h1:aSWXEkUR/IU28RWwDKOGjC6io4CrsISg0RIe0MkrPW4=
-github.com/getlantern/sing-tun v0.0.0-20261110195139-053600b0af9b/go.mod h1:3EgPst7agntRO7D6GOsiZ1l9FoqdLeuWmKT5TnWkmf0=
+github.com/getlantern/sing-tun v0.9.6-lantern h1:R3S+jfk7scBIe4fkZvDkFnDhdIxsXe8srzocSg04GaA=
+github.com/getlantern/sing-tun v0.9.6-lantern/go.mod h1:3EgPst7agntRO7D6GOsiZ1l9FoqdLeuWmKT5TnWkmf0=
 github.com/getlantern/soar v0.2.6 h1:+6yHefUB72VcdbOpKRbP9l8qVV+Wn5tH4ceiG2PYHjU=
 github.com/getlantern/soar v0.2.6/go.mod h1:6T2+Kbx0GVqYIHqfEaUqlYI5ZRRVZYYhuoMWcxHC+xA=
 github.com/getlantern/twiddle v0.0.0-20260914204124-f698a0d67d2f h1:8WL/o8hKl27jpHunB4nO5dJZKSTfyMwvS7J72ix6vqQ=
