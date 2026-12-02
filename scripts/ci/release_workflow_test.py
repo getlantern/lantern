@@ -771,6 +771,7 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
         self.write_installers("lantern-installer.dmg")
         result = self.run_gitlab_upload()
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("::error::", result.stderr)
         self.assertIn("lantern-installer.exe", result.stderr)
         self.assertEqual(self.gitlab_calls("PUT"), [])
 
@@ -815,6 +816,7 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
             f"PUT {dmg}": [[401, '{"message":"401 Unauthorized"}']],
         })
         self.assertNotEqual(result.returncode, 0)
+        self.assertIn("::error::", result.stderr)
         self.assertEqual(len(self.gitlab_calls("PUT")), 1)
         self.assertIn("401", result.stderr)
         self.assertIn(dmg, result.stderr)
@@ -826,6 +828,7 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
                 (self.work / "commands.jsonl").write_text("")
                 result = self.run_gitlab_upload(platforms="macos", **{variable: None})
                 self.assertNotEqual(result.returncode, 0)
+                self.assertIn("::error::", result.stderr)
                 self.assertIn(variable, result.stderr)
                 self.assertEqual(self.gitlab_calls(), [])
 
@@ -910,6 +913,7 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
                 self.write_all_installers()
                 result = self.run_gitlab_upload(platforms="all", responses=responses)
                 self.assertNotEqual(result.returncode, 0)
+                self.assertIn("::error::", result.stderr)
                 self.assertIn("GitLab project 123", result.stderr)
                 self.assertFalse([call for call in self.gitlab_calls("POST") if call[1] == "/projects/123/releases"])
 

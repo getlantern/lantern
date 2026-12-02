@@ -27,8 +27,22 @@ VERSION="${2:?Version required}"
 INSTALLER_BASE_NAME="${3:?Installer base name required}"
 PLATFORMS="${4:?Platforms required}"
 
-GITLAB_TOKEN="${GITLAB_TOKEN:?GITLAB_TOKEN environment variable required}"
-GITLAB_PROJECT="${GITLAB_PROJECT:?GITLAB_PROJECT environment variable required}"
+# error and warning print GitHub Actions annotations,
+# so failures surface on the run summary.
+error() {
+  echo "::error::$*" >&2
+}
+
+warning() {
+  echo "::warning::$*" >&2
+}
+
+for variable in GITLAB_TOKEN GITLAB_PROJECT; do
+  if [[ -z "${!variable:-}" ]]; then
+    error "$variable environment variable required"
+    exit 1
+  fi
+done
 GITLAB_API="${GITLAB_API:-https://gitlab.com/api/v4}"
 GITLAB_RETRY_DELAY="${GITLAB_RETRY_DELAY:-2}"
 LINUX_ARCH="${LINUX_ARCH:-all}"
@@ -37,7 +51,7 @@ case "$BUILD_TYPE" in
   production) PACKAGE="lantern" ;;
   beta) PACKAGE="lantern-beta" ;;
   *)
-    echo "✗ GitLab mirrors production and beta builds only, not '$BUILD_TYPE'." >&2
+    error "GitLab mirrors production and beta builds only, not '$BUILD_TYPE'."
     exit 1
     ;;
 esac
@@ -46,7 +60,7 @@ case "$LINUX_ARCH" in
   amd64|arm64|all)
     ;;
   *)
-    echo "✗ Invalid LINUX_ARCH value: '$LINUX_ARCH'. Expected 'amd64', 'arm64', or 'all'." >&2
+    error "Invalid LINUX_ARCH value: '$LINUX_ARCH'. Expected 'amd64', 'arm64', or 'all'."
     exit 1
     ;;
 esac
@@ -85,12 +99,12 @@ gitlab_api() {
         ;;
     esac
     [[ "$attempt" -eq 5 ]] && break
-    echo "GitLab $method $path returned ${status:-000} (attempt $attempt); retrying in ${delay}s..." >&2
+    warning "GitLab $method $path returned ${status:-000} (attempt $attempt); retrying in ${delay}s..."
     sleep "$delay"
     delay=$(( delay * 2 ))
     [[ "$delay" -gt 30 ]] && delay=30
   done
-  echo "✗ GitLab $method $path failed with ${status:-000}: $(cat "$response")" >&2
+  error "GitLab $method $path failed with ${status:-000}: $(cat "$response")"
   rm -f "$response"
   return 1
 }
@@ -139,7 +153,7 @@ artifact_path() {
     fi
   done
 
-  echo "Required $platform release artifact is missing: $filename" >&2
+  error "Required $platform release artifact is missing: $filename"
   return 1
 }
 
@@ -183,7 +197,7 @@ for artifact in "${artifacts[@]}"; do
 done
 
 if [[ ${#files[@]} -eq 0 ]]; then
-  echo "No release artifacts selected for: $PLATFORMS" >&2
+  error "No release artifacts selected for: $PLATFORMS"
   exit 1
 fi
 
@@ -231,7 +245,7 @@ if [[ "$status" -eq 4 ]]; then
   # The GitLab project doesn't hold our commits, so tag its default branch.
   branch="$(gitlab_api GET "$PROJECT_PATH" | jq -r '.default_branch // empty')" || true
   if [[ -z "$branch" ]]; then
-    echo "✗ Cannot read GitLab project ${GITLAB_PROJECT}, or it has no default branch to tag." >&2
+    error "Cannot read GitLab project ${GITLAB_PROJECT}, or it has no default branch to tag."
     exit 1
   fi
   links="$(for file in "${files[@]}"; do link_json "$(basename "$file")"; done | jq -s .)"
