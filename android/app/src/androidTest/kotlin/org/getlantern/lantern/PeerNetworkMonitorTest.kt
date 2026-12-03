@@ -77,13 +77,13 @@ class PeerNetworkMonitorTest {
             ParcelFileDescriptor.fromDatagramSocket(socket).use { callerFd ->
                 platform.autoDetectInterfaceControl(callerFd.fd)
                 Os.fstat(callerFd.fileDescriptor)
+                // UDP connect selects a source address without sending any packets.
+                socket.connect(InetAddress.getByName(destination), 443)
+                assertTrue(
+                    "Peer socket used a different interface",
+                    link.linkAddresses.any { it.address == socket.localAddress },
+                )
             }
-            // UDP connect selects a source address without sending any packets.
-            socket.connect(InetAddress.getByName(destination), 443)
-            assertTrue(
-                "Peer socket used a different interface",
-                link.linkAddresses.any { it.address == socket.localAddress },
-            )
         }
     }
 }
