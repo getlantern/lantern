@@ -17,6 +17,7 @@ set -euo pipefail
 #   GITLAB_API:          API base URL (default: https://gitlab.com/api/v4)
 #   GITLAB_RETRY_DELAY:  initial retry backoff in seconds (default: 2)
 #   LINUX_ARCH:          amd64, arm64, or all (default: all)
+#   GITLAB_KEEP_RELEASES: production versions to keep (default: 3)
 #   GITHUB_REPOSITORY:   repository the release notes link to
 #   RELEASED_AT:         ISO 8601 publication time for the GitLab release.
 #                        Keeps a late re-run of an old release from becoming
@@ -46,6 +47,7 @@ done
 GITLAB_API="${GITLAB_API:-https://gitlab.com/api/v4}"
 GITLAB_RETRY_DELAY="${GITLAB_RETRY_DELAY:-2}"
 LINUX_ARCH="${LINUX_ARCH:-all}"
+GITLAB_KEEP_RELEASES="${GITLAB_KEEP_RELEASES:-3}"
 
 case "$BUILD_TYPE" in
   production) PACKAGE="lantern" ;;
@@ -70,7 +72,7 @@ PACKAGE_PATH="${PROJECT_PATH}/packages/generic/${PACKAGE}/${VERSION}"
 
 # gitlab_api prints the body of a successful GitLab API call.
 # It retries rate limits, server errors and dropped connections.
-# A GET that finds nothing returns 4 so callers can branch on it.
+# A GET or DELETE that finds nothing returns 4 so callers can branch on it.
 gitlab_api() {
   local method="$1" path="$2" response status attempt delay="$GITLAB_RETRY_DELAY"
   shift 2
@@ -86,7 +88,7 @@ gitlab_api() {
         return 0
         ;;
       404)
-        if [[ "$method" == "GET" ]]; then
+        if [[ "$method" == "GET" || "$method" == "DELETE" ]]; then
           rm -f "$response"
           return 4
         fi
@@ -223,13 +225,6 @@ for file in "${files[@]}"; do
   echo "✓ ${GITLAB_API}${PACKAGE_PATH}/${filename}"
 done
 
-# Only a full production release may become "latest": the permalink serves
-# files by name, so a partial or beta release would break other downloads.
-if [[ "$BUILD_TYPE" != "production" || "$PLATFORMS" != "all" || "$LINUX_ARCH" != "all" ]]; then
-  echo "Skipping GitLab release for $BUILD_TYPE/$PLATFORMS/$LINUX_ARCH"
-  exit 0
-fi
-
 TAG="v${VERSION}"
 RELEASE_PATH="${PROJECT_PATH}/releases/${TAG}"
 
@@ -239,37 +234,102 @@ link_json() {
     '{name: $name, url: $url, direct_asset_path: ("/" + $name), link_type: "package"}'
 }
 
-status=0
-gitlab_api GET "$RELEASE_PATH" >/dev/null || status=$?
-if [[ "$status" -eq 4 ]]; then
-  # The GitLab project doesn't hold our commits, so tag its default branch.
-  branch="$(gitlab_api GET "$PROJECT_PATH" | jq -r '.default_branch // empty')" || true
-  if [[ -z "$branch" ]]; then
-    error "Cannot read GitLab project ${GITLAB_PROJECT}, or it has no default branch to tag."
-    exit 1
-  fi
-  links="$(for file in "${files[@]}"; do link_json "$(basename "$file")"; done | jq -s .)"
-  payload="$(jq -n --arg tag "$TAG" --arg ref "$branch" --argjson links "$links" \
-    --arg notes "https://github.com/${GITHUB_REPOSITORY:-getlantern/lantern}/releases/tag/${TAG}" \
-    --arg released_at "${RELEASED_AT:-}" \
-    '{tag_name: $tag, ref: $ref, name: ("Lantern " + $tag),
-      description: ("Release notes: " + $notes), assets: {links: $links}}
-      + (if $released_at == "" then {} else {released_at: $released_at} end)')"
-  gitlab_api POST "${PROJECT_PATH}/releases" \
-    --header "Content-Type: application/json" --data "$payload" >/dev/null
-  echo "✓ Created GitLab release $TAG"
-elif [[ "$status" -ne 0 ]]; then
-  exit "$status"
-else
-  # A re-run keeps the release and fills in links an earlier run missed.
-  linked="$(gitlab_api GET "${RELEASE_PATH}/assets/links?per_page=100" | jq -r '.[].name')"
-  for file in "${files[@]}"; do
-    filename="$(basename "$file")"
-    if grep -Fxq "$filename" <<<"$linked"; then
-      continue
+# publish_release creates the GitLab release for this version,
+# or fills in links an earlier run missed.
+publish_release() {
+  local status=0 branch links payload linked filename file
+  gitlab_api GET "$RELEASE_PATH" >/dev/null || status=$?
+  if [[ "$status" -eq 4 ]]; then
+    # The GitLab project doesn't hold our commits, so tag its default branch.
+    branch="$(gitlab_api GET "$PROJECT_PATH" | jq -r '.default_branch // empty')" || true
+    if [[ -z "$branch" ]]; then
+      error "Cannot read GitLab project ${GITLAB_PROJECT}, or it has no default branch to tag."
+      exit 1
     fi
-    gitlab_api POST "${RELEASE_PATH}/assets/links" \
-      --header "Content-Type: application/json" --data "$(link_json "$filename")" >/dev/null
-    echo "✓ Linked $filename to GitLab release $TAG"
-  done
+    links="$(for file in "${files[@]}"; do link_json "$(basename "$file")"; done | jq -s .)"
+    payload="$(jq -n --arg tag "$TAG" --arg ref "$branch" --argjson links "$links" \
+      --arg notes "https://github.com/${GITHUB_REPOSITORY:-getlantern/lantern}/releases/tag/${TAG}" \
+      --arg released_at "${RELEASED_AT:-}" \
+      '{tag_name: $tag, ref: $ref, name: ("Lantern " + $tag),
+        description: ("Release notes: " + $notes), assets: {links: $links}}
+        + (if $released_at == "" then {} else {released_at: $released_at} end)')"
+    gitlab_api POST "${PROJECT_PATH}/releases" \
+      --header "Content-Type: application/json" --data "$payload" >/dev/null
+    echo "✓ Created GitLab release $TAG"
+  elif [[ "$status" -ne 0 ]]; then
+    exit "$status"
+  else
+    # A re-run keeps the release and fills in links an earlier run missed.
+    linked="$(gitlab_api GET "${RELEASE_PATH}/assets/links?per_page=100" | jq -r '.[].name')"
+    for file in "${files[@]}"; do
+      filename="$(basename "$file")"
+      if grep -Fxq "$filename" <<<"$linked"; then
+        continue
+      fi
+      gitlab_api POST "${RELEASE_PATH}/assets/links" \
+        --header "Content-Type: application/json" --data "$(link_json "$filename")" >/dev/null
+      echo "✓ Linked $filename to GitLab release $TAG"
+    done
+  fi
+}
+
+# package_versions prints "<id> <version>" for every version of a package.
+# GitLab matches package_name loosely, so filter on the exact name.
+package_versions() {
+  local name="$1" packages status=0
+  packages="$(gitlab_api GET "${PROJECT_PATH}/packages?package_type=generic&package_name=${name}&per_page=100")" ||
+    status=$?
+  [[ "$status" -eq 4 ]] && return 0
+  [[ "$status" -ne 0 ]] && return "$status"
+  jq -r --arg name "$name" '.[] | select(.name == $name) | "\(.id) \(.version)"' <<<"$packages"
+}
+
+# newer reports whether version $1 sorts after version $2.
+newer() {
+  [[ "$1" != "$2" && "$(printf '%s\n' "$1" "$2" | sort -V | tail -1)" == "$1" ]]
+}
+
+delete_package() {
+  local id="$1" version="$2" status=0
+  gitlab_api DELETE "${PROJECT_PATH}/packages/${id}" >/dev/null || status=$?
+  [[ "$status" -ne 0 && "$status" -ne 4 ]] && return "$status"
+  echo "- Pruned ${version} (package ${id})"
+}
+
+# prune keeps the newest GITLAB_KEEP_RELEASES production versions and only
+# betas whose base version is newer than the newest production version.
+prune() {
+  local production betas current id version status
+  production="$(package_versions lantern | sort -k2 -V -r)"
+  [[ -z "$production" ]] && return 0
+  current="$(head -1 <<<"$production" | cut -d' ' -f2)"
+
+  while read -r id version; do
+    # Partial releases never got a GitLab release, and GitLab answers a
+    # DELETE of a missing release with 403, so check that it exists first.
+    status=0
+    gitlab_api GET "${PROJECT_PATH}/releases/v${version}" >/dev/null || status=$?
+    if [[ "$status" -eq 0 ]]; then
+      gitlab_api DELETE "${PROJECT_PATH}/releases/v${version}" >/dev/null || status=$?
+    fi
+    [[ "$status" -ne 0 && "$status" -ne 4 ]] && return "$status"
+    delete_package "$id" "$version"
+  done < <(tail -n +"$(( GITLAB_KEEP_RELEASES + 1 ))" <<<"$production")
+
+  betas="$(package_versions lantern-beta)"
+  while read -r id version; do
+    [[ -z "$id" ]] && continue
+    newer "${version%%-*}" "$current" && continue
+    delete_package "$id" "$version"
+  done <<<"$betas"
+}
+
+# Only a full production release may become "latest": the permalink serves
+# files by name, so a partial or beta release would break other downloads.
+if [[ "$BUILD_TYPE" == "production" && "$PLATFORMS" == "all" && "$LINUX_ARCH" == "all" ]]; then
+  publish_release
+else
+  echo "Skipping GitLab release for $BUILD_TYPE/$PLATFORMS/$LINUX_ARCH"
 fi
+
+prune

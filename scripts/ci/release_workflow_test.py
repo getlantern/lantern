@@ -917,6 +917,65 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
                 self.assertIn("GitLab project 123", result.stderr)
                 self.assertFalse([call for call in self.gitlab_calls("POST") if call[1] == "/projects/123/releases"])
 
+    PRODUCTION_LIST = "GET /projects/123/packages?package_type=generic&package_name=lantern&per_page=100"
+    BETA_LIST = "GET /projects/123/packages?package_type=generic&package_name=lantern-beta&per_page=100"
+
+    def packages(self, *entries: tuple[int, str, str]) -> list:
+        return [[200, json.dumps([{"id": i, "name": n, "version": v} for i, n, v in entries])]]
+
+    def test_gitlab_production_prunes_old_releases_and_superseded_betas(self) -> None:
+        self.write_installers("lantern-installer.dmg")
+        result = self.run_gitlab_upload(platforms="macos", version="10.0.5", responses={
+            # GitLab matches package_name loosely, so betas appear here too.
+            self.PRODUCTION_LIST: self.packages(
+                (1, "lantern", "10.0.2"), (2, "lantern", "10.0.3"), (3, "lantern", "10.0.10"),
+                (4, "lantern", "10.0.5"), (9, "lantern-beta", "10.0.5-beta.1"),
+            ),
+            self.BETA_LIST: self.packages(
+                (9, "lantern-beta", "10.0.5-beta.1"), (10, "lantern-beta", "10.0.11-beta.1"),
+                (11, "lantern-beta", "10.0.3-beta-10"),
+            ),
+            # Partial releases have packages but no GitLab release,
+            # and GitLab answers a DELETE of a missing release with 403.
+            "GET /projects/123/releases/v10.0.2": [[200, '{"tag_name":"v10.0.2"}']],
+            "DELETE /projects/123/releases/v10.0.3": [[403, '{"message":"403 Forbidden"}']],
+        }, GITLAB_KEEP_RELEASES="2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(call[1] for call in self.gitlab_calls("DELETE")), [
+            "/projects/123/packages/1", "/projects/123/packages/11",
+            "/projects/123/packages/2", "/projects/123/packages/9",
+            "/projects/123/releases/v10.0.2",
+        ])
+
+    def test_gitlab_beta_prunes_only_betas_not_newer_than_production(self) -> None:
+        self.write_installers("lantern-installer-beta.dmg")
+        result = self.run_gitlab_upload("beta", "macos", version="10.0.6-beta.2", responses={
+            self.PRODUCTION_LIST: self.packages(
+                (1, "lantern", "10.0.4"), (4, "lantern", "10.0.5"),
+            ),
+            self.BETA_LIST: self.packages(
+                (9, "lantern-beta", "10.0.5-beta.1"), (10, "lantern-beta", "10.0.6-beta.1"),
+                (12, "lantern-beta", "10.0.6-beta.2"),
+            ),
+        })
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([call[1] for call in self.gitlab_calls("DELETE")], [
+            "/projects/123/packages/9",
+        ])
+
+    def test_gitlab_prune_treats_missing_as_already_deleted(self) -> None:
+        self.write_installers("lantern-installer.dmg")
+        result = self.run_gitlab_upload(platforms="macos", version="10.0.5", responses={
+            self.PRODUCTION_LIST: self.packages(
+                (1, "lantern", "10.0.1"), (4, "lantern", "10.0.5"),
+            ),
+            "GET /projects/123/releases/v10.0.1": [[200, '{"tag_name":"v10.0.1"}']],
+            "DELETE /projects/123/releases/v10.0.1": [[404, '{"message":"404 Not found"}']],
+            "DELETE /projects/123/packages/1": [[404, '{"message":"404 Not found"}']],
+        }, GITLAB_KEEP_RELEASES="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.gitlab_calls("DELETE")), 2)
+
     def test_gitlab_upload_waits_for_verified_production_or_beta(self) -> None:
         job = self.jobs["upload-gitlab"]
         self.assertIn("release-finalize", job["needs"])
