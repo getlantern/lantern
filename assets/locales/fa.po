@@ -991,8 +991,11 @@ msgstr "سرورهای خصوصی"
 msgid "fastest_server"
 msgstr "سریع‌ترین سرور"
 
-msgid "latency_testing"
-msgstr "در حال آزمایش…"
+msgid "latency_untested"
+msgstr "هنوز آزمایش نشده"
+
+msgid "latency_check_failed"
+msgstr "آخرین آزمایش ناموفق بود"
 
 msgid "latency_unreachable"
 msgstr "در دسترس نیست"
@@ -2513,7 +2516,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "اتصال در هر صورت"
 
 msgid "pinned_server_unreachable"
-msgstr "به نظر می‌رسد %s از شبکه شما در دسترس نیست. برای انتخاب مکان دیگر ضربه بزنید."
+msgstr "به نظر می‌رسد %s از شبکه شما در دسترس نیست."
+
+msgid "use_smart_location"
+msgstr "استفاده از مکان هوشمند"
 
 msgid "proxyless"
 msgstr "ابتدا اتصال مستقیم"
@@ -2619,3 +2625,69 @@ msgstr "%s/ماه"
 
 msgid "no_payment_methods_available"
 msgstr "در حال حاضر هیچ روش پرداختی در دسترس نیست. لطفاً بعداً دوباره امتحان کنید."
+
+msgid "open_settings"
+msgstr "باز کردن تنظیمات"
+
+msgid "local_network_denied_title"
+msgstr "دسترسی به دستگاه‌های اطراف خاموش است"
+
+msgid "local_network_denied_body"
+msgstr "برای اتصال Lantern، تنظیمات را باز کنید، «مجوزها» را انتخاب کنید و به «دستگاه‌های اطراف» اجازه دهید."
+
+msgid "introductory_offer"
+msgstr "پیشنهاد ویژه شروع"
+
+msgid "introductory_offer_percent"
+msgstr "پیشنهاد ویژه شروع: %s تخفیف!"
+
+msgid "offer_first_day"
+msgstr "روز اول"
+
+msgid "offer_first_week"
+msgstr "هفته اول"
+
+msgid "offer_first_month"
+msgstr "ماه اول"
+
+msgid "offer_first_year"
+msgstr "سال اول"
+
+msgid "offer_first_term"
+msgstr "%s اول"
+
+msgid "offer_day_count"
+msgstr "%s روز"
+
+msgid "offer_days_count"
+msgstr "%s روز"
+
+msgid "offer_week_count"
+msgstr "%s هفته"
+
+msgid "offer_weeks_count"
+msgstr "%s هفته"
+
+msgid "offer_year_count"
+msgstr "%s سال"
+
+msgid "offer_years_count"
+msgstr "%s سال"
+
+msgid "price_per_day"
+msgstr "%s/روز"
+
+msgid "price_per_week"
+msgstr "%s/هفته"
+
+msgid "price_per_year"
+msgstr "%s/سال"
+
+msgid "offer_price_every"
+msgstr "%s هر %s"
+
+msgid "offer_price_for"
+msgstr "%s برای %s"
+
+msgid "offer_then"
+msgstr "%s، سپس %s"

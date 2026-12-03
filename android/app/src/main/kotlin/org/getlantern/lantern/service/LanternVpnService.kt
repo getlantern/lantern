@@ -40,7 +40,6 @@ import org.getlantern.lantern.utils.FlutterEventListener
 import org.getlantern.lantern.utils.VpnStatusManager
 import org.getlantern.lantern.utils.getRadianceEnv
 import org.getlantern.lantern.utils.initConfigDir
-import org.getlantern.lantern.utils.isTelemetryEnabled
 import org.getlantern.lantern.utils.logDir
 import org.getlantern.lantern.utils.toIpPrefix
 
@@ -340,6 +339,20 @@ open class LanternVpnService :
             Mobile.connectToServer(tag)
             AppLogger.d(TAG, "Connected to server")
         }
+    }
+
+    /** A live selection changes the outbound on the existing tunnel. */
+    suspend fun switchServer(tag: String) {
+        val switched = vpnStartGate.run { attempt ->
+            attempt.connect(
+                VPN_START_TIMEOUT_MS,
+                onTimeout = { AppLogger.w(TAG, "VPN server switch timed out") },
+            ) {
+                check(Mobile.isVPNConnected()) { "VPN disconnected before switching servers" }
+                Mobile.connectToServer(tag)
+            }
+        }
+        check(switched) { "Another VPN operation is in progress" }
     }
 
     private suspend fun launchVPN(
@@ -688,7 +701,6 @@ open class LanternVpnService :
                 appVersion = BuildConfig.VERSION_NAME
                 locale = DeviceUtil.getLanguageCode(this@LanternVpnService)
                 timeZone = java.util.TimeZone.getDefault().id
-                telemetryConsent = isTelemetryEnabled()
                 env = getRadianceEnv()
                 platform = this@LanternVpnService
             }

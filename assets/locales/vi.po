@@ -992,8 +992,11 @@ msgstr "Máy chủ riêng"
 msgid "fastest_server"
 msgstr "Máy chủ nhanh nhất"
 
-msgid "latency_testing"
-msgstr "Đang kiểm tra…"
+msgid "latency_untested"
+msgstr "Chưa kiểm tra"
+
+msgid "latency_check_failed"
+msgstr "Lần kiểm tra gần nhất thất bại"
 
 msgid "latency_unreachable"
 msgstr "Không thể kết nối"
@@ -2516,7 +2519,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "Vẫn kết nối"
 
 msgid "pinned_server_unreachable"
-msgstr "Có vẻ không thể truy cập %s từ mạng của bạn. Nhấn để chọn vị trí khác."
+msgstr "Có vẻ như không thể truy cập %s từ mạng của bạn."
+
+msgid "use_smart_location"
+msgstr "Dùng Vị trí thông minh"
 
 msgid "proxyless"
 msgstr "Thử trực tiếp trước"
@@ -2622,3 +2628,69 @@ msgstr "%s/tháng"
 
 msgid "no_payment_methods_available"
 msgstr "Hiện không có phương thức thanh toán nào. Vui lòng thử lại sau."
+
+msgid "open_settings"
+msgstr "Mở cài đặt"
+
+msgid "local_network_denied_title"
+msgstr "Quyền truy cập thiết bị lân cận đang tắt"
+
+msgid "local_network_denied_body"
+msgstr "Để kết nối Lantern, hãy mở Cài đặt, chọn Quyền và cho phép Thiết bị lân cận."
+
+msgid "introductory_offer"
+msgstr "Ưu đãi chào mừng"
+
+msgid "introductory_offer_percent"
+msgstr "Ưu đãi chào mừng: giảm %s!"
+
+msgid "offer_first_day"
+msgstr "Ngày đầu tiên"
+
+msgid "offer_first_week"
+msgstr "Tuần đầu tiên"
+
+msgid "offer_first_month"
+msgstr "Tháng đầu tiên"
+
+msgid "offer_first_year"
+msgstr "Năm đầu tiên"
+
+msgid "offer_first_term"
+msgstr "%s đầu tiên"
+
+msgid "offer_day_count"
+msgstr "%s ngày"
+
+msgid "offer_days_count"
+msgstr "%s ngày"
+
+msgid "offer_week_count"
+msgstr "%s tuần"
+
+msgid "offer_weeks_count"
+msgstr "%s tuần"
+
+msgid "offer_year_count"
+msgstr "%s năm"
+
+msgid "offer_years_count"
+msgstr "%s năm"
+
+msgid "price_per_day"
+msgstr "%s/ngày"
+
+msgid "price_per_week"
+msgstr "%s/tuần"
+
+msgid "price_per_year"
+msgstr "%s/năm"
+
+msgid "offer_price_every"
+msgstr "%s mỗi %s"
+
+msgid "offer_price_for"
+msgstr "%s cho %s"
+
+msgid "offer_then"
+msgstr "%s, sau đó %s"

@@ -978,8 +978,11 @@ msgstr "เซิร์ฟเวอร์ส่วนตัว"
 msgid "fastest_server"
 msgstr "เซิร์ฟเวอร์ที่เร็วที่สุด"
 
-msgid "latency_testing"
-msgstr "กำลังทดสอบ…"
+msgid "latency_untested"
+msgstr "ยังไม่ได้ทดสอบ"
+
+msgid "latency_check_failed"
+msgstr "การทดสอบครั้งล่าสุดไม่สำเร็จ"
 
 msgid "latency_unreachable"
 msgstr "เข้าถึงไม่ได้"
@@ -2485,7 +2488,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "เชื่อมต่อต่อไป"
 
 msgid "pinned_server_unreachable"
-msgstr "ดูเหมือนว่าจะเข้าถึง %s จากเครือข่ายของคุณไม่ได้ แตะเพื่อเลือกตำแหน่งอื่น"
+msgstr "ดูเหมือนว่าจะเข้าถึง %s จากเครือข่ายของคุณไม่ได้"
+
+msgid "use_smart_location"
+msgstr "ใช้ตำแหน่งอัจฉริยะ"
 
 msgid "proxyless"
 msgstr "ลองเชื่อมต่อตรงก่อน"
@@ -2591,3 +2597,69 @@ msgstr "%s/เดือน"
 
 msgid "no_payment_methods_available"
 msgstr "ขณะนี้ไม่มีวิธีชำระเงินที่ใช้ได้ โปรดลองอีกครั้งในภายหลัง"
+
+msgid "open_settings"
+msgstr "เปิดการตั้งค่า"
+
+msgid "local_network_denied_title"
+msgstr "การเข้าถึงอุปกรณ์ที่อยู่ใกล้เคียงปิดอยู่"
+
+msgid "local_network_denied_body"
+msgstr "หากต้องการเชื่อมต่อ Lantern ให้เปิดการตั้งค่า เลือกสิทธิ์ และอนุญาตอุปกรณ์ที่อยู่ใกล้เคียง"
+
+msgid "introductory_offer"
+msgstr "ข้อเสนอสำหรับผู้ใช้ใหม่"
+
+msgid "introductory_offer_percent"
+msgstr "ข้อเสนอสำหรับผู้ใช้ใหม่ ลด %s!"
+
+msgid "offer_first_day"
+msgstr "วันแรก"
+
+msgid "offer_first_week"
+msgstr "สัปดาห์แรก"
+
+msgid "offer_first_month"
+msgstr "เดือนแรก"
+
+msgid "offer_first_year"
+msgstr "ปีแรก"
+
+msgid "offer_first_term"
+msgstr "%s แรก"
+
+msgid "offer_day_count"
+msgstr "%s วัน"
+
+msgid "offer_days_count"
+msgstr "%s วัน"
+
+msgid "offer_week_count"
+msgstr "%s สัปดาห์"
+
+msgid "offer_weeks_count"
+msgstr "%s สัปดาห์"
+
+msgid "offer_year_count"
+msgstr "%s ปี"
+
+msgid "offer_years_count"
+msgstr "%s ปี"
+
+msgid "price_per_day"
+msgstr "%s/วัน"
+
+msgid "price_per_week"
+msgstr "%s/สัปดาห์"
+
+msgid "price_per_year"
+msgstr "%s/ปี"
+
+msgid "offer_price_every"
+msgstr "%s ทุก %s"
+
+msgid "offer_price_for"
+msgstr "%s สำหรับ %s"
+
+msgid "offer_then"
+msgstr "%s จากนั้น %s"

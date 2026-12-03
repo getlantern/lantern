@@ -14,6 +14,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.PersistableBundle
+import android.provider.Settings
 import androidx.core.app.ShareCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -35,6 +36,7 @@ import org.getlantern.lantern.updater.AndroidSideloadUpdateRequest
 import org.getlantern.lantern.utils.AppLogger
 import org.getlantern.lantern.utils.PrivateServerListener
 import org.getlantern.lantern.utils.VpnStatusManager
+import org.getlantern.lantern.utils.hasLocalNetworkAccess
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -174,6 +176,10 @@ enum class Methods(val method: String) {
     // VPN conflict detection
     CheckVpnConflict("checkVpnConflict"),
 
+    // Android 17 local network ("Nearby devices") permission
+    CheckLocalNetworkAccess("checkLocalNetworkAccess"),
+    OpenAppSettings("openAppSettings"),
+
     // Developer mode
     PatchSettings("patchSettings"),
     GetSettings("getSettings"),
@@ -223,7 +229,7 @@ class MethodHandler : FlutterPlugin,
                         MainActivity.instance.startVPN()
                         success("VPN started")
                     }.onFailure { e ->
-                        result.error("start_vpn", e.localizedMessage ?: "Please try again", e)
+                        result.error("start_vpn", e.localizedMessage ?: "Please try again", null)
                     }
                 }
             }
@@ -244,13 +250,13 @@ class MethodHandler : FlutterPlugin,
                     result.runCatching {
                         val map = call.arguments as Map<*, *>
                         val tag = map["serverName"] as String? ?: error("Missing serverName")
-                        MainActivity.instance.connectToServer(tag)
+                        MainActivity.instance.startVPN(tag)
                         success("ok")
                     }.onFailure { e ->
                         result.error(
                             "set_private_server",
                             e.localizedMessage ?: "Please try again",
-                            e
+                            null,
                         )
                     }
                 }
@@ -1528,6 +1534,18 @@ class MethodHandler : FlutterPlugin,
                         }
                     }
                 }
+            }
+
+            Methods.CheckLocalNetworkAccess.method -> {
+                result.success(hasLocalNetworkAccess(appContext))
+            }
+
+            Methods.OpenAppSettings.method -> {
+                val intent = Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", appContext.packageName, null),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                result.success(runCatching { appContext.startActivity(intent) }.isSuccess)
             }
 
             Methods.PatchSettings.method -> {

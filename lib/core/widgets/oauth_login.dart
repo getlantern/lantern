@@ -78,16 +78,11 @@ class OAuthLogin extends HookConsumerWidget {
         !CountryCode.censoredRegions.contains(country.toUpperCase())) {
       return true;
     }
-    return await _promptVpn(ref, context);
-  }
-
-  Future<bool> _promptVpn(WidgetRef ref, BuildContext context) async {
-    await showDialog(
+    final proceed = await showDialog<bool>(
       context: context,
-      builder: (context) =>
-          CensoredDialog(done: () => oAuthLogin(methodType, ref, context)),
+      builder: (_) => const CensoredDialog(),
     );
-    return true;
+    return proceed ?? false;
   }
 
   Future<void> oAuthLogin(

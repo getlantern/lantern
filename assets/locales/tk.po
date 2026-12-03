@@ -977,8 +977,11 @@ msgstr "Hususy serwerler"
 msgid "fastest_server"
 msgstr "Iň çalt serwer"
 
-msgid "latency_testing"
-msgstr "Barlanýar…"
+msgid "latency_untested"
+msgstr "Entek barlanmady"
+
+msgid "latency_check_failed"
+msgstr "Soňky barlag şowsuz boldy"
 
 msgid "latency_unreachable"
 msgstr "Elýeterli däl"
@@ -2498,7 +2501,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "Muňa garamazdan birikdir"
 
 msgid "pinned_server_unreachable"
-msgstr "Siziň toruňyzdan %s elýeterli däl ýaly görünýär. Başga ýerleşiş saýlamak üçin basyň."
+msgstr "Siziň toruňyzdan %s elýeterli däl ýaly görünýär."
+
+msgid "use_smart_location"
+msgstr "Akylly ýerleşişi ulan"
 
 msgid "proxyless"
 msgstr "Ilki göni synanyş"
@@ -2604,3 +2610,69 @@ msgstr "%s/aý"
 
 msgid "no_payment_methods_available"
 msgstr "Häzirki wagtda töleg usuly elýeterli däl. Haýyş, soňrak gaýtadan synanyşyň."
+
+msgid "open_settings"
+msgstr "Sazlamalary aç"
+
+msgid "local_network_denied_title"
+msgstr "Ýakyndaky enjamlara giriş öçürilen"
+
+msgid "local_network_denied_body"
+msgstr "Lantern-i birikdirmek üçin Sazlamalary açyň, Rugsatlary saýlaň we Ýakyndaky enjamlara rugsat beriň."
+
+msgid "introductory_offer"
+msgstr "Başlangyç teklip"
+
+msgid "introductory_offer_percent"
+msgstr "Başlangyç teklip: %s arzanladyş!"
+
+msgid "offer_first_day"
+msgstr "Ilkinji gün"
+
+msgid "offer_first_week"
+msgstr "Ilkinji hepde"
+
+msgid "offer_first_month"
+msgstr "Ilkinji aý"
+
+msgid "offer_first_year"
+msgstr "Ilkinji ýyl"
+
+msgid "offer_first_term"
+msgstr "Ilkinji %s"
+
+msgid "offer_day_count"
+msgstr "%s gün"
+
+msgid "offer_days_count"
+msgstr "%s gün"
+
+msgid "offer_week_count"
+msgstr "%s hepde"
+
+msgid "offer_weeks_count"
+msgstr "%s hepde"
+
+msgid "offer_year_count"
+msgstr "%s ýyl"
+
+msgid "offer_years_count"
+msgstr "%s ýyl"
+
+msgid "price_per_day"
+msgstr "%s/gün"
+
+msgid "price_per_week"
+msgstr "%s/hepde"
+
+msgid "price_per_year"
+msgstr "%s/ýyl"
+
+msgid "offer_price_every"
+msgstr "%s, her %s"
+
+msgid "offer_price_for"
+msgstr "%s, möhleti: %s"
+
+msgid "offer_then"
+msgstr "%s, soňra %s"

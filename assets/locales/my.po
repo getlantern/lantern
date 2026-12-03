@@ -1002,8 +1002,11 @@ msgstr "ကိုယ်ပိုင်ဆာဗာများ"
 msgid "fastest_server"
 msgstr "အမြန်ဆုံး ဆာဗာ"
 
-msgid "latency_testing"
-msgstr "စမ်းသပ်နေသည်…"
+msgid "latency_untested"
+msgstr "မစမ်းသပ်ရသေးပါ"
+
+msgid "latency_check_failed"
+msgstr "နောက်ဆုံးစမ်းသပ်မှု မအောင်မြင်ပါ"
 
 msgid "latency_unreachable"
 msgstr "ချိတ်ဆက်၍ မရပါ"
@@ -2552,7 +2555,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "မည်သို့ပင်ဖြစ်စေ ချိတ်ဆက်ပါ"
 
 msgid "pinned_server_unreachable"
-msgstr "သင့်ကွန်ရက်မှ %s ကို ချိတ်ဆက်၍မရနိုင်ပုံရသည်။ အခြားတည်နေရာ ရွေးရန် နှိပ်ပါ။"
+msgstr "သင့်ကွန်ရက်မှ %s ကို ချိတ်ဆက်၍ မရနိုင်ပုံရသည်။"
+
+msgid "use_smart_location"
+msgstr "စမတ် တည်နေရာကို သုံးပါ"
 
 msgid "proxyless"
 msgstr "တိုက်ရိုက် အရင်စမ်းရန်"
@@ -2658,3 +2664,69 @@ msgstr "%s/လ"
 
 msgid "no_payment_methods_available"
 msgstr "ယခု ငွေပေးချေမှုနည်းလမ်း မရှိသေးပါ။ နောက်မှ ထပ်ကြိုးစားပါ။"
+
+msgid "open_settings"
+msgstr "ဆက်တင်များ ဖွင့်ပါ"
+
+msgid "local_network_denied_title"
+msgstr "အနီးရှိ စက်များ ဝင်ရောက်ခွင့် ပိတ်ထားသည်"
+
+msgid "local_network_denied_body"
+msgstr "Lantern ကို ချိတ်ဆက်ရန် ဆက်တင်များကို ဖွင့်ပါ။ ခွင့်ပြုချက်များကို ရွေးပြီး အနီးရှိ စက်များကို ခွင့်ပြုပါ။"
+
+msgid "introductory_offer"
+msgstr "စတင်အသုံးပြုသူ အထူးကမ်းလှမ်းချက်"
+
+msgid "introductory_offer_percent"
+msgstr "စတင်အသုံးပြုသူ အထူးကမ်းလှမ်းချက် - %s လျှော့စျေး!"
+
+msgid "offer_first_day"
+msgstr "ပထမနေ့"
+
+msgid "offer_first_week"
+msgstr "ပထမအပတ်"
+
+msgid "offer_first_month"
+msgstr "ပထမလ"
+
+msgid "offer_first_year"
+msgstr "ပထမနှစ်"
+
+msgid "offer_first_term"
+msgstr "ပထမ %s"
+
+msgid "offer_day_count"
+msgstr "%s ရက်"
+
+msgid "offer_days_count"
+msgstr "%s ရက်"
+
+msgid "offer_week_count"
+msgstr "%s ပတ်"
+
+msgid "offer_weeks_count"
+msgstr "%s ပတ်"
+
+msgid "offer_year_count"
+msgstr "%s နှစ်"
+
+msgid "offer_years_count"
+msgstr "%s နှစ်"
+
+msgid "price_per_day"
+msgstr "%s/ရက်"
+
+msgid "price_per_week"
+msgstr "%s/ပတ်"
+
+msgid "price_per_year"
+msgstr "%s/နှစ်"
+
+msgid "offer_price_every"
+msgstr "%s ၊ %s တိုင်း"
+
+msgid "offer_price_for"
+msgstr "%s ၊ ကာလ %s"
+
+msgid "offer_then"
+msgstr "%s ၊ ထို့နောက် %s"

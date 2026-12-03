@@ -981,8 +981,11 @@ msgstr "الخوادم الخاصة"
 msgid "fastest_server"
 msgstr "أسرع خادم"
 
-msgid "latency_testing"
-msgstr "جارٍ الاختبار…"
+msgid "latency_untested"
+msgstr "لم يُختبر بعد"
+
+msgid "latency_check_failed"
+msgstr "فشل الاختبار الأخير"
 
 msgid "latency_unreachable"
 msgstr "يتعذّر الوصول"
@@ -2482,7 +2485,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "الاتصال على أي حال"
 
 msgid "pinned_server_unreachable"
-msgstr "يبدو أن %s غير متاح من شبكتك. انقر لاختيار موقع آخر."
+msgstr "يبدو أنه لا يمكن الوصول إلى %s من شبكتك."
+
+msgid "use_smart_location"
+msgstr "استخدام الموقع الذكي"
 
 msgid "proxyless"
 msgstr "المحاولة المباشرة أولًا"
@@ -2588,3 +2594,60 @@ msgstr "%s/شهر"
 
 msgid "no_payment_methods_available"
 msgstr "لا تتوفر طرق دفع حاليًا. يرجى المحاولة مرة أخرى لاحقًا."
+
+msgid "open_settings"
+msgstr "فتح الإعدادات"
+
+msgid "local_network_denied_title"
+msgstr "الوصول إلى الأجهزة القريبة متوقف"
+
+msgid "local_network_denied_body"
+msgstr "لاتصال Lantern، افتح الإعدادات واختر الأذونات واسمح بالوصول إلى الأجهزة القريبة."
+
+msgid "introductory_offer"
+msgstr "عرض تمهيدي"
+
+msgid "introductory_offer_percent"
+msgstr "عرض تمهيدي: خصم %s!"
+
+msgid "offer_first_day"
+msgstr "اليوم الأول"
+
+msgid "offer_first_week"
+msgstr "الأسبوع الأول"
+
+msgid "offer_first_month"
+msgstr "الشهر الأول"
+
+msgid "offer_first_year"
+msgstr "السنة الأولى"
+
+msgid "offer_first_term"
+msgstr "أول %s"
+
+msgid "offer_day_count"
+msgstr "%s يوم"
+
+msgid "offer_week_count"
+msgstr "%s أسبوع"
+
+msgid "offer_year_count"
+msgstr "%s سنة"
+
+msgid "price_per_day"
+msgstr "%s/يوم"
+
+msgid "price_per_week"
+msgstr "%s/أسبوع"
+
+msgid "price_per_year"
+msgstr "%s/سنة"
+
+msgid "offer_price_every"
+msgstr "%s كل %s"
+
+msgid "offer_price_for"
+msgstr "%s لمدة %s"
+
+msgid "offer_then"
+msgstr "%s، ثم %s"

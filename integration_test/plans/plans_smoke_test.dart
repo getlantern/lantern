@@ -2,7 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:lantern/core/common/common.dart'
-    show canUseStoreBilling, isStoreVersion;
+    show PlatformUtils, canUseStoreBilling, isStoreVersion;
 import 'package:lantern/core/extensions/plan.dart';
 import 'package:lantern/core/keys/app_keys.dart';
 import 'package:lantern/core/localization/i18n.dart';
@@ -56,13 +56,20 @@ void registerPlansSmokeTests() {
         );
 
         final bestValue = items.singleWhere((item) => item.plan.bestValue);
+        // A store intro offer relabels the badge, with its percent if any.
+        final percent = bestValue.plan.storeOfferPercent;
+        final badgeLabel = bestValue.plan.storeOfferCaption.isEmpty
+            ? 'best_value'.i18n
+            : percent > 0
+            ? 'introductory_offer_percent'.i18n.fill(['$percent%'])
+            : 'introductory_offer'.i18n;
         expect(
           find.descendant(
             of: find.byKey(Key('plans.item.${bestValue.plan.id}')),
-            matching: find.text('best_value'.i18n),
+            matching: find.text(badgeLabel),
           ),
           findsOneWidget,
-          reason: 'Best Value badge not shown on plan ${bestValue.plan.id}',
+          reason: '"$badgeLabel" badge not shown on plan ${bestValue.plan.id}',
         );
 
         expect(_plansCta, findsOneWidget);
@@ -115,13 +122,16 @@ void registerPlansSmokeTests() {
       try {
         e2eLog('isStoreVersion=${isStoreVersion()}');
         // The restore-purchase link is present only when StoreKit or Play
-        // Billing is currently available.
+        // Billing is currently available, and never on the TV shell's Plans
+        // (Settings keeps Restore there).
+        final restoreShown = canUseStoreBilling() && !PlatformUtils.isTv;
         expect(
           _restoreLink,
-          canUseStoreBilling() ? findsOneWidget : findsNothing,
+          restoreShown ? findsOneWidget : findsNothing,
           reason:
               'Restore-purchase link does not match '
-              'canUseStoreBilling()=${canUseStoreBilling()}',
+              'canUseStoreBilling()=${canUseStoreBilling()} '
+              'isTv=${PlatformUtils.isTv}',
         );
       } finally {
         await appRobot.resetToRoot();

@@ -946,8 +946,11 @@ msgstr "私人伺服器"
 msgid "fastest_server"
 msgstr "最快伺服器"
 
-msgid "latency_testing"
-msgstr "測試中…"
+msgid "latency_untested"
+msgstr "尚未測試"
+
+msgid "latency_check_failed"
+msgstr "上次測試失敗"
 
 msgid "latency_unreachable"
 msgstr "無法連線"
@@ -2399,7 +2402,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "仍要連線"
 
 msgid "pinned_server_unreachable"
-msgstr "從你的網路似乎無法連上 %s。輕觸以選擇其他位置。"
+msgstr "從你的網路似乎無法連線至 %s。"
+
+msgid "use_smart_location"
+msgstr "使用智慧位置"
 
 msgid "proxyless"
 msgstr "優先直連"
@@ -2478,3 +2484,69 @@ msgstr "無法重設使用統計資料"
 
 msgid "usage_stats_load_failed"
 msgstr "無法載入使用統計"
+
+msgid "open_settings"
+msgstr "開啟設定"
+
+msgid "local_network_denied_title"
+msgstr "鄰近裝置存取權已關閉"
+
+msgid "local_network_denied_body"
+msgstr "若要連線 Lantern，請開啟「設定」，選擇「權限」，然後允許「鄰近裝置」。"
+
+msgid "introductory_offer"
+msgstr "新用戶優惠"
+
+msgid "introductory_offer_percent"
+msgstr "新用戶優惠：折抵 %s！"
+
+msgid "offer_first_day"
+msgstr "首日"
+
+msgid "offer_first_week"
+msgstr "首週"
+
+msgid "offer_first_month"
+msgstr "首月"
+
+msgid "offer_first_year"
+msgstr "首年"
+
+msgid "offer_first_term"
+msgstr "首 %s"
+
+msgid "offer_day_count"
+msgstr "%s 天"
+
+msgid "offer_days_count"
+msgstr "%s 天"
+
+msgid "offer_week_count"
+msgstr "%s 週"
+
+msgid "offer_weeks_count"
+msgstr "%s 週"
+
+msgid "offer_year_count"
+msgstr "%s 年"
+
+msgid "offer_years_count"
+msgstr "%s 年"
+
+msgid "price_per_day"
+msgstr "%s/天"
+
+msgid "price_per_week"
+msgstr "%s/週"
+
+msgid "price_per_year"
+msgstr "%s/年"
+
+msgid "offer_price_every"
+msgstr "%s，每 %s"
+
+msgid "offer_price_for"
+msgstr "%s，期間 %s"
+
+msgid "offer_then"
+msgstr "%s，之後 %s"

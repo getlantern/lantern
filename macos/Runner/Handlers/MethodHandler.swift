@@ -591,12 +591,11 @@ class MethodHandler {
     #if DEBUG
       opts.logLevel = "trace"
     #endif
-    opts.telemetryConsent = FilePath.isTelemetryEnabled()
     opts.env = environment
     opts.locale = Locale.current.identifier
     opts.timeZone = TimeZone.current.identifier
     appLogger.info(
-      "Setting up Radiance in \(environment), logging to \(opts.logDir), dataDir: \(opts.dataDir), telemetryConsent: \(opts.telemetryConsent), locale: \(opts.locale)"
+      "Setting up Radiance in \(environment), logging to \(opts.logDir), dataDir: \(opts.dataDir), locale: \(opts.locale)"
     )
 
     var error: NSError?

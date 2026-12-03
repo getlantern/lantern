@@ -989,8 +989,11 @@ msgstr "نجی سرورز"
 msgid "fastest_server"
 msgstr "تیز ترین سرور"
 
-msgid "latency_testing"
-msgstr "جانچ ہو رہی ہے…"
+msgid "latency_untested"
+msgstr "ابھی جانچ نہیں ہوئی"
+
+msgid "latency_check_failed"
+msgstr "آخری جانچ ناکام رہی"
 
 msgid "latency_unreachable"
 msgstr "ناقابلِ رسائی"
@@ -2519,7 +2522,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "پھر بھی منسلک کریں"
 
 msgid "pinned_server_unreachable"
-msgstr "آپ کے نیٹ ورک سے %s تک رسائی ممکن نہیں لگتی۔ دوسرا مقام منتخب کرنے کے لیے ٹیپ کریں۔"
+msgstr "لگتا ہے آپ کے نیٹ ورک سے %s تک رسائی ممکن نہیں۔"
+
+msgid "use_smart_location"
+msgstr "سمارٹ لوکیشن استعمال کریں"
 
 msgid "proxyless"
 msgstr "پہلے سیدھے کوشش"
@@ -2625,3 +2631,69 @@ msgstr "%s/ماہ"
 
 msgid "no_payment_methods_available"
 msgstr "ابھی ادائیگی کا کوئی طریقہ دستیاب نہیں ہے۔ براہ کرم بعد میں دوبارہ کوشش کریں۔"
+
+msgid "open_settings"
+msgstr "ترتیبات کھولیں"
+
+msgid "local_network_denied_title"
+msgstr "قریبی ڈیوائسز تک رسائی بند ہے"
+
+msgid "local_network_denied_body"
+msgstr "Lantern منسلک کرنے کے لیے ترتیبات کھولیں، اجازتیں منتخب کریں اور قریبی ڈیوائسز کی اجازت دیں۔"
+
+msgid "introductory_offer"
+msgstr "تعارفی آفر"
+
+msgid "introductory_offer_percent"
+msgstr "تعارفی آفر: %s چھوٹ!"
+
+msgid "offer_first_day"
+msgstr "پہلا دن"
+
+msgid "offer_first_week"
+msgstr "پہلا ہفتہ"
+
+msgid "offer_first_month"
+msgstr "پہلا مہینہ"
+
+msgid "offer_first_year"
+msgstr "پہلا سال"
+
+msgid "offer_first_term"
+msgstr "پہلے %s"
+
+msgid "offer_day_count"
+msgstr "%s دن"
+
+msgid "offer_days_count"
+msgstr "%s دن"
+
+msgid "offer_week_count"
+msgstr "%s ہفتہ"
+
+msgid "offer_weeks_count"
+msgstr "%s ہفتے"
+
+msgid "offer_year_count"
+msgstr "%s سال"
+
+msgid "offer_years_count"
+msgstr "%s سال"
+
+msgid "price_per_day"
+msgstr "%s/دن"
+
+msgid "price_per_week"
+msgstr "%s/ہفتہ"
+
+msgid "price_per_year"
+msgstr "%s/سال"
+
+msgid "offer_price_every"
+msgstr "%s ہر %s"
+
+msgid "offer_price_for"
+msgstr "%s، مدت %s"
+
+msgid "offer_then"
+msgstr "%s، پھر %s"

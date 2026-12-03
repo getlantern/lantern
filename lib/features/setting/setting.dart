@@ -179,7 +179,7 @@ class _SettingState extends ConsumerState<Setting>
                   icon: AppImagePaths.dataUsage,
                   onPressed: () => settingMenuTap(_SettingType.usageStats),
                 ),
-                if (unboundedAvailable) ...[
+                if (unboundedAvailable && !PlatformUtils.isTv) ...[
                   DividerSpace(),
                   AppTile(
                     label: 'unbounded_settings_title'.i18n,
