@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.ParcelFileDescriptor
+import android.system.Os
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.ServiceTestRule
 import androidx.test.runner.AndroidJUnit4
@@ -73,7 +74,10 @@ class PeerNetworkMonitorTest {
         val route = link.routes.first { it.isDefaultRoute }
         val destination = if (route.destination.address.address.size == 4) "192.0.2.1" else "2001:db8::1"
         DatagramSocket().use { socket ->
-            ParcelFileDescriptor.fromDatagramSocket(socket).use { platform.autoDetectInterfaceControl(it.fd) }
+            ParcelFileDescriptor.fromDatagramSocket(socket).use { callerFd ->
+                platform.autoDetectInterfaceControl(callerFd.fd)
+                Os.fstat(callerFd.fileDescriptor)
+            }
             // UDP connect selects a source address without sending any packets.
             socket.connect(InetAddress.getByName(destination), 443)
             assertTrue(
