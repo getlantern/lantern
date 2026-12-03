@@ -5,7 +5,7 @@ import 'package:lantern/core/telemetry/telemetry.dart';
 
 /// Steps of the in-app checkout funnel, from the plans screen to the account
 /// showing the purchase.
-enum CheckoutEvent implements TelemetryEvent {
+enum CheckoutEvent implements AppFunnelEvent {
   plansViewed('checkout_plans_viewed'),
   methodsViewed('checkout_methods_viewed'),
   started('checkout_started'),
@@ -21,6 +21,9 @@ enum CheckoutEvent implements TelemetryEvent {
 
   @override
   final String tag;
+
+  @override
+  String get appEventName => tag.replaceFirst('checkout_', 'checkout.');
 }
 
 /// Steps of an Android sideload update, from the check to the installer.

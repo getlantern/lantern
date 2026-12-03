@@ -327,6 +327,31 @@ class LanternFFIService implements LanternCoreService {
   }
 
   @override
+  Future<Either<Failure, Unit>> recordAppEvent(
+    String name,
+    Map<String, String> attributes,
+  ) async {
+    try {
+      final result = await runInBackground<String>(() async {
+        final resultPtr = _ffiService.recordAppEvent(
+          name.toCharPtr,
+          jsonEncode(attributes).toCharPtr,
+        );
+        try {
+          return resultPtr.toDartString();
+        } finally {
+          _ffiService.freeCString(resultPtr);
+        }
+      });
+      checkAPIError(result);
+      return right(unit);
+    } catch (e) {
+      appLogger.warning('Error recording app event $name: $e');
+      return Left(e.toFailure());
+    }
+  }
+
+  @override
   Future<Either<Failure, Unit>> setRoutingMode(bool mode) async {
     try {
       final result = await runInBackground<String>(() async {

@@ -27,6 +27,7 @@ import (
 	"github.com/getlantern/radiance/issue"
 	"github.com/getlantern/radiance/peer"
 	"github.com/getlantern/radiance/servers"
+	"github.com/getlantern/radiance/telemetry"
 	"github.com/getlantern/radiance/unbounded"
 	"github.com/getlantern/radiance/vpn"
 
@@ -131,6 +132,7 @@ type App interface {
 	AcknowledgeUserMessage(displayID, accountID string) error
 	SetUserMessageActivity(active bool) error
 	UpdateTelemetryConsent(consent bool) error
+	RecordAppEvent(name, attributesJSON string) error
 	IsTelemetryEnabled() bool
 	IsOAuthLogin() bool
 	GetOAuthProvider() string
@@ -706,6 +708,17 @@ func (lc *LanternCore) settings() settings.Settings {
 
 func (lc *LanternCore) UpdateTelemetryConsent(consent bool) error {
 	return lc.client.EnableTelemetry(lc.ctx, consent)
+}
+
+// RecordAppEvent reports an anonymous UI funnel event. attributesJSON is a JSON object of strings.
+func (lc *LanternCore) RecordAppEvent(name, attributesJSON string) error {
+	var attributes map[string]string
+	if attributesJSON != "" {
+		if err := json.Unmarshal([]byte(attributesJSON), &attributes); err != nil {
+			return fmt.Errorf("decoding app event attributes: %w", err)
+		}
+	}
+	return lc.client.RecordAppEvent(lc.ctx, telemetry.AppEvent{Name: name, Attributes: attributes})
 }
 
 func (lc *LanternCore) SetBlockAdsEnabled(enabled bool) error {

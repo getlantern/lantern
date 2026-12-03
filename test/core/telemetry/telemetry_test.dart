@@ -22,4 +22,35 @@ void main() {
       'telemetry event=checkout_started properties={"open":"0:00:02.000000"}',
     );
   });
+
+  test('app event attributes keep only what radiance accepts', () {
+    expect(
+      appEventAttributes({
+        'provider': 'shepherd-wechat',
+        'plan': '1y-usd-10',
+        'reason': 'server_error',
+        'outcome': 'closed',
+        'seconds_open': 42,
+      }),
+      {
+        'payment.provider': 'shepherd-wechat',
+        'payment.plan': '1y-usd-10',
+        'error.type': 'server_error',
+      },
+    );
+  });
+
+  test('app event attributes drop values radiance would reject', () {
+    expect(
+      appEventAttributes({
+        'provider': 'stripe',
+        'plan': null,
+        'reason': 'card was declined',
+      }),
+      {'payment.provider': 'stripe'},
+    );
+    expect(appEventAttributes({'plan': 'user-48213'}), isEmpty);
+    expect(appEventAttributes({'plan': 'a' * 33}), isEmpty);
+    expect(appEventAttributes({'reason': 'a@example.com'}), isEmpty);
+  });
 }

@@ -145,6 +145,7 @@ enum class Methods(val method: String) {
     AcknowledgeUserMessage("acknowledgeUserMessage"),
     SetUserMessageActivity("setUserMessageActivity"),
     UpdateTelemetryEvents("updateTelemetryEvents"),
+    RecordAppEvent("recordAppEvent"),
     InstallSideloadUpdate("installSideloadUpdate"),
 
     // Smart routing
@@ -1368,6 +1369,15 @@ class MethodHandler : FlutterPlugin,
                 scope.handleResult(result, "UpdateTelemetryEvents") {
                     val consent = call.arguments as Boolean
                     Mobile.updateTelemetryConsent(consent)
+                }
+            }
+
+            Methods.RecordAppEvent.method -> {
+                scope.handleResult(result, "RecordAppEvent") {
+                    Mobile.recordAppEvent(
+                        call.argument<String>("name") ?: "",
+                        call.argument<String>("attributes") ?: "",
+                    )
                 }
             }
 

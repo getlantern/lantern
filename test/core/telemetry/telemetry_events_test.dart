@@ -8,6 +8,15 @@ void main() {
     expect(webviewOutcome(null), 'closed');
   });
 
+  test('checkout events have names radiance accepts', () {
+    final pattern = RegExp(r'^[a-z][a-z_]*(\.[a-z][a-z_]*)*$');
+    for (final event in CheckoutEvent.values) {
+      expect(event.appEventName, startsWith('checkout.'));
+      expect(pattern.hasMatch(event.appEventName), isTrue, reason: event.tag);
+      expect(event.appEventName.length, lessThanOrEqualTo(64));
+    }
+  });
+
   test('event tags are unique', () {
     final tags = CheckoutEvent.values.map((e) => e.tag).toList();
     expect(tags.toSet().length, tags.length);

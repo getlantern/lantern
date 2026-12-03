@@ -231,6 +231,23 @@ class LanternPlatformService implements LanternCoreService {
   }
 
   @override
+  Future<Either<Failure, Unit>> recordAppEvent(
+    String name,
+    Map<String, String> attributes,
+  ) async {
+    try {
+      await _methodChannel.invokeMethod('recordAppEvent', {
+        'name': name,
+        'attributes': jsonEncode(attributes),
+      });
+      return Right(unit);
+    } catch (e) {
+      appLogger.warning('Error recording app event $name: $e');
+      return Left(e.toFailure());
+    }
+  }
+
+  @override
   Future<Either<Failure, Unit>> setRoutingMode(bool mode) async {
     try {
       final _ = await _methodChannel.invokeMethod('setRoutingMode', mode);
@@ -946,19 +963,20 @@ class LanternPlatformService implements LanternCoreService {
       );
     }
     try {
-      final redirectUrl = await _methodChannel
-          .invokeMethod<String>('stripeSubscriptionPaymentRedirect', {
-            "type": type.name,
-            "planId": planId,
-            "email": email,
-            "idempotencyKey": idempotencyKey,
-            "couponCode": couponCode,
-          });
+      final redirectUrl = await _methodChannel.invokeMethod<String>(
+        'stripeSubscriptionPaymentRedirect',
+        {
+          "type": type.name,
+          "planId": planId,
+          "email": email,
+          "idempotencyKey": idempotencyKey,
+          "couponCode": couponCode,
+        },
+      );
       if (redirectUrl == null || redirectUrl.isEmpty) {
         return Left(
-          Exception(
-            'No subscription payment redirect URL returned',
-          ).toFailure(),
+          Exception('No subscription payment redirect URL returned')
+              .toFailure(),
         );
       }
       return Right(redirectUrl);
@@ -1041,14 +1059,16 @@ class LanternPlatformService implements LanternCoreService {
       throw UnimplementedError("This not supported on IOS");
     }
     try {
-      final redirectUrl = await _methodChannel
-          .invokeMethod<String>('paymentRedirect', {
-            'provider': provider,
-            'planId': planId,
-            'email': email,
-            'idempotencyKey': idempotencyKey,
-            'couponCode': couponCode,
-          });
+      final redirectUrl = await _methodChannel.invokeMethod<String>(
+        'paymentRedirect',
+        {
+          'provider': provider,
+          'planId': planId,
+          'email': email,
+          'idempotencyKey': idempotencyKey,
+          'couponCode': couponCode,
+        },
+      );
       if (redirectUrl == null || redirectUrl.isEmpty) {
         return Left(Exception('No payment redirect URL returned').toFailure());
       }
