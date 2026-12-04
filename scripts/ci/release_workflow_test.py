@@ -742,7 +742,7 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
                 (directory / f"{base}{suffix}.{extension}").write_bytes(b"installer")
 
     PACKAGES = "GET /projects/123/packages?package_type=generic&package_name=lantern&package_version=9.2.0"
-    PACKAGE_FILES = "GET /projects/123/packages/7/package_files?per_page=100"
+    PACKAGE_FILES = "GET /projects/123/packages/7/package_files?per_page=100&page=1"
 
     def test_gitlab_production_uploads_every_selected_file(self) -> None:
         self.write_installers("lantern-installer.dmg", "lantern-installer.exe")
@@ -1028,6 +1028,27 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
         })
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(self.gitlab_calls("PUT")), 1)
+
+    def test_gitlab_reads_every_page_of_package_files(self) -> None:
+        self.write_installers("lantern-installer.dmg")
+        checksum = hashlib.sha256(b"installer").hexdigest()
+        old = [{"id": i, "file_name": "lantern-installer.dmg", "file_sha256": checksum} for i in range(100)]
+        result = self.run_gitlab_upload(platforms="macos", responses={
+            self.PACKAGES: [[200, '[{"id":7}]']],
+            # The newest upload, which GitLab serves, is on the second page.
+            self.PACKAGE_FILES: [[200, json.dumps(old)]],
+            self.PACKAGE_FILES.removesuffix("&page=1") + "&page=2": [[200, json.dumps([
+                {"id": 100, "file_name": "lantern-installer.dmg", "file_sha256": "0" * 64},
+            ])]],
+        })
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.gitlab_calls("PUT")), 1)
+
+    def test_gitlab_uploads_never_overlap(self) -> None:
+        # Beta pruning must not race a production run publishing a new latest.
+        concurrency = self.jobs["upload-gitlab"]["concurrency"]
+        self.assertEqual(concurrency["group"], "upload-gitlab")
+        self.assertIs(concurrency["cancel-in-progress"], False)
 
     def test_gitlab_upload_waits_for_verified_production_or_beta(self) -> None:
         job = self.jobs["upload-gitlab"]

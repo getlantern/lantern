@@ -159,6 +159,23 @@ artifact_path() {
   return 1
 }
 
+# gitlab_pages prints every page of a GitLab list as one JSON array.
+# A list that does not exist returns 4, like gitlab_api.
+gitlab_pages() {
+  local path="$1" separator="?" page=1 body status
+  [[ "$path" == *\?* ]] && separator="&"
+  {
+    while true; do
+      status=0
+      body="$(gitlab_api GET "${path}${separator}per_page=100&page=${page}")" || status=$?
+      [[ "$status" -ne 0 ]] && exit "$status"
+      printf '%s\n' "$body"
+      [[ "$(jq length <<<"$body")" -lt 100 ]] && break
+      page=$(( page + 1 ))
+    done
+  } | jq -s 'add // []'
+}
+
 # existing_files prints "<name> <sha256>" for the file GitLab serves under
 # each name: the newest upload, since rebuilds add duplicates.
 existing_files() {
@@ -168,7 +185,7 @@ existing_files() {
   [[ "$status" -eq 4 ]] && return 0
   [[ "$status" -ne 0 ]] && return "$status"
   for id in $(jq -r '.[].id' <<<"$packages"); do
-    gitlab_api GET "${PROJECT_PATH}/packages/${id}/package_files?per_page=100" |
+    gitlab_pages "${PROJECT_PATH}/packages/${id}/package_files" |
       jq -r '[.[] | select((.status // "default") == "default")]
         | group_by(.file_name)[] | max_by(.id) | "\(.file_name) \(.file_sha256)"' ||
       return 1
@@ -279,18 +296,12 @@ publish_release() {
 # package_versions prints "<id> <version>" for every version of a package.
 # GitLab matches package_name loosely, so filter on the exact name.
 package_versions() {
-  local name="$1" packages status page=1
-  while true; do
-    status=0
-    packages="$(gitlab_api GET \
-      "${PROJECT_PATH}/packages?package_type=generic&package_name=${name}&per_page=100&page=${page}")" ||
-      status=$?
-    [[ "$status" -eq 4 ]] && return 0
-    [[ "$status" -ne 0 ]] && return "$status"
-    jq -r --arg name "$name" '.[] | select(.name == $name) | "\(.id) \(.version)"' <<<"$packages"
-    [[ "$(jq length <<<"$packages")" -lt 100 ]] && return 0
-    page=$(( page + 1 ))
-  done
+  local name="$1" packages status=0
+  packages="$(gitlab_pages "${PROJECT_PATH}/packages?package_type=generic&package_name=${name}")" ||
+    status=$?
+  [[ "$status" -eq 4 ]] && return 0
+  [[ "$status" -ne 0 ]] && return "$status"
+  jq -r --arg name "$name" '.[] | select(.name == $name) | "\(.id) \(.version)"' <<<"$packages"
 }
 
 # newer reports whether version $1 sorts after version $2.
