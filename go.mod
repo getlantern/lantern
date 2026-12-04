@@ -19,10 +19,12 @@ replace github.com/sagernet/sing-shadowsocks => github.com/getlantern/sing-shado
 
 // replace github.com/sagernet/wireguard-go => github.com/getlantern/wireguard-go v0.0.1-beta.7.0.20251208214020-d78e69f1eff4
 
-// Fork of upstream ddaa4ca (v0.9.6): relistens when Android destroys the
-// system stack's TCP forwarder listener. Rebase it when the required
-// sing-tun moves past ddaa4ca.
-replace github.com/sagernet/sing-tun => github.com/getlantern/sing-tun v0.0.0-20261110195139-053600b0af9b
+// Fork of upstream ddaa4ca (v0.9.6) with two upstream Windows fixes,
+// 4faef97726ed (weak host send makes Windows ignore interface binding) and
+// c6ca69ef841f (the TUN's default route with RAS connections), and a relisten
+// when Android destroys the system stack's TCP forwarder listener. Rebase it
+// when the required sing-tun moves past ddaa4ca.
+replace github.com/sagernet/sing-tun => github.com/getlantern/sing-tun v0.9.6-lantern
 
 // sing-box/sing-tun/tailscale need gvisor's v0.0.0-20260727.0-sing-box-mod.1
 // API (WritePacketDirect, the new udp.NewForwarder signature). That tag's first
@@ -59,7 +61,7 @@ require (
 	github.com/getlantern/common v1.2.1-0.20261125180934-59abaebf5feb
 	github.com/getlantern/lantern-box v0.0.252
 	github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9
-	github.com/getlantern/radiance v0.0.0-20261201190958-286d40fc7b19
+	github.com/getlantern/radiance v0.0.0-20261201210957-5332deee7f75
 	github.com/sagernet/gvisor v0.0.0-20250325023245-7a9c0f5725fb
 	github.com/sagernet/sing-box v1.14.2
 	github.com/sagernet/sing-tun v0.9.6-0.20260924001923-ddaa4ca25e3b

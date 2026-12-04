@@ -990,8 +990,11 @@ msgstr "निजी सर्वर"
 msgid "fastest_server"
 msgstr "सबसे तेज़ सर्वर"
 
-msgid "latency_testing"
-msgstr "परीक्षण हो रहा है…"
+msgid "latency_untested"
+msgstr "अभी तक जाँच नहीं हुई"
+
+msgid "latency_check_failed"
+msgstr "पिछली जाँच विफल रही"
 
 msgid "latency_unreachable"
 msgstr "पहुँच से बाहर"
@@ -2516,7 +2519,10 @@ msgid "unreachable_server_connect_anyway"
 msgstr "फिर भी कनेक्ट करें"
 
 msgid "pinned_server_unreachable"
-msgstr "आपके नेटवर्क से %s तक पहुंचना संभव नहीं लगता। कोई दूसरी लोकेशन चुनने के लिए टैप करें।"
+msgstr "लगता है कि आपके नेटवर्क से %s तक नहीं पहुंचा जा सकता।"
+
+msgid "use_smart_location"
+msgstr "स्मार्ट लोकेशन इस्तेमाल करें"
 
 msgid "proxyless"
 msgstr "पहले सीधे कोशिश करें"
@@ -2631,3 +2637,60 @@ msgstr "आस-पास के डिवाइस का एक्सेस ब
 
 msgid "local_network_denied_body"
 msgstr "Lantern कनेक्ट करने के लिए सेटिंग्स खोलें, अनुमतियां चुनें और आस-पास के डिवाइस की अनुमति दें।"
+
+msgid "introductory_offer"
+msgstr "शुरुआती ऑफ़र"
+
+msgid "introductory_offer_percent"
+msgstr "शुरुआती ऑफ़र: %s की छूट!"
+
+msgid "offer_first_day"
+msgstr "पहला दिन"
+
+msgid "offer_first_week"
+msgstr "पहला हफ़्ता"
+
+msgid "offer_first_month"
+msgstr "पहला महीना"
+
+msgid "offer_first_year"
+msgstr "पहला साल"
+
+msgid "offer_first_term"
+msgstr "पहले %s"
+
+msgid "offer_day_count"
+msgstr "%s दिन"
+
+msgid "offer_days_count"
+msgstr "%s दिन"
+
+msgid "offer_week_count"
+msgstr "%s सप्ताह"
+
+msgid "offer_weeks_count"
+msgstr "%s सप्ताह"
+
+msgid "offer_year_count"
+msgstr "%s वर्ष"
+
+msgid "offer_years_count"
+msgstr "%s वर्ष"
+
+msgid "price_per_day"
+msgstr "%s/दिन"
+
+msgid "price_per_week"
+msgstr "%s/सप्ताह"
+
+msgid "price_per_year"
+msgstr "%s/वर्ष"
+
+msgid "offer_price_every"
+msgstr "%s हर %s"
+
+msgid "offer_price_for"
+msgstr "%s, अवधि %s"
+
+msgid "offer_then"
+msgstr "%s, फिर %s"
