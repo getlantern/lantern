@@ -1049,8 +1049,8 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
         concurrency = self.jobs["upload-gitlab"]["concurrency"]
         self.assertEqual(concurrency["group"], "upload-gitlab")
         self.assertIs(concurrency["cancel-in-progress"], False)
-        # Without a queue, a third upload would replace the pending one.
-        self.assertEqual(concurrency["queue"], "max")
+        # The pinned actionlint, which gates releases, rejects `queue`.
+        self.assertNotIn("queue", concurrency)
 
     def test_release_tooling_tests_run_on_pull_requests(self) -> None:
         # Preflight and PR checks share one test list so they cannot drift.
