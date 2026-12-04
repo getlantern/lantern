@@ -381,6 +381,7 @@ class ConfirmEmail extends _i49.PageRouteInfo<ConfirmEmailArgs> {
     required String email,
     String? password,
     _i51.AuthFlow authFlow = _i51.AuthFlow.signUp,
+    _i51.AuthFlow resumeFlow = _i51.AuthFlow.bindLegacyEmail,
     String licenseKey = '',
     List<_i49.PageRouteInfo>? children,
   }) : super(
@@ -390,6 +391,7 @@ class ConfirmEmail extends _i49.PageRouteInfo<ConfirmEmailArgs> {
            email: email,
            password: password,
            authFlow: authFlow,
+           resumeFlow: resumeFlow,
            licenseKey: licenseKey,
          ),
          initialChildren: children,
@@ -406,6 +408,7 @@ class ConfirmEmail extends _i49.PageRouteInfo<ConfirmEmailArgs> {
         email: args.email,
         password: args.password,
         authFlow: args.authFlow,
+        resumeFlow: args.resumeFlow,
         licenseKey: args.licenseKey,
       );
     },
@@ -418,6 +421,7 @@ class ConfirmEmailArgs {
     required this.email,
     this.password,
     this.authFlow = _i51.AuthFlow.signUp,
+    this.resumeFlow = _i51.AuthFlow.bindLegacyEmail,
     this.licenseKey = '',
   });
 
@@ -429,11 +433,13 @@ class ConfirmEmailArgs {
 
   final _i51.AuthFlow authFlow;
 
+  final _i51.AuthFlow resumeFlow;
+
   final String licenseKey;
 
   @override
   String toString() {
-    return 'ConfirmEmailArgs{key: $key, email: $email, password: $password, authFlow: $authFlow, licenseKey: $licenseKey}';
+    return 'ConfirmEmailArgs{key: $key, email: $email, password: $password, authFlow: $authFlow, resumeFlow: $resumeFlow, licenseKey: $licenseKey}';
   }
 
   @override
@@ -444,6 +450,7 @@ class ConfirmEmailArgs {
         email == other.email &&
         password == other.password &&
         authFlow == other.authFlow &&
+        resumeFlow == other.resumeFlow &&
         licenseKey == other.licenseKey;
   }
 
@@ -453,6 +460,7 @@ class ConfirmEmailArgs {
       email.hashCode ^
       password.hashCode ^
       authFlow.hashCode ^
+      resumeFlow.hashCode ^
       licenseKey.hashCode;
 }
 
@@ -464,6 +472,8 @@ class CreatePassword extends _i49.PageRouteInfo<CreatePasswordArgs> {
     required String email,
     required _i51.AuthFlow authFlow,
     required String code,
+    _i51.AuthFlow resumeFlow = _i51.AuthFlow.bindLegacyEmail,
+    String licenseKey = '',
     List<_i49.PageRouteInfo>? children,
   }) : super(
          CreatePassword.name,
@@ -472,6 +482,8 @@ class CreatePassword extends _i49.PageRouteInfo<CreatePasswordArgs> {
            email: email,
            authFlow: authFlow,
            code: code,
+           resumeFlow: resumeFlow,
+           licenseKey: licenseKey,
          ),
          initialChildren: children,
        );
@@ -487,6 +499,8 @@ class CreatePassword extends _i49.PageRouteInfo<CreatePasswordArgs> {
         email: args.email,
         authFlow: args.authFlow,
         code: args.code,
+        resumeFlow: args.resumeFlow,
+        licenseKey: args.licenseKey,
       );
     },
   );
@@ -498,6 +512,8 @@ class CreatePasswordArgs {
     required this.email,
     required this.authFlow,
     required this.code,
+    this.resumeFlow = _i51.AuthFlow.bindLegacyEmail,
+    this.licenseKey = '',
   });
 
   final _i50.Key? key;
@@ -508,9 +524,13 @@ class CreatePasswordArgs {
 
   final String code;
 
+  final _i51.AuthFlow resumeFlow;
+
+  final String licenseKey;
+
   @override
   String toString() {
-    return 'CreatePasswordArgs{key: $key, email: $email, authFlow: $authFlow, code: $code}';
+    return 'CreatePasswordArgs{key: $key, email: $email, authFlow: $authFlow, code: $code, resumeFlow: $resumeFlow, licenseKey: $licenseKey}';
   }
 
   @override
@@ -520,12 +540,19 @@ class CreatePasswordArgs {
     return key == other.key &&
         email == other.email &&
         authFlow == other.authFlow &&
-        code == other.code;
+        code == other.code &&
+        resumeFlow == other.resumeFlow &&
+        licenseKey == other.licenseKey;
   }
 
   @override
   int get hashCode =>
-      key.hashCode ^ email.hashCode ^ authFlow.hashCode ^ code.hashCode;
+      key.hashCode ^
+      email.hashCode ^
+      authFlow.hashCode ^
+      code.hashCode ^
+      resumeFlow.hashCode ^
+      licenseKey.hashCode;
 }
 
 /// generated route for

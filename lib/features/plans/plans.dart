@@ -624,9 +624,14 @@ class _PlansState extends ConsumerState<Plans>
     );
   }
 
+  String get _checkoutEmail {
+    final user = ref.read(homeProvider).value?.legacyUserData;
+    return user != null && user.hasUsableEmail ? user.email : '';
+  }
+
   void _openProLicense() {
     final appSetting = ref.read(appSettingProvider);
-    final email = ref.read(userEmailProvider);
+    final email = _checkoutEmail;
     if (appSetting.userLoggedIn && email.isNotEmpty) {
       appRouter.push(LanternProLicense(email: email, code: ''));
       return;
@@ -747,9 +752,11 @@ class _PlansState extends ConsumerState<Plans>
 
     final appSetting = ref.read(appSettingProvider);
     final isPro = ref.read(isUserProProvider);
+    final needsEmailBinding =
+        ref.read(homeProvider).value?.hasLegacyPlaceholderEmail ?? false;
 
-    /// Pro user coming to renew — send directly to payment screen by platform
-    if (appSetting.userLoggedIn && isPro) {
+    // A legacy Pro account can renew before the client marks it as logged in.
+    if (isPro && (appSetting.userLoggedIn || needsEmailBinding)) {
       appLogger.info('Pro user renewal flow, routing by platform');
       _renewalFlowByPlatform(userSelectedPlan);
       return;
@@ -799,9 +806,7 @@ class _PlansState extends ConsumerState<Plans>
   }
 
   void _pushRenewalPaymentScreen() {
-    final email = ref.read(userEmailProvider);
-    // Sometime pro user can have empty email, (ex v7 or v8 users)
-    // if email is empty then ask user for email-
+    final email = _checkoutEmail;
     if (email.isEmpty) {
       appRouter.push(AddEmail(authFlow: AuthFlow.renewSubscription));
       return;
@@ -886,7 +891,7 @@ class _PlansState extends ConsumerState<Plans>
 
   void signUpFlow() {
     final appSetting = ref.read(appSettingProvider);
-    final email = ref.read(userEmailProvider);
+    final email = _checkoutEmail;
     if (appSetting.userLoggedIn && email.isNotEmpty) {
       /// User is logged in but not pro — account created but purchase not completed or plan expired
       appRouter.push(

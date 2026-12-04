@@ -191,11 +191,8 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     final isAndroidSideload = isAndroid && !isStoreVersion();
     appLogger.info('User initiated purchase with provider: ${provider.method}');
 
-    /// THIS SHOULD NOT HAPPEN AT ALL
-    /// this is a sanity check to make sure that the user is not trying to pay
-    /// DO not fail payment ask user for email again
-    if (email.trim().isEmpty) {
-      appLogger.warning('Checkout opened without an email');
+    if (email.trim().isEmpty || isLegacyPlaceholderEmail(email)) {
+      appLogger.warning('Checkout opened without a usable email');
       appRouter.replace(
         AddEmail(
           authFlow: authFlow == AuthFlow.renewSubscription
@@ -665,6 +662,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
         // TODO: Handle this case.
         throw UnimplementedError('reset password flow should not reach here');
       case AuthFlow.changeEmail:
+      case AuthFlow.bindLegacyEmail:
         // TODO: Handle this case.
         throw UnimplementedError('change email flow should not reach here');
       case AuthFlow.renewSubscription:

@@ -202,6 +202,33 @@ class LanternBindings {
   late final _clearTunnelCache = _clearTunnelCachePtr
       .asFunction<ffi.Pointer<ffi.Char> Function()>();
 
+  ffi.Pointer<ffi.Char> completeBindLegacyEmail(
+    ffi.Pointer<ffi.Char> _email,
+    ffi.Pointer<ffi.Char> _password,
+    ffi.Pointer<ffi.Char> _code,
+  ) {
+    return _completeBindLegacyEmail(_email, _password, _code);
+  }
+
+  late final _completeBindLegacyEmailPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+          )
+        >
+      >('completeBindLegacyEmail');
+  late final _completeBindLegacyEmail = _completeBindLegacyEmailPtr
+      .asFunction<
+        ffi.Pointer<ffi.Char> Function(
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Char>,
+        )
+      >();
+
   ffi.Pointer<ffi.Char> completeChangeEmail(
     ffi.Pointer<ffi.Char> _newEmail,
     ffi.Pointer<ffi.Char> _password,
@@ -1269,6 +1296,19 @@ class LanternBindings {
           ffi.Pointer<ffi.Char>,
         )
       >();
+
+  ffi.Pointer<ffi.Char> startBindLegacyEmail(ffi.Pointer<ffi.Char> _email) {
+    return _startBindLegacyEmail(_email);
+  }
+
+  late final _startBindLegacyEmailPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(ffi.Pointer<ffi.Char>)
+        >
+      >('startBindLegacyEmail');
+  late final _startBindLegacyEmail = _startBindLegacyEmailPtr
+      .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<ffi.Char>)>();
 
   ffi.Pointer<ffi.Char> startChangeEmail(
     ffi.Pointer<ffi.Char> _newEmail,
