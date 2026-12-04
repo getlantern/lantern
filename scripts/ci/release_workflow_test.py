@@ -917,8 +917,8 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
                 self.assertIn("GitLab project 123", result.stderr)
                 self.assertFalse([call for call in self.gitlab_calls("POST") if call[1] == "/projects/123/releases"])
 
-    PRODUCTION_LIST = "GET /projects/123/packages?package_type=generic&package_name=lantern&per_page=100"
-    BETA_LIST = "GET /projects/123/packages?package_type=generic&package_name=lantern-beta&per_page=100"
+    PRODUCTION_LIST = "GET /projects/123/packages?package_type=generic&package_name=lantern&per_page=100&page=1"
+    BETA_LIST = "GET /projects/123/packages?package_type=generic&package_name=lantern-beta&per_page=100&page=1"
 
     def packages(self, *entries: tuple[int, str, str]) -> list:
         return [[200, json.dumps([{"id": i, "name": n, "version": v} for i, n, v in entries])]]
@@ -975,6 +975,45 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
         }, GITLAB_KEEP_RELEASES="1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(self.gitlab_calls("DELETE")), 2)
+
+    def test_gitlab_prune_keeps_the_release_behind_latest(self) -> None:
+        self.write_installers("lantern-installer.dmg")
+        result = self.run_gitlab_upload(platforms="macos", version="10.0.4", responses={
+            # Three newer partial releases must not push out the last full one.
+            self.PRODUCTION_LIST: self.packages(
+                (1, "lantern", "10.0.1"), (2, "lantern", "10.0.2"),
+                (3, "lantern", "10.0.3"), (4, "lantern", "10.0.4"),
+            ),
+            "GET /projects/123/releases?per_page=1": [[200, '[{"tag_name":"v10.0.1"}]']],
+        })
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.gitlab_calls("DELETE"), [])
+
+    def test_gitlab_prune_reads_every_page(self) -> None:
+        self.write_installers("lantern-installer.dmg")
+        betas = [(100 + i, "lantern-beta", f"10.0.9-beta.{i}") for i in range(100)]
+        result = self.run_gitlab_upload(platforms="macos", version="10.0.5", responses={
+            self.PRODUCTION_LIST: self.packages(*betas),
+            self.PRODUCTION_LIST.removesuffix("&page=1") + "&page=2": self.packages(
+                (1, "lantern", "10.0.4"), (4, "lantern", "10.0.5"),
+            ),
+        }, GITLAB_KEEP_RELEASES="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("/projects/123/packages/1", [call[1] for call in self.gitlab_calls("DELETE")])
+
+    def test_gitlab_compares_against_the_file_gitlab_serves(self) -> None:
+        self.write_installers("lantern-installer.dmg")
+        checksum = hashlib.sha256(b"installer").hexdigest()
+        result = self.run_gitlab_upload(platforms="macos", responses={
+            self.PACKAGES: [[200, '[{"id":7}]']],
+            # GitLab serves the newest upload of a name, here a rebuild.
+            self.PACKAGE_FILES: [[200, json.dumps([
+                {"id": 1, "file_name": "lantern-installer.dmg", "file_sha256": checksum},
+                {"id": 2, "file_name": "lantern-installer.dmg", "file_sha256": "0" * 64},
+            ])]],
+        })
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.gitlab_calls("PUT")), 1)
 
     def test_gitlab_upload_waits_for_verified_production_or_beta(self) -> None:
         job = self.jobs["upload-gitlab"]

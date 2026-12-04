@@ -159,7 +159,8 @@ artifact_path() {
   return 1
 }
 
-# existing_files prints "<name> <sha256>" for files already in this package.
+# existing_files prints "<name> <sha256>" for the file GitLab serves under
+# each name: the newest upload, since rebuilds add duplicates.
 existing_files() {
   local packages id status=0
   packages="$(gitlab_api GET "${PROJECT_PATH}/packages?package_type=generic&package_name=${PACKAGE}&package_version=${VERSION}")" ||
@@ -168,7 +169,8 @@ existing_files() {
   [[ "$status" -ne 0 ]] && return "$status"
   for id in $(jq -r '.[].id' <<<"$packages"); do
     gitlab_api GET "${PROJECT_PATH}/packages/${id}/package_files?per_page=100" |
-      jq -r '.[] | "\(.file_name) \(.file_sha256)"' || return 1
+      jq -r 'group_by(.file_name)[] | max_by(.id) | "\(.file_name) \(.file_sha256)"' ||
+      return 1
   done
 }
 
@@ -276,12 +278,18 @@ publish_release() {
 # package_versions prints "<id> <version>" for every version of a package.
 # GitLab matches package_name loosely, so filter on the exact name.
 package_versions() {
-  local name="$1" packages status=0
-  packages="$(gitlab_api GET "${PROJECT_PATH}/packages?package_type=generic&package_name=${name}&per_page=100")" ||
-    status=$?
-  [[ "$status" -eq 4 ]] && return 0
-  [[ "$status" -ne 0 ]] && return "$status"
-  jq -r --arg name "$name" '.[] | select(.name == $name) | "\(.id) \(.version)"' <<<"$packages"
+  local name="$1" packages status page=1
+  while true; do
+    status=0
+    packages="$(gitlab_api GET \
+      "${PROJECT_PATH}/packages?package_type=generic&package_name=${name}&per_page=100&page=${page}")" ||
+      status=$?
+    [[ "$status" -eq 4 ]] && return 0
+    [[ "$status" -ne 0 ]] && return "$status"
+    jq -r --arg name "$name" '.[] | select(.name == $name) | "\(.id) \(.version)"' <<<"$packages"
+    [[ "$(jq length <<<"$packages")" -lt 100 ]] && return 0
+    page=$(( page + 1 ))
+  done
 }
 
 # newer reports whether version $1 sorts after version $2.
@@ -299,12 +307,19 @@ delete_package() {
 # prune keeps the newest GITLAB_KEEP_RELEASES production versions and only
 # betas whose base version is newer than the newest production version.
 prune() {
-  local production betas current id version status
+  local production betas current latest id version status
   production="$(package_versions lantern | sort -k2 -V -r)"
   [[ -z "$production" ]] && return 0
   current="$(head -1 <<<"$production" | cut -d' ' -f2)"
+  # Partial releases still use retention slots, so never prune the
+  # release that the permalink/latest downloads resolve through.
+  status=0
+  latest="$(gitlab_api GET "${PROJECT_PATH}/releases?per_page=1")" || status=$?
+  [[ "$status" -ne 0 && "$status" -ne 4 ]] && return "$status"
+  latest="$(jq -r '.[0].tag_name // empty' <<<"${latest:-[]}")"
 
   while read -r id version; do
+    [[ "v${version}" == "$latest" ]] && continue
     # Partial releases never got a GitLab release, and GitLab answers a
     # DELETE of a missing release with 403, so check that it exists first.
     status=0
