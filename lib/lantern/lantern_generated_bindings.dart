@@ -946,6 +946,30 @@ class LanternBindings {
   late final _removeDevice = _removeDevicePtr
       .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<ffi.Char>)>();
 
+  ffi.Pointer<ffi.Char> removeDeviceForLogin(
+    ffi.Pointer<ffi.Char> deviceID,
+    ffi.Pointer<ffi.Char> authorizationJSON,
+  ) {
+    return _removeDeviceForLogin(deviceID, authorizationJSON);
+  }
+
+  late final _removeDeviceForLoginPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+          )
+        >
+      >('removeDeviceForLogin');
+  late final _removeDeviceForLogin = _removeDeviceForLoginPtr
+      .asFunction<
+        ffi.Pointer<ffi.Char> Function(
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Char>,
+        )
+      >();
+
   ffi.Pointer<ffi.Char> removeSplitTunnelItem(
     ffi.Pointer<ffi.Char> filterTypeC,
     ffi.Pointer<ffi.Char> itemC,

@@ -1,3 +1,5 @@
+import 'package:lantern/core/models/user.dart';
+
 import 'auth_smoke_credentials.dart';
 
 /// Roster for the auth smoke suite.
@@ -24,6 +26,33 @@ const signUpExistsSmokeEmail =
 const recoverySmokeEmail = 'recovery_smoke@${AuthSmokeCredentials.domain}';
 const deleteSmokeEmail = 'delete_smoke@${AuthSmokeCredentials.domain}';
 const proSmokeEmail = 'pro_smoke@${AuthSmokeCredentials.domain}';
+
+/// The free sign-in fixture is reserved for disposable E2E sessions. The
+/// server's creation timestamp records enrollment, not activity. Give each
+/// enrollment a full day (well beyond a smoke run) and keep the provisioner's
+/// stable registration. Other accounts never participate in this cleanup.
+DeviceModel? expiredSignInEnrollment(
+  String email,
+  List<DeviceModel> devices,
+  DateTime now,
+) {
+  if (email != signInSmokeEmail) return null;
+  final cutoff =
+      now.subtract(const Duration(days: 1)).millisecondsSinceEpoch ~/ 1000;
+  // These fixtures first shipped in 2026. Exclude missing or malformed dates.
+  final earliestEnrollment = DateTime.utc(2026).millisecondsSinceEpoch ~/ 1000;
+  DeviceModel? oldest;
+  for (final device in devices) {
+    if (device.deviceId.trim().isEmpty ||
+        device.deviceId == 'smoke-accounts' ||
+        device.created < earliestEnrollment ||
+        device.created >= cutoff) {
+      continue;
+    }
+    if (oldest == null || device.created < oldest.created) oldest = device;
+  }
+  return oldest;
+}
 
 const signInSmokePassword = AuthSmokeCredentials.signInPassword;
 const recoverySmokePassword = AuthSmokeCredentials.recoveryPassword;

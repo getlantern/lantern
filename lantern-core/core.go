@@ -153,6 +153,7 @@ type User interface {
 	CompleteRecoveryByEmail(email, password, code string) error
 	DeleteAccount(email, password string) ([]byte, error)
 	RemoveDevice(deviceId string) (*account.LinkResponse, error)
+	RemoveDeviceForLogin(deviceID, authorizationJSON string) error
 	VerifyPassword(email, password string) error
 	StartChangeEmail(newEmail, password string) error
 	CompleteChangeEmail(email, password, code string) error
@@ -1311,6 +1312,16 @@ func (lc *LanternCore) DeleteAccount(email, password string) ([]byte, error) {
 
 func (lc *LanternCore) RemoveDevice(deviceID string) (*account.LinkResponse, error) {
 	return lc.client.RemoveDevice(lc.ctx, deviceID)
+}
+
+// RemoveDeviceForLogin uses the authorization supplied by the blocked login.
+func (lc *LanternCore) RemoveDeviceForLogin(deviceID, authorizationJSON string) error {
+	var auth account.DeviceLimitAuthorization
+	if err := json.Unmarshal([]byte(authorizationJSON), &auth); err != nil {
+		return errors.New("invalid device-limit authorization")
+	}
+	_, err := lc.client.RemoveDeviceForLogin(lc.ctx, deviceID, auth)
+	return err
 }
 
 func (lc *LanternCore) VerifyPassword(email, password string) error {

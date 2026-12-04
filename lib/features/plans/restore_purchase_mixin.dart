@@ -5,6 +5,7 @@ import 'package:lantern/core/models/user.dart';
 import 'package:lantern/core/services/app_purchase.dart';
 import 'package:lantern/core/services/injection_container.dart';
 import 'package:lantern/features/auth/device_limit_flow.dart';
+import 'package:lantern/features/auth/provider/auth_notifier.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
 import 'package:lantern/features/plans/provider/payment_notifier.dart';
 
@@ -98,7 +99,7 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
         context: context,
         onPressed: () => appRouter.popUntilRoot(),
       );
-    });
+    }, removeDevice: ref.read(authProvider.notifier).deviceRemove);
   }
 
   void _showRestoreError(String message) {

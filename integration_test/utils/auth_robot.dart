@@ -1,13 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:lantern/core/common/app_buttons.dart';
 import 'package:lantern/core/extensions/ref.dart';
 import 'package:lantern/core/keys/app_keys.dart';
 import 'package:lantern/core/localization/i18n.dart';
+import 'package:lantern/core/models/user.dart';
+import 'package:lantern/features/auth/device_limit_reached.dart';
 import 'package:lantern/features/home/provider/app_setting_notifier.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
 import 'package:lantern/lantern/lantern_service_notifier.dart';
 
+import '../auth/auth_smoke_env.dart';
 import 'app_robot.dart';
 import 'widget_wait_utils.dart';
 
@@ -58,15 +62,15 @@ class AuthRobot {
     if (isSignedIn) {
       final email = signedInEmail;
       e2eLog('Baseline: signing out $email');
-      if (email.isNotEmpty) {
-        final result = await container
-            .read(lanternServiceProvider)
-            .logout(email);
-        result.fold(
-          (failure) => e2eLog('Baseline logout failed: ${failure.error}'),
-          (_) {},
-        );
+      if (email.isEmpty) {
+        fail('Cannot release a signed-in fixture without its email');
       }
+      final result = await container.read(lanternServiceProvider).logout(email);
+      result.fold(
+        (failure) =>
+            fail('Fixture logout failed: ${failure.localizedErrorMessage}'),
+        (_) {},
+      );
       container.read(homeProvider.notifier).clearLogoutData();
     }
     // Always return to root so a scenario (or its failure) can't leave stale
@@ -74,15 +78,28 @@ class AuthRobot {
     await app.resetToRoot();
   }
 
-  /// [ensureSignedOut] for `finally` blocks: never throws, so a cleanup
-  /// hiccup cannot mask the scenario's real failure. The next scenario's
-  /// opening [ensureSignedOut] still enforces the baseline loudly.
-  Future<void> tryEnsureSignedOut() async {
+  /// Cleanup errors fail a passing scenario. If the scenario itself failed,
+  /// preserve that failure and separately report any issue releasing its slot.
+  Future<void> withSignedOutBaseline(Future<void> Function() scenario) async {
+    await ensureSignedOut();
+    await _runWithCleanup(scenario, ensureSignedOut);
+  }
+
+  Future<void> _runWithCleanup(
+    Future<void> Function() scenario,
+    Future<void> Function() cleanup,
+  ) async {
     try {
-      await ensureSignedOut();
-    } catch (error) {
-      e2eLog('Cleanup sign-out failed (ignored): $error');
+      await scenario();
+    } catch (_) {
+      try {
+        await cleanup();
+      } catch (error) {
+        e2eLog('Fixture cleanup after failed scenario: $error');
+      }
+      rethrow;
     }
+    await cleanup();
   }
 
   // --- Sign-in --------------------------------------------------------------
@@ -137,17 +154,146 @@ class AuthRobot {
   /// has popped back to home.
   Future<void> signIn({required String email, required String password}) async {
     e2eLog('Signing in as $email');
-    await openSignInScreen();
-    await submitSignInEmail(email);
-    await submitSignInPassword(password);
-    await waitForSignedIn();
+    // The free fixture can hit its limit after interrupted CI runs. Capture
+    // the anonymous session locally so we can check cancellation if it does.
+    final before = email == signInSmokeEmail ? await _nativeUser() : null;
+    await _submitLogin(email, password);
+    await _waitForSignedIn(email, password, before);
     e2eLog('Signed in as $email');
   }
 
-  Future<void> waitForSignedIn({Duration timeout = _networkTimeout}) async {
-    final end = DateTime.now().add(timeout);
+  Future<void> _submitLogin(String email, String password) async {
+    await openSignInScreen();
+    await submitSignInEmail(email);
+    await submitSignInPassword(password);
+  }
+
+  Future<UserResponseModel> _nativeUser() async {
+    final result = await container.read(lanternServiceProvider).getUserData();
+    return result.fold(
+      (failure) => fail(
+        'Could not read native account: ${failure.localizedErrorMessage}',
+      ),
+      (user) => user,
+    );
+  }
+
+  Future<void> _checkCancelledSignUp(UserResponseModel before) async {
+    await app.tap(
+      find.text('cancel_sign_in'.i18n),
+      name: 'Cancel device-limit sign-in',
+    );
+    await app.waitForHomeReady();
+    final after = await _nativeUser();
+    expect(isSignedIn, isFalse);
+    expect(
+      !before.success &&
+          before.legacyUserData.email.isEmpty &&
+          before.legacyID > 0 &&
+          before.legacyToken.isNotEmpty,
+      isTrue,
+      reason: 'No anonymous session is available for sign-up',
+    );
+    expect(
+      before.legacyID == after.legacyID &&
+          before.legacyToken == after.legacyToken,
+      isTrue,
+      reason: 'Cancelling the blocked sign-in replaced the anonymous identity',
+    );
+
+    await withSignUpFixture(() async {
+      await enterOtp(authSmokeOtp);
+      await waitForPaymentMethodScreen();
+      e2eLog(
+        'Sign-up verified OTP and reached payment methods after cancelling device-limit sign-in',
+      );
+    });
+    await app.resetToRoot();
+  }
+
+  /// Signup registers this device before Flutter has a signed-in session.
+  Future<void> withSignUpFixture(Future<void> Function() checkOtp) async {
+    await openSignUpEmailScreen();
+    var reachedOtp = false;
+    await _runWithCleanup(
+      () async {
+        final previousSnackBars = find.byType(SnackBar).evaluate().toSet();
+        final recoveryError = find.byElementPredicate(
+          (element) =>
+              element.widget is SnackBar &&
+              !previousSnackBars.contains(element),
+        );
+        await submitSignUpEmail(signUpSmokeEmail);
+        await waitForConfirmEmailScreen(
+          email: signUpSmokeEmail,
+          recoveryError: recoveryError,
+        );
+        reachedOtp = true;
+        await checkOtp();
+      },
+      () async {
+        // Signup and recovery-start are two requests. If the second fails, only
+        // release the device if the server confirms it belongs to this fixture.
+        if (!reachedOtp) {
+          final result = await container
+              .read(lanternServiceProvider)
+              .fetchUserData();
+          final user = result.fold(
+            (failure) => fail(
+              'Could not verify signup fixture for cleanup: ${failure.localizedErrorMessage}',
+            ),
+            (user) => user,
+          );
+          if (user.legacyUserData.email.toLowerCase() !=
+              signUpSmokeEmail.toLowerCase()) {
+            return;
+          }
+        }
+        await _releaseSignUpFixture();
+      },
+    );
+  }
+
+  Future<void> _releaseSignUpFixture() async {
+    final service = container.read(lanternServiceProvider);
+    final registered = await _nativeUser();
+    final logout = await service.logout(signUpSmokeEmail);
+    logout.fold(
+      (failure) => fail(
+        'Signup fixture logout failed: ${failure.localizedErrorMessage}',
+      ),
+      (_) {},
+    );
+    final anonymous = await _nativeUser();
+    expect(
+      !anonymous.success &&
+          anonymous.legacyUserData.email.isEmpty &&
+          anonymous.legacyID > 0 &&
+          anonymous.legacyID != registered.legacyID &&
+          anonymous.legacyToken.isNotEmpty &&
+          anonymous.legacyToken != registered.legacyToken,
+      isTrue,
+      reason:
+          'Signup fixture logout did not restore a fresh anonymous identity',
+    );
+  }
+
+  Future<void> _waitForSignedIn(
+    String email,
+    String password,
+    UserResponseModel? before,
+  ) async {
+    var end = DateTime.now().add(_networkTimeout);
+    Element? removing;
+    final limitScreen = find.byType(DeviceLimitReached);
     while (DateTime.now().isBefore(end)) {
       await tester.pump(const Duration(milliseconds: 200));
+      if (removing?.mounted == true) {
+        if (find.byType(SnackBar).evaluate().isNotEmpty) {
+          fail('Unable to release a device on $email');
+        }
+        continue;
+      }
       if (isSignedIn && app.homeScreen.evaluate().isNotEmpty) {
         return;
       }
@@ -156,19 +302,51 @@ class AuthRobot {
       if (find.text('error'.i18n).evaluate().isNotEmpty) {
         fail('Sign-in failed with an error dialog: ${_dialogText()}');
       }
+      if (limitScreen.evaluate().isNotEmpty) {
+        if (before != null) {
+          await _checkCancelledSignUp(before);
+          before = null;
+          await _submitLogin(email, password);
+          end = DateTime.now().add(_networkTimeout);
+          continue;
+        }
+        final devices = tester.widget<DeviceLimitReached>(limitScreen).devices;
+        final stale = expiredSignInEnrollment(email, devices, DateTime.now());
+        if (removing != null || stale == null) {
+          fail(
+            'Device limit reached for $email; no slot can be reclaimed safely.',
+          );
+        }
+        removing = limitScreen.evaluate().single;
+        e2eLog('Releasing one expired free smoke fixture enrollment');
+        await app.tap(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is AppRadioButton<DeviceModel> &&
+                widget.value.deviceId == stale.deviceId,
+          ),
+          name: 'Expired fixture device',
+        );
+        await app.tap(
+          find.text('remove_device_and_sign_in'.i18n),
+          name: 'Remove fixture device and sign in',
+          settle: false,
+        );
+        end = DateTime.now().add(_networkTimeout);
+      }
     }
     fail(
-      'Not signed in after $timeout. '
+      'Not signed in after $_networkTimeout. '
       'Visible keys: ${app.visibleKeys().join(', ')}',
     );
   }
 
   /// All text currently inside the open dialog, for failure messages.
-  String _dialogText() {
+  String _dialogText([Finder? surface]) {
     final texts = tester
         .widgetList<Text>(
           find.descendant(
-            of: find.byType(AlertDialog),
+            of: surface ?? find.byType(AlertDialog),
             matching: find.byType(Text),
           ),
         )
@@ -314,13 +492,24 @@ class AuthRobot {
   /// [email] — the screen shows the target address, and asserting it guards
   /// against the flow being silently rerouted to another account (e.g. the
   /// registered-anonymous-account forgot-password branch in AddEmail).
-  Future<void> waitForConfirmEmailScreen({required String email}) async {
-    await WidgetWaitUtils.waitForFinder(
+  Future<void> waitForConfirmEmailScreen({
+    required String email,
+    Finder? recoveryError,
+  }) async {
+    final otp = find.byKey(AuthKeys.confirmEmailCodeField);
+    await WidgetWaitUtils.waitForAnyFinder(
       tester,
-      find.byKey(AuthKeys.confirmEmailCodeField),
+      [otp, find.byType(AlertDialog), ?recoveryError],
       timeout: _networkTimeout,
       reason: 'Confirm-email screen did not open',
     );
+    if (otp.evaluate().isEmpty) {
+      final surface =
+          recoveryError != null && recoveryError.evaluate().isNotEmpty
+          ? recoveryError
+          : null;
+      fail('Unable to reach OTP confirmation: ${_dialogText(surface)}');
+    }
     expect(
       find.textContaining(email, findRichText: true),
       findsWidgets,
