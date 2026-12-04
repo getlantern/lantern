@@ -10,21 +10,30 @@ void main() {
   DeviceModel device(String id, int created) =>
       DeviceModel(deviceId: id, name: id, created: created);
 
-  test('reclaims only the oldest expired free fixture enrollment', () {
-    final oldest = device('oldest', seconds - 3 * day);
-    final devices = [
-      device('smoke-accounts', seconds - 5 * day),
-      device(' ', seconds - 4 * day),
-      device('next', seconds - 2 * day),
-      oldest,
-    ];
-    expect(expiredSignInEnrollment(signInSmokeEmail, devices, now), oldest);
-    expect(expiredSignInEnrollment(proSmokeEmail, devices, now), isNull);
-    expect(
-      expiredSignInEnrollment('ordinary@example.com', devices, now),
-      isNull,
-    );
-  });
+  test(
+    'reclaims only the oldest expired free sign-in or deletion enrollment',
+    () {
+      final oldest = device('oldest', seconds - 3 * day);
+      final devices = [
+        device('smoke-accounts', seconds - 5 * day),
+        device(' ', seconds - 4 * day),
+        device('next', seconds - 2 * day),
+        oldest,
+      ];
+      for (final email in [signInSmokeEmail, deleteSmokeEmail]) {
+        expect(expiredFixtureEnrollment(email, devices, now), oldest);
+      }
+      for (final email in [
+        proSmokeEmail,
+        recoverySmokeEmail,
+        signUpSmokeEmail,
+        signUpExistsSmokeEmail,
+        'ordinary@example.com',
+      ]) {
+        expect(expiredFixtureEnrollment(email, devices, now), isNull);
+      }
+    },
+  );
 
   test('preserves recent enrollments and ignores invalid timestamps', () {
     final devices = [
@@ -34,6 +43,8 @@ void main() {
       device('current', seconds),
       device('exact cutoff', seconds - day),
     ];
-    expect(expiredSignInEnrollment(signInSmokeEmail, devices, now), isNull);
+    for (final email in [signInSmokeEmail, deleteSmokeEmail]) {
+      expect(expiredFixtureEnrollment(email, devices, now), isNull);
+    }
   });
 }

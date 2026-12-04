@@ -311,14 +311,14 @@ class AuthRobot {
           continue;
         }
         final devices = tester.widget<DeviceLimitReached>(limitScreen).devices;
-        final stale = expiredSignInEnrollment(email, devices, DateTime.now());
+        final stale = expiredFixtureEnrollment(email, devices, DateTime.now());
         if (removing != null || stale == null) {
           fail(
             'Device limit reached for $email; no slot can be reclaimed safely.',
           );
         }
         removing = limitScreen.evaluate().single;
-        e2eLog('Releasing one expired free smoke fixture enrollment');
+        e2eLog('Releasing one expired device enrollment for $email');
         await app.tap(
           find.byWidgetPredicate(
             (widget) =>
