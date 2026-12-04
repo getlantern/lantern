@@ -49,8 +49,7 @@ void registerAuthSmokeTests() {
         await app.main();
         final appRobot = AppRobot(tester);
         final auth = AuthRobot(tester, appRobot);
-        await auth.ensureSignedOut();
-        try {
+        await auth.withSignedOutBaseline(() async {
           final service = auth.container.read(lanternServiceProvider);
           int? previousAccount;
           for (final account in [
@@ -118,34 +117,27 @@ void registerAuthSmokeTests() {
               isFalse,
             );
           }
-        } finally {
-          await auth.tryEnsureSignedOut();
-        }
+        });
       },
       timeout: const Timeout(Duration(minutes: 8)),
     );
 
-    testWidgets(
-      'sign in with a wrong password shows the backend error',
-      (tester) async {
-        if (await skipUnlessAuthSmokeDevice()) return;
-        final wrongPassword = wrongAuthSmokePassword;
-        await app.main();
-        final appRobot = AppRobot(tester);
-        final auth = AuthRobot(tester, appRobot);
-        await auth.ensureSignedOut();
-        try {
-          await auth.openSignInScreen();
-          await auth.submitSignInEmail(signInSmokeEmail);
-          await auth.submitSignInPassword(wrongPassword);
-          await auth.expectSignInErrorAndDismiss();
-          expect(auth.isSignedIn, isFalse);
-        } finally {
-          await auth.tryEnsureSignedOut();
-        }
-      },
-      timeout: const Timeout(Duration(minutes: 5)),
-    );
+    testWidgets('sign in with a wrong password shows the backend error', (
+      tester,
+    ) async {
+      if (await skipUnlessAuthSmokeDevice()) return;
+      final wrongPassword = wrongAuthSmokePassword;
+      await app.main();
+      final appRobot = AppRobot(tester);
+      final auth = AuthRobot(tester, appRobot);
+      await auth.withSignedOutBaseline(() async {
+        await auth.openSignInScreen();
+        await auth.submitSignInEmail(signInSmokeEmail);
+        await auth.submitSignInPassword(wrongPassword);
+        await auth.expectSignInErrorAndDismiss();
+        expect(auth.isSignedIn, isFalse);
+      });
+    }, timeout: const Timeout(Duration(minutes: 5)));
 
     testWidgets(
       'sign up reaches the payment-method screen via OTP and backs out',
@@ -154,64 +146,52 @@ void registerAuthSmokeTests() {
         await app.main();
         final appRobot = AppRobot(tester);
         final auth = AuthRobot(tester, appRobot);
-        await auth.ensureSignedOut();
-        try {
-          await auth.openSignUpEmailScreen();
-          await auth.submitSignUpEmail(signUpSmokeEmail);
-          await auth.waitForConfirmEmailScreen(email: signUpSmokeEmail);
+        await auth.withSignedOutBaseline(() async {
+          await auth.withSignUpFixture(() async {
+            // Wrong OTP first: the confirm-email screen must reject it and
+            // stay put.
+            await auth.enterOtp(authSmokeWrongOtp);
+            await auth.expectInvalidOtpErrorAndClear();
 
-          // Wrong OTP first: the confirm-email screen must reject it and
-          // stay put.
-          await auth.enterOtp(authSmokeWrongOtp);
-          await auth.expectInvalidOtpErrorAndClear();
+            await auth.enterOtp(authSmokeOtp);
+            await auth.waitForPaymentMethodScreen();
 
-          await auth.enterOtp(authSmokeOtp);
-          await auth.waitForPaymentMethodScreen();
-
-          // Back out without purchasing; no session should exist.
-          await appRobot.resetToRoot();
-          expect(auth.isSignedIn, isFalse);
-        } finally {
-          // No cleanup needed: signup_smoke@ is provisioned with
-          // allow_resignup, so the next run can sign up with it again.
-          await auth.tryEnsureSignedOut();
-        }
+            // Back out without purchasing; no session should exist.
+            await appRobot.resetToRoot();
+            expect(auth.isSignedIn, isFalse);
+          });
+        });
       },
       timeout: const Timeout(Duration(minutes: 6)),
     );
 
-    testWidgets(
-      'sign up with an existing account shows the exists error',
-      (tester) async {
-        if (await skipUnlessAuthSmokeDevice()) return;
-        await app.main();
-        final appRobot = AppRobot(tester);
-        final auth = AuthRobot(tester, appRobot);
-        await auth.ensureSignedOut();
-        try {
-          await auth.openSignUpEmailScreen();
-          await auth.submitSignUpEmail(signUpExistsSmokeEmail);
-          await auth.expectSignUpExistsErrorAndDismiss();
-          expect(auth.isSignedIn, isFalse);
-        } finally {
-          await auth.tryEnsureSignedOut();
-        }
-      },
-      timeout: const Timeout(Duration(minutes: 5)),
-    );
+    testWidgets('sign up with an existing account shows the exists error', (
+      tester,
+    ) async {
+      if (await skipUnlessAuthSmokeDevice()) return;
+      await app.main();
+      final appRobot = AppRobot(tester);
+      final auth = AuthRobot(tester, appRobot);
+      await auth.withSignedOutBaseline(() async {
+        await auth.openSignUpEmailScreen();
+        await auth.submitSignUpEmail(signUpExistsSmokeEmail);
+        await auth.expectSignUpExistsErrorAndDismiss();
+        expect(auth.isSignedIn, isFalse);
+      });
+    }, timeout: const Timeout(Duration(minutes: 5)));
 
-    testWidgets(
-      'password recovery resets and restores the password',
-      (tester) async {
-        if (await skipUnlessAuthSmokeDevice()) return;
-        final fixedPassword = recoverySmokePassword;
-        final tempPassword = tempAuthSmokePassword;
-        await app.main();
-        final appRobot = AppRobot(tester);
-        final auth = AuthRobot(tester, appRobot);
-        await auth.ensureSignedOut();
-        var passwordChanged = false;
-        try {
+    testWidgets('password recovery resets and restores the password', (
+      tester,
+    ) async {
+      if (await skipUnlessAuthSmokeDevice()) return;
+      final fixedPassword = recoverySmokePassword;
+      final tempPassword = tempAuthSmokePassword;
+      await app.main();
+      final appRobot = AppRobot(tester);
+      final auth = AuthRobot(tester, appRobot);
+      var passwordChanged = false;
+      try {
+        await auth.withSignedOutBaseline(() async {
           await auth.startRecoveryFromSignIn(recoverySmokeEmail);
 
           // Wrong OTP first on the recovery screen.
@@ -226,86 +206,63 @@ void registerAuthSmokeTests() {
           // The new password must actually work end to end.
           await auth.signIn(email: recoverySmokeEmail, password: tempPassword);
           expect(auth.isSignedIn, isTrue);
-        } finally {
-          await auth.tryEnsureSignedOut();
-          if (passwordChanged) {
-            // Restore the fixed password so the account is usable next run.
-            await auth.resetPasswordViaBackend(
-              email: recoverySmokeEmail,
-              otp: authSmokeOtp,
-              password: fixedPassword,
-            );
-          }
-        }
-      },
-      timeout: const Timeout(Duration(minutes: 8)),
-    );
-
-    testWidgets(
-      'account deletion clears the session and stays reusable',
-      (tester) async {
-        if (await skipUnlessAuthSmokeDevice()) return;
-        final password = deleteSmokePassword;
-        await app.main();
-        final appRobot = AppRobot(tester);
-        final auth = AuthRobot(tester, appRobot);
-        await auth.ensureSignedOut();
-        try {
-          await auth.signIn(email: deleteSmokeEmail, password: password);
-          await auth.deleteAccountViaUi(password);
-          expect(auth.isSignedIn, isFalse);
-          await appRobot.resetToRoot();
-
-          // delete_smoke@ is provisioned with skip_delete: the backend accepts
-          // the deletion (the client flow completes) but retains the account so
-          // the scenario is reusable next run. Verify that contract holds.
-          final login = await auth.container
-              .read(lanternServiceProvider)
-              .login(email: deleteSmokeEmail, password: password);
-          expect(
-            login.isRight(),
-            isTrue,
-            reason:
-                'delete_smoke@ should remain usable after deletion '
-                '(skip_delete roster contract)',
+        });
+      } finally {
+        if (passwordChanged) {
+          // Restore the fixed password so the account is usable next run.
+          await auth.resetPasswordViaBackend(
+            email: recoverySmokeEmail,
+            otp: authSmokeOtp,
+            password: fixedPassword,
           );
-        } finally {
-          await auth.tryEnsureSignedOut();
         }
-      },
-      timeout: const Timeout(Duration(minutes: 6)),
-    );
+      }
+    }, timeout: const Timeout(Duration(minutes: 8)));
 
-    testWidgets(
-      'pro account signs in with Pro entitlements',
-      (tester) async {
-        if (await skipUnlessAuthSmokeDevice()) return;
-        final password = proSmokePassword;
-        await app.main();
-        final appRobot = AppRobot(tester);
-        final auth = AuthRobot(tester, appRobot);
-        await auth.ensureSignedOut();
-        try {
-          await auth.signIn(email: proSmokeEmail, password: password);
-          expect(
-            auth.isPro,
-            isTrue,
-            reason: 'pro_smoke account did not come back as Pro',
-          );
+    testWidgets('account deletion clears the session and stays reusable', (
+      tester,
+    ) async {
+      if (await skipUnlessAuthSmokeDevice()) return;
+      final password = deleteSmokePassword;
+      await app.main();
+      final appRobot = AppRobot(tester);
+      final auth = AuthRobot(tester, appRobot);
+      await auth.withSignedOutBaseline(() async {
+        await auth.signIn(email: deleteSmokeEmail, password: password);
+        await auth.deleteAccountViaUi(password);
+        expect(auth.isSignedIn, isFalse);
+        await appRobot.resetToRoot();
 
-          // No upgrade prompt anywhere: Settings must not offer Upgrade to Pro.
-          expect(
-            await appRobot.openPlansIfFree(),
-            isFalse,
-            reason: 'Pro account still shows the Upgrade to Pro entry',
-          );
-          await appRobot.resetToRoot();
-        } finally {
-          await auth.tryEnsureSignedOut();
-        }
-      },
-      timeout: const Timeout(Duration(minutes: 5)),
-    );
+        // delete_smoke@ is provisioned with skip_delete: the backend accepts
+        // the deletion (the client flow completes) but retains the account so
+        // the scenario is reusable next run. Verify that contract holds.
+        await auth.signIn(email: deleteSmokeEmail, password: password);
+      });
+    }, timeout: const Timeout(Duration(minutes: 6)));
+
+    testWidgets('pro account signs in with Pro entitlements', (tester) async {
+      if (await skipUnlessAuthSmokeDevice()) return;
+      final password = proSmokePassword;
+      await app.main();
+      final appRobot = AppRobot(tester);
+      final auth = AuthRobot(tester, appRobot);
+      await auth.withSignedOutBaseline(() async {
+        await auth.signIn(email: proSmokeEmail, password: password);
+        expect(
+          auth.isPro,
+          isTrue,
+          reason: 'pro_smoke account did not come back as Pro',
+        );
+
+        // No upgrade prompt anywhere: Settings must not offer Upgrade to Pro.
+        expect(
+          await appRobot.openPlansIfFree(),
+          isFalse,
+          reason: 'Pro account still shows the Upgrade to Pro entry',
+        );
+        await appRobot.resetToRoot();
+      });
+    }, timeout: const Timeout(Duration(minutes: 5)));
   });
 }
 

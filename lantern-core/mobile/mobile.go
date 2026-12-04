@@ -851,6 +851,13 @@ func RemoveDevice(deviceId string) error {
 	})
 }
 
+// RemoveDeviceForLogin removes a device as part of a device-limited sign-in.
+func RemoveDeviceForLogin(deviceID, authorizationJSON string) error {
+	return withCore(func(c lanterncore.Core) error {
+		return c.RemoveDeviceForLogin(deviceID, authorizationJSON)
+	})
+}
+
 func ReferralAttachment(referralCode string) error {
 	return withCore(func(c lanterncore.Core) error {
 		ok, err := c.ReferralAttachment(referralCode)
