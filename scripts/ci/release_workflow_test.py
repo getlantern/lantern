@@ -1015,6 +1015,20 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(self.gitlab_calls("PUT")), 1)
 
+    def test_gitlab_ignores_files_pending_deletion(self) -> None:
+        self.write_installers("lantern-installer.dmg")
+        checksum = hashlib.sha256(b"installer").hexdigest()
+        result = self.run_gitlab_upload(platforms="macos", responses={
+            self.PACKAGES: [[200, '[{"id":7}]']],
+            self.PACKAGE_FILES: [[200, json.dumps([
+                {"id": 1, "file_name": "lantern-installer.dmg", "file_sha256": "0" * 64},
+                {"id": 2, "file_name": "lantern-installer.dmg", "file_sha256": checksum,
+                 "status": "pending_destruction"},
+            ])]],
+        })
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.gitlab_calls("PUT")), 1)
+
     def test_gitlab_upload_waits_for_verified_production_or_beta(self) -> None:
         job = self.jobs["upload-gitlab"]
         self.assertIn("release-finalize", job["needs"])

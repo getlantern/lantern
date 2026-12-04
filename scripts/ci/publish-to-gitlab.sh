@@ -169,7 +169,8 @@ existing_files() {
   [[ "$status" -ne 0 ]] && return "$status"
   for id in $(jq -r '.[].id' <<<"$packages"); do
     gitlab_api GET "${PROJECT_PATH}/packages/${id}/package_files?per_page=100" |
-      jq -r 'group_by(.file_name)[] | max_by(.id) | "\(.file_name) \(.file_sha256)"' ||
+      jq -r '[.[] | select((.status // "default") == "default")]
+        | group_by(.file_name)[] | max_by(.id) | "\(.file_name) \(.file_sha256)"' ||
       return 1
   done
 }
