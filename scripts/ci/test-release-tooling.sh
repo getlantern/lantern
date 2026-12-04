@@ -13,4 +13,5 @@ python3 -m unittest \
   scripts/ci/verify_release_alignment_test.py \
   scripts/ci/verify_update_service_test.py \
   scripts/ci/release_workflow_test.py \
-  scripts/ci/upload_testflight_test.py
+  scripts/ci/upload_testflight_test.py \
+  scripts/ci/gitlab_jq_test.py

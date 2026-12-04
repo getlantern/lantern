@@ -68,6 +68,7 @@ case "$LINUX_ARCH" in
 esac
 
 PROJECT_PATH="/projects/${GITLAB_PROJECT}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PACKAGE_PATH="${PROJECT_PATH}/packages/generic/${PACKAGE}/${VERSION}"
 
 # gitlab_api prints the body of a successful GitLab API call.
@@ -177,7 +178,7 @@ gitlab_pages() {
 }
 
 # existing_files prints "<name> <sha256>" for the file GitLab serves under
-# each name: the newest upload, since rebuilds add duplicates.
+# each name; see gitlab-served.jq.
 existing_files() {
   local packages id status=0
   packages="$(gitlab_api GET "${PROJECT_PATH}/packages?package_type=generic&package_name=${PACKAGE}&package_version=${VERSION}")" ||
@@ -186,8 +187,7 @@ existing_files() {
   [[ "$status" -ne 0 ]] && return "$status"
   for id in $(jq -r '.[].id' <<<"$packages"); do
     gitlab_pages "${PROJECT_PATH}/packages/${id}/package_files" |
-      jq -r '[.[] | select((.status // "default") == "default")]
-        | group_by(.file_name)[] | max_by(.id) | "\(.file_name) \(.file_sha256)"' ||
+      jq -r -f "${SCRIPT_DIR}/gitlab-served.jq" ||
       return 1
   done
 }
@@ -293,22 +293,6 @@ publish_release() {
   fi
 }
 
-# package_versions prints "<id> <version>" for every version of a package.
-# GitLab matches package_name loosely, so filter on the exact name.
-package_versions() {
-  local name="$1" packages status=0
-  packages="$(gitlab_pages "${PROJECT_PATH}/packages?package_type=generic&package_name=${name}")" ||
-    status=$?
-  [[ "$status" -eq 4 ]] && return 0
-  [[ "$status" -ne 0 ]] && return "$status"
-  jq -r --arg name "$name" '.[] | select(.name == $name) | "\(.id) \(.version)"' <<<"$packages"
-}
-
-# newer reports whether version $1 sorts after version $2.
-newer() {
-  [[ "$1" != "$2" && "$(printf '%s\n' "$1" "$2" | sort -V | tail -1)" == "$1" ]]
-}
-
 delete_package() {
   local id="$1" version="$2" status=0
   gitlab_api DELETE "${PROJECT_PATH}/packages/${id}" >/dev/null || status=$?
@@ -316,39 +300,40 @@ delete_package() {
   echo "- Pruned ${version} (package ${id})"
 }
 
-# prune keeps the newest GITLAB_KEEP_RELEASES production versions and only
-# betas whose base version is newer than the newest production version.
-prune() {
-  local production betas current latest id version status
-  production="$(package_versions lantern | sort -k2 -V -r)"
-  [[ -z "$production" ]] && return 0
-  current="$(head -1 <<<"$production" | cut -d' ' -f2)"
-  # Partial releases still use retention slots, so never prune the
-  # release that the permalink/latest downloads resolve through.
+# delete_release removes a production version's GitLab release, if any.
+# Partial releases never got one, and GitLab answers a DELETE of a missing
+# release with 403, so check that it exists first.
+delete_release() {
+  local tag="v$1" status=0
+  gitlab_api GET "${PROJECT_PATH}/releases/${tag}" >/dev/null || status=$?
+  [[ "$status" -eq 4 ]] && return 0
+  [[ "$status" -ne 0 ]] && return "$status"
   status=0
+  gitlab_api DELETE "${PROJECT_PATH}/releases/${tag}" >/dev/null || status=$?
+  [[ "$status" -ne 0 && "$status" -ne 4 ]] && return "$status"
+  return 0
+}
+
+# prune deletes what gitlab-prune.jq selects from every "lantern" package.
+prune() {
+  local packages latest plan channel id version status=0
+  packages="$(gitlab_pages "${PROJECT_PATH}/packages?package_type=generic&package_name=lantern")" ||
+    status=$?
+  [[ "$status" -eq 4 ]] && return 0
+  [[ "$status" -ne 0 ]] && return "$status"
   latest="$(gitlab_api GET "${PROJECT_PATH}/releases?per_page=1")" || status=$?
   [[ "$status" -ne 0 && "$status" -ne 4 ]] && return "$status"
   latest="$(jq -r '.[0].tag_name // empty' <<<"${latest:-[]}")"
+  plan="$(jq -r --argjson keep "$GITLAB_KEEP_RELEASES" --arg latest "$latest" \
+    -f "${SCRIPT_DIR}/gitlab-prune.jq" <<<"$packages")"
 
-  while read -r id version; do
-    [[ "v${version}" == "$latest" ]] && continue
-    # Partial releases never got a GitLab release, and GitLab answers a
-    # DELETE of a missing release with 403, so check that it exists first.
-    status=0
-    gitlab_api GET "${PROJECT_PATH}/releases/v${version}" >/dev/null || status=$?
-    if [[ "$status" -eq 0 ]]; then
-      gitlab_api DELETE "${PROJECT_PATH}/releases/v${version}" >/dev/null || status=$?
-    fi
-    [[ "$status" -ne 0 && "$status" -ne 4 ]] && return "$status"
-    delete_package "$id" "$version"
-  done < <(tail -n +"$(( GITLAB_KEEP_RELEASES + 1 ))" <<<"$production")
-
-  betas="$(package_versions lantern-beta)"
-  while read -r id version; do
+  while read -r channel id version; do
     [[ -z "$id" ]] && continue
-    newer "${version%%-*}" "$current" && continue
+    if [[ "$channel" == "production" ]]; then
+      delete_release "$version"
+    fi
     delete_package "$id" "$version"
-  done <<<"$betas"
+  done <<<"$plan"
 }
 
 # Only a full production release may become "latest": the permalink serves

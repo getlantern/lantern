@@ -1331,7 +1331,6 @@ jobs:
     # Beta and production prune the same GitLab project; serialize them so
     # pruning never races a run that is publishing a newer latest release.
     # A third upload replaces a pending one; rerun it if that happens.
-    # (`queue: max` would keep both, but actionlint 1.7.12 rejects it.)
     concurrency:
       group: upload-gitlab
       cancel-in-progress: false
