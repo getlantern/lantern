@@ -1,7 +1,6 @@
 package org.getlantern.lantern.service
 
 import android.net.Network
-import android.net.NetworkCapabilities
 import android.os.Build
 import android.system.Os
 
@@ -23,53 +22,47 @@ object DefaultNetworkMonitor {
         val index: Int,
     )
 
-    @Volatile
-    var defaultNetwork: Network? = null
-
-    // Written by setListener and read by checkDefaultInterfaceUpdate on possibly
-    // different threads, so @Volatile guarantees the read sees the latest write.
+    private val boxSubscription = Any()
     @Volatile
     private var listener: InterfaceUpdateListener? = null
+    // Preserve the VPN's immediate, unfiltered startup seed until the network
+    // callback supplies an underlying network (or reports a loss).
     @Volatile
-    private var networkChangeCallback: ((Network?) -> Unit)? = null
+    private var vpnSeed: Network? = null
+    val defaultNetwork: Network? get() = DefaultNetworkListener.currentNetwork ?: vpnSeed
 
-    /**
-     * Register a callback that fires whenever the default network changes.
-     * Used by [LanternVpnService] to call [android.net.VpnService.setUnderlyingNetworks].
-     */
-    fun setNetworkChangeCallback(callback: ((Network?) -> Unit)?) {
-        networkChangeCallback = callback
-    }
-
-    suspend fun start() {
-        DefaultNetworkListener.start(this) {
-            defaultNetwork = it
-            networkChangeCallback?.invoke(it)
-            checkDefaultInterfaceUpdate(it)
+    suspend fun start(onNetworkChange: (Network?) -> Unit) {
+        vpnSeed = LanternApp.connectivity.activeNetwork
+        onNetworkChange(defaultNetwork)
+        DefaultNetworkListener.start(this) { network ->
+            vpnSeed = null
+            onNetworkChange(network)
         }
-        // Seed from the current default so require()/setUnderlyingNetworks don't
-        // wait for the first callback, as sing-box-for-android does. The listener's
-        // filtered callback overrides this as soon as it fires. Filtering the seed
-        // on NOT_VPN was tried and broke the tunnel on device, so it stays unfiltered.
-        defaultNetwork = LanternApp.connectivity.activeNetwork
     }
 
     suspend fun stop() {
-        networkChangeCallback = null
         DefaultNetworkListener.stop(this)
+        vpnSeed = null
     }
 
-    suspend fun require(): Network {
-        val network = defaultNetwork
-        if (network != null) {
-            return network
-        }
-        return DefaultNetworkListener.get()
-    }
+    suspend fun require(): Network = defaultNetwork ?: DefaultNetworkListener.get()
 
-    fun setListener(listener: InterfaceUpdateListener?) {
+    // Radiance shares one platform listener across the tunnel and peer boxes.
+    // Its subscription must outlive the VPN whenever a peer is still sharing.
+    suspend fun startInterfaceMonitor(listener: InterfaceUpdateListener) {
         this.listener = listener
-        checkDefaultInterfaceUpdate(defaultNetwork)
+        try {
+            vpnSeed?.let(::checkDefaultInterfaceUpdate)
+            DefaultNetworkListener.start(boxSubscription, ::checkDefaultInterfaceUpdate)
+        } catch (e: Exception) {
+            this.listener = null
+            throw e
+        }
+    }
+
+    suspend fun stopInterfaceMonitor() {
+        listener = null
+        DefaultNetworkListener.stop(boxSubscription)
     }
 
     // Default-network callbacks arrive on the main looper, so resolution runs on a
