@@ -1052,6 +1052,19 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
         # Without a queue, a third upload would replace the pending one.
         self.assertEqual(concurrency["queue"], "max")
 
+    def test_release_tooling_tests_run_on_pull_requests(self) -> None:
+        # Preflight and PR checks share one test list so they cannot drift.
+        script = "./scripts/ci/test-release-tooling.sh"
+        preflight = next(s for s in self.jobs["preflight"]["steps"] if s.get("name") == "Test release tooling")
+        self.assertIn(script, preflight["run"])
+        config = yaml.safe_load((ROOT / ".github/workflows/ci-config.yml").read_text())
+        steps = [step.get("run", "") for step in config["jobs"]["validate"]["steps"]]
+        self.assertTrue(any(script in run for run in steps))
+        # PyYAML parses the bare `on` key as True.
+        paths = config[True]["pull_request"]["paths"]
+        self.assertIn("scripts/ci/**", paths)
+        self.assertIn("scripts/requirements.txt", paths)
+
     def test_gitlab_upload_waits_for_verified_production_or_beta(self) -> None:
         job = self.jobs["upload-gitlab"]
         self.assertIn("release-finalize", job["needs"])

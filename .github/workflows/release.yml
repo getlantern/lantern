@@ -417,15 +417,7 @@ jobs:
           exit 1
 
       - name: Test release tooling
-        run: |
-          python3 -m pip install -r scripts/requirements.txt PyYAML
-          python3 -m unittest \
-            scripts/ci/version_test.py \
-            scripts/ci/generate_update_metadata_test.py \
-            scripts/ci/verify_release_alignment_test.py \
-            scripts/ci/verify_update_service_test.py \
-            scripts/ci/release_workflow_test.py \
-            scripts/ci/upload_testflight_test.py
+        run: ./scripts/ci/test-release-tooling.sh
 
       - name: Set up Go
         uses: ./.github/actions/setup-go
