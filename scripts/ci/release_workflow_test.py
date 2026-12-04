@@ -1049,6 +1049,8 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
         concurrency = self.jobs["upload-gitlab"]["concurrency"]
         self.assertEqual(concurrency["group"], "upload-gitlab")
         self.assertIs(concurrency["cancel-in-progress"], False)
+        # Without a queue, a third upload would replace the pending one.
+        self.assertEqual(concurrency["queue"], "max")
 
     def test_gitlab_upload_waits_for_verified_production_or_beta(self) -> None:
         job = self.jobs["upload-gitlab"]
