@@ -823,16 +823,19 @@ class _PlansState extends ConsumerState<Plans>
     final couponCode = ref.read(referralProvider).code;
     final payments = ref.read(paymentProvider.notifier);
     final store = Platform.isIOS ? 'app_store' : 'play_store';
-    trackEvent(CheckoutEvent.started, {'provider': store, 'plan': plan.id});
+    Telemetry.track(CheckoutEvent.started, {
+      'provider': store,
+      'plan': plan.id,
+    });
     final result = await payments.startInAppPurchaseFlow(
       planId: plan.id,
       couponCode: couponCode,
       onSuccess: (purchase) {
-        trackEvent(CheckoutEvent.storePurchased, {'provider': store});
+        Telemetry.track(CheckoutEvent.storePurchased, {'provider': store});
         processPurchase(purchase, plan);
       },
       onError: (error) {
-        trackEvent(CheckoutEvent.failed, {
+        Telemetry.track(CheckoutEvent.failed, {
           'provider': store,
           'reason': 'store_error',
         });
@@ -844,7 +847,7 @@ class _PlansState extends ConsumerState<Plans>
       },
     );
     if (result.isLeft()) {
-      trackEvent(CheckoutEvent.failed, {
+      Telemetry.track(CheckoutEvent.failed, {
         'provider': store,
         'reason': 'start_error',
       });

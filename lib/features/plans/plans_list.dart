@@ -42,7 +42,7 @@ class PlansListView extends HookConsumerWidget {
     }, [data, selectedId.value]);
     useEffect(() {
       final currencies = defaultPlan.price.keys;
-      trackEvent(CheckoutEvent.plansViewed, {
+      Telemetry.track(CheckoutEvent.plansViewed, {
         'plans': data.plans.length,
         'currency': currencies.isEmpty ? null : currencies.first,
       });

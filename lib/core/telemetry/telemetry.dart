@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:lantern/core/services/injection_container.dart';
 import 'package:lantern/core/services/logger_service.dart';
 import 'package:lantern/lantern/lantern_service.dart';
 
@@ -18,55 +17,49 @@ abstract interface class AppFunnelEvent implements TelemetryEvent {
   String get appEventName;
 }
 
-void trackEvent(
-  TelemetryEvent event, [
-  Map<String, Object?> properties = const {},
-]) {
-  logTelemetry(event.tag, properties);
-  if (event is AppFunnelEvent) {
-    _recordAppEvent(event.appEventName, appEventAttributes(properties));
+/// The app's telemetry. Call [init] once at startup, then [track] anywhere.
+abstract final class Telemetry {
+  static LanternService? _service;
+
+  /// Starts reporting [AppFunnelEvent]s to radiance through [service]. Events
+  /// tracked before this are only logged.
+  static void init(LanternService service) {
+    if (_service != null) {
+      appLogger.warning('[Telemetry] init called again; replacing the service');
+    }
+    _service = service;
+    appLogger.info('[Telemetry] Initialized; funnel events go to radiance');
   }
-}
 
-void _recordAppEvent(String name, Map<String, String> attributes) {
-  // Dropped until the core is up; a telemetry call never throws or blocks.
-  if (!sl.isRegistered<LanternService>() || !sl.isReadySync<LanternService>()) {
-    return;
+  @visibleForTesting
+  static void reset() => _service = null;
+
+  /// Records [event]. Never throws into the flow it is reporting on.
+  static void track(
+    TelemetryEvent event, [
+    Map<String, Object?> properties = const {},
+  ]) {
+    try {
+      // The log line stays on the device and travels with issue reports.
+      appLogger.info(telemetryLine(event.tag, properties));
+      if (event is! AppFunnelEvent) return;
+      final service = _service;
+      if (service == null) {
+        appLogger.debug(
+          '[Telemetry] ${event.appEventName} not sent: not initialized yet',
+        );
+        return;
+      }
+      final attributes = appEventAttributes(properties);
+      appLogger.debug(
+        '[Telemetry] Sending ${event.appEventName} $attributes to radiance',
+      );
+      // The service logs a failed send itself.
+      service.recordAppEvent(event.appEventName, attributes).ignore();
+    } catch (e) {
+      appLogger.warning('[Telemetry] Could not track ${event.tag}: $e');
+    }
   }
-  try {
-    sl<LanternService>().recordAppEvent(name, attributes).ignore();
-  } catch (_) {}
-}
-
-/// Radiance's attribute keys, by the property that fills each.
-const _appEventKeys = {
-  'provider': 'payment.provider',
-  'plan': 'payment.plan',
-  'reason': 'error.type',
-};
-
-final _appEventValue = RegExp(r'^[A-Za-z0-9_.-]{1,32}$');
-final _digit = RegExp(r'[0-9]');
-
-/// The properties radiance accepts, under its keys. Radiance rejects a whole
-/// event for one bad value, so a value it would refuse is left out here.
-@visibleForTesting
-Map<String, String> appEventAttributes(Map<String, Object?> properties) {
-  final attributes = <String, String>{};
-  for (final MapEntry(:key, :value) in _appEventKeys.entries) {
-    final property = properties[key];
-    if (property is! String) continue;
-    if (!_appEventValue.hasMatch(property)) continue;
-    if (_digit.allMatches(property).length > 4) continue;
-    attributes[value] = property;
-  }
-  return attributes;
-}
-
-/// Writes a structured `telemetry event=... properties=...` line to the app
-/// log. These lines stay on the device and travel with issue reports.
-void logTelemetry(String event, Map<String, Object?> properties) {
-  appLogger.info(telemetryLine(event, properties));
 }
 
 @visibleForTesting
@@ -75,8 +68,26 @@ String telemetryLine(String event, Map<String, Object?> properties) {
     for (final entry in properties.entries)
       if (entry.value != null) entry.key: entry.value,
   };
-  // Values JSON can't encode are logged as strings, so a telemetry call
-  // never throws into the flow it is reporting on.
+  // Values JSON can't encode are logged as strings.
   final json = jsonEncode(sanitized, toEncodable: (value) => '$value');
   return 'telemetry event=$event properties=$json';
+}
+
+/// Radiance's attribute keys for the properties that have a standard name.
+const _attributeKeys = {
+  'provider': 'payment.provider',
+  'plan': 'payment.plan',
+  'reason': 'error.type',
+};
+
+/// Every non-null property as a string attribute; radiance exports them as is.
+@visibleForTesting
+Map<String, String> appEventAttributes(Map<String, Object?> properties) {
+  return {
+    for (final MapEntry(:key, :value) in properties.entries)
+      if (value != null)
+        _attributeKeys[key] ?? key: value is Iterable
+            ? value.join(',')
+            : '$value',
+  };
 }

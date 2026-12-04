@@ -330,7 +330,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
       onError: (error) {
         final stripeCode = error is StripeException ? error.error.code : null;
         if (stripeCode == FailureCode.Canceled) {
-          trackEvent(CheckoutEvent.cancelled, {'provider': 'stripe'});
+          Telemetry.track(CheckoutEvent.cancelled, {'provider': 'stripe'});
         } else {
           _trackFailed('stripe', stripeCode?.name ?? 'sdk_error');
         }
@@ -565,23 +565,23 @@ class ChoosePaymentMethod extends HookConsumerWidget {
   }
 
   void _trackStarted(String provider, WidgetRef ref) =>
-      trackEvent(CheckoutEvent.started, {
+      Telemetry.track(CheckoutEvent.started, {
         'provider': provider,
         'plan': ref.read(plansProvider.notifier).userSelectedPlan?.id,
       });
 
-  void _trackRedirectFailed(String provider, String reason) => trackEvent(
+  void _trackRedirectFailed(String provider, String reason) => Telemetry.track(
     CheckoutEvent.redirectFailed,
     {'provider': provider, 'reason': reason},
   );
 
-  void _trackFailed(String provider, String reason) => trackEvent(
+  void _trackFailed(String provider, String reason) => Telemetry.track(
     CheckoutEvent.failed,
     {'provider': provider, 'reason': reason},
   );
 
   void _trackWebviewClosed(String provider, bool? result, DateTime openedAt) {
-    trackEvent(
+    Telemetry.track(
       CheckoutEvent.webviewClosed,
       webviewClosedProperties(
         provider,
@@ -605,7 +605,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     bool unconfirmedClose = false,
   }) async {
     if (!purchased) {
-      trackEvent(CheckoutEvent.cancelled, {'provider': provider});
+      Telemetry.track(CheckoutEvent.cancelled, {'provider': provider});
       context.showSnackBar('purchase_not_completed'.i18n);
       ref.read(paymentSessionProvider.notifier).clearRedirect();
       return;
@@ -618,7 +618,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
       subscriptionBefore: subscriptionBefore,
       delays: kPurchaseConfirmationDelays,
     );
-    trackEvent(
+    Telemetry.track(
       purchaseConfirmed ? CheckoutEvent.confirmed : CheckoutEvent.notConfirmed,
       {
         'provider': provider,
@@ -706,7 +706,7 @@ class PaymentCheckoutMethods extends HookConsumerWidget {
         referral.isAffiliate && discountAmount.isNotEmpty;
     final methodNames = [for (final m in providers) m.providers.name];
     useEffect(() {
-      trackEvent(CheckoutEvent.methodsViewed, {'methods': methodNames});
+      Telemetry.track(CheckoutEvent.methodsViewed, {'methods': methodNames});
       return null;
     }, [methodNames.join(',')]);
     if (providers.isEmpty) {

@@ -1,29 +1,53 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fpdart/fpdart.dart';
+import 'package:lantern/core/utils/failure.dart';
 import 'package:lantern/core/telemetry/telemetry.dart';
+import 'package:lantern/lantern/lantern_service.dart';
+
+class _Service extends Fake implements LanternService {
+  final sent = <(String, Map<String, String>)>[];
+
+  @override
+  Future<Either<Failure, Unit>> recordAppEvent(
+    String name,
+    Map<String, String> attributes,
+  ) async {
+    sent.add((name, attributes));
+    return right(unit);
+  }
+}
+
+class _Broken extends Fake implements LanternService {}
 
 void main() {
-  test('telemetry lines drop null properties and encode the rest as JSON', () {
-    expect(
-      telemetryLine('checkout_started', {
-        'provider': 'shepherd-wechat',
-        'plan': null,
-        'methods': ['shepherd-wechat', 'stripe'],
-        'seconds_open': 42,
-      }),
-      'telemetry event=checkout_started properties='
-      '{"provider":"shepherd-wechat","methods":["shepherd-wechat","stripe"],'
-      '"seconds_open":42}',
-    );
+  tearDown(Telemetry.reset);
+
+  test('funnel events go to radiance once initialised, others never', () {
+    final service = _Service();
+    Telemetry.track(CheckoutEvent.started, {'provider': 'stripe'});
+    expect(service.sent, isEmpty);
+
+    Telemetry.init(service);
+    Telemetry.track(CheckoutEvent.failed, {
+      'provider': 'stripe',
+      'reason': 'server_error',
+      'seconds_open': 3,
+    });
+    Telemetry.track(AndroidSideloadUpdateTelemetryEvent.checkResult);
+    expect(service.sent.single.$1, 'checkout.failed');
+    expect(service.sent.single.$2, {
+      'payment.provider': 'stripe',
+      'error.type': 'server_error',
+      'seconds_open': '3',
+    });
   });
 
-  test('values JSON cannot encode are logged as strings', () {
-    expect(
-      telemetryLine('checkout_started', {'open': const Duration(seconds: 2)}),
-      'telemetry event=checkout_started properties={"open":"0:00:02.000000"}',
-    );
+  test('a failing service does not throw into the caller', () {
+    Telemetry.init(_Broken());
+    Telemetry.track(CheckoutEvent.started);
   });
 
-  test('app event attributes keep only what radiance accepts', () {
+  test('app event attributes carry every property as a string', () {
     expect(
       appEventAttributes({
         'provider': 'shepherd-wechat',
@@ -31,26 +55,19 @@ void main() {
         'reason': 'server_error',
         'outcome': 'closed',
         'seconds_open': 42,
+        'unconfirmed_close': true,
+        'methods': ['stripe', 'alipay'],
+        'currency': null,
       }),
       {
         'payment.provider': 'shepherd-wechat',
         'payment.plan': '1y-usd-10',
         'error.type': 'server_error',
+        'outcome': 'closed',
+        'seconds_open': '42',
+        'unconfirmed_close': 'true',
+        'methods': 'stripe,alipay',
       },
     );
-  });
-
-  test('app event attributes drop values radiance would reject', () {
-    expect(
-      appEventAttributes({
-        'provider': 'stripe',
-        'plan': null,
-        'reason': 'card was declined',
-      }),
-      {'payment.provider': 'stripe'},
-    );
-    expect(appEventAttributes({'plan': 'user-48213'}), isEmpty);
-    expect(appEventAttributes({'plan': 'a' * 33}), isEmpty);
-    expect(appEventAttributes({'reason': 'a@example.com'}), isEmpty);
   });
 }
