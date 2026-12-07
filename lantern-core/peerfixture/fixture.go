@@ -33,6 +33,7 @@ import (
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/experimental/libbox"
 	"github.com/sagernet/sing-box/option"
+	sjson "github.com/sagernet/sing/common/json"
 	"github.com/sagernet/sing/service"
 )
 
@@ -245,9 +246,10 @@ func (f *fixture) closeStream() {
 	}
 }
 
-// StartTunnelMonitor registers a second real box with the same platform that serves
-// the peer. Android instrumentation owns the TUN, so this box has no TUN inbound.
-func StartTunnelMonitor() error {
+// StartTunnel opens the TUN through the same shared platform and LanternVpnService
+// as production. Packets captured by the QA route are rejected, so a TCP stream
+// caught by the VPN cannot use the tunnel to complete an echo.
+func StartTunnel() error {
 	_, err := utils.RunOffCgoStack(func() (int, error) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -255,7 +257,19 @@ func StartTunnelMonitor() error {
 			return 0, errors.New("unexpected tunnel monitor state")
 		}
 		ctx := service.ContextWith[adapter.PlatformInterface](box.Context(context.Background()), libbox.NewPlatformInterfaceWrapper(active.shared))
-		b, err := sbox.New(sbox.Options{Context: ctx, Options: option.Options{Route: &option.RouteOptions{AutoDetectInterface: true}}})
+		const tunnelConfig = `{
+                "inbounds": [{
+                    "type": "tun", "tag": "peer-qa-tun", "address": ["198.18.0.1/30"],
+                    "mtu": 1500, "stack": "gvisor", "auto_route": true, "dns_mode": "disabled",
+                    "route_address": ["198.18.0.2/32", "10.0.2.2/32"]
+                }],
+                "route": {"auto_detect_interface": true, "rules": [{"action": "reject"}]}
+            }`
+		options, err := sjson.UnmarshalExtendedContext[option.Options](ctx, []byte(tunnelConfig))
+		if err != nil {
+			return 0, err
+		}
+		b, err := sbox.New(sbox.Options{Context: ctx, Options: options})
 		if err != nil {
 			return 0, err
 		}
@@ -267,7 +281,7 @@ func StartTunnelMonitor() error {
 	})
 	return err
 }
-func StopTunnelMonitor() error {
+func StopTunnel() error {
 	_, err := utils.RunOffCgoStack(func() (int, error) {
 		mu.Lock()
 		defer mu.Unlock()

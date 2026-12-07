@@ -32,10 +32,6 @@ class LivePeerTrafficTest {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val args = InstrumentationRegistry.getArguments()
-    private val evidenceFailures = mutableListOf<String>()
-    private var directStream: java.net.Socket? = null
-    private var protectedStream: java.net.Socket? = null
-    private var afterConsentBound: java.net.Socket? = null
 
     @Test
     fun verifiedPeerTransfersAcrossVpnAndNetworkChanges() {
@@ -56,71 +52,29 @@ class LivePeerTrafficTest {
             grantVpnConsent()
             assertNull("Android did not prepare the VPN provider", VpnService.prepare(context))
 
-            if (hostEcho() != null) {
-                observe("post-consent protected control before VPN") {
-                    val socket = java.net.Socket()
-                    protectedStream = socket
-                    socket.bind(java.net.InetSocketAddress(0))
-                    check(platform.protect(socket)) { "post-consent protect() denied" }
-                    socket.soTimeout = 3000
-                    socket.connect(java.net.InetSocketAddress("10.0.2.2", 19397), 3000)
-                    directEcho(socket, "protected-before-${UUID.randomUUID()}")
-                }
-                observe("post-consent bound control before VPN") {
-                    afterConsentBound = directSocket()
-                    directEcho(checkNotNull(afterConsentBound), "post-consent-bound-before-${UUID.randomUUID()}")
-                }
-            }
-
-            // Keep the tunnel private to this scenario. Its only route is reserved
-            // for benchmarking, plus the optional emulator host probe on 10.0.2.2.
+            // Mirror the service lifecycle while the real Go TUN inbound invokes openTun.
             runBlocking {
                 DefaultNetworkMonitor.start { underlying ->
                     if (underlying != null) platform.setUnderlyingNetworks(arrayOf(underlying))
                 }
             }
             try {
-                val builder = platform.Builder()
-                    .setSession("Lantern peer QA")
-                    .addAddress("198.18.0.1", 32)
-                    .addRoute("198.18.0.2", 32)
-                if (args.getString("lanternPeerRouting") == "app-default") {
-                    // Match the per-app selection in production createVPNBuilder(). This
-                    // still routes only the two QA addresses on the disposable emulator.
-                    for (paymentApp in listOf("com.eg.android.AlipayGphone", "com.tencent.mm")) {
-                        try {
-                            builder.addDisallowedApplication(paymentApp)
-                        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
-                            // An absent app has no UID to exclude.
-                        }
-                    }
-                } else {
-                    builder.addAllowedApplication(context.packageName)
-                }
-                Log.i("LivePeerTrafficTest", "QA routing policy: ${args.getString("lanternPeerRouting") ?: "forced-app"}")
-                if (hostEcho() != null) builder.addRoute("10.0.2.2", 32)
-                checkNotNull(builder.establish()) { "Android declined to establish the test VPN" }.use {
+                try {
+                    Peerfixture.startTunnel()
                     waitFor("Android VPN network to appear") { hasVpn() }
-                    Peerfixture.startTunnelMonitor()
+                    checkStream("vpn-up")
+                    exchange("vpn-up")
+                    if (args.getString("lanternPeerHandover") == "true") {
+                        handover()
+                        // Wi-Fi was withdrawn and restored. This new guest stream must
+                        // keep its host-side connection across VPN shutdown.
+                        checkStream("restored-wifi-before-vpn-down", start = true)
+                    }
+                } finally {
                     try {
-                        exchange("vpn-up")
-                        checkStream("vpn-up")
-                        if (hostEcho() != null) {
-                            observe("post-consent protected control VPN up") {
-                                directEcho(checkNotNull(protectedStream), "protected-vpn-up-${UUID.randomUUID()}")
-                            }
-                            observe("post-consent bound control VPN up") {
-                                directEcho(checkNotNull(afterConsentBound), "post-consent-bound-up-${UUID.randomUUID()}")
-                            }
-                        }
-                        if (args.getString("lanternPeerHandover") == "true") {
-                            handover()
-                            // The original physical network was withdrawn. Start on restored Wi-Fi
-                            // and keep this exact stream across closing the Android TUN.
-                            checkStream("restored-wifi-before-vpn-down", start = true)
-                        }
+                        Peerfixture.stopTunnel()
                     } finally {
-                        Peerfixture.stopTunnelMonitor()
+                        platform.postServiceClose()
                     }
                 }
                 waitFor("Android VPN network to disappear") { !hasVpn() }
@@ -130,12 +84,8 @@ class LivePeerTrafficTest {
             exchange("vpn-down")
             checkStream("vpn-down")
         } finally {
-            protectedStream?.close()
-            afterConsentBound?.close()
-            directStream?.close()
             Peerfixture.stop()
         }
-        assertTrue(evidenceFailures.joinToString("\n"), evidenceFailures.isEmpty())
     }
 
     private fun hasVpn(): Boolean = LanternApp.connectivity.allNetworks.any { network ->
@@ -147,70 +97,20 @@ class LivePeerTrafficTest {
         require(address.matches(Regex("""10\.0\.2\.2:[0-9]{1,5}"""))) { "Expected the emulator host echo endpoint" }
     }
 
-    // Preserve the first failure while collecting evidence from later, independent stages.
-    private fun observe(label: String, check: () -> Unit) {
-        try {
-            check()
-            Log.i("LivePeerTrafficTest", "PASS $label")
-        } catch (failure: Throwable) {
-            evidenceFailures.add("$label: $failure")
-            Log.e("LivePeerTrafficTest", "FAIL $label", failure)
-        }
-    }
-
-    private fun directSocket(): java.net.Socket {
-        val network = checkNotNull(DefaultNetworkMonitor.defaultNetwork)
-        val socket = network.socketFactory.createSocket()
-        try {
-            socket.soTimeout = 3000
-            socket.connect(java.net.InetSocketAddress("10.0.2.2", 19397), 3000)
-            return socket
-        } catch (failure: Throwable) {
-            socket.close()
-            throw failure
-        }
-    }
-
-    private fun directEcho(socket: java.net.Socket, nonce: String) {
-        val bytes = nonce.toByteArray()
-        socket.getOutputStream().write(bytes)
-        val reply = ByteArray(bytes.size)
-        java.io.DataInputStream(socket.getInputStream()).readFully(reply)
-        check(bytes.contentEquals(reply)) { "direct echo differed" }
-    }
-
     private fun checkStream(phase: String, start: Boolean = false) {
-        val nonce = "ongoing-$phase-${UUID.randomUUID()}"
-        observe("ongoing peer $phase") {
-            val reply = if (start) Peerfixture.beginStream(nonce, hostEcho() ?: "") else Peerfixture.continueStream(nonce)
-            assertEquals(nonce, reply)
-        }
-        if (hostEcho() != null) {
-            observe("ongoing explicitly bound direct $phase") {
-                if (start) {
-                    directStream?.close()
-                    directStream = directSocket()
-                }
-                directEcho(checkNotNull(directStream), "direct-$nonce")
-            }
-        }
+        val nonce = "ongoing-$phase-${UUID.randomUUID()}\n"
+        val reply = if (start) Peerfixture.beginStream(nonce, hostEcho() ?: "") else Peerfixture.continueStream(nonce)
+        assertEquals("Established guest stream failed at $phase", nonce, reply)
+        Log.i("LivePeerTrafficTest", "Verified established guest stream: $phase")
     }
 
     private fun exchange(phase: String) {
-        val nonce = "$phase-${UUID.randomUUID()}"
-        val net = DefaultNetworkMonitor.defaultNetwork
-        val cm = LanternApp.connectivity
-        val name = net?.let(cm::getLinkProperties)?.interfaceName
-        val wifi = net?.let(cm::getNetworkCapabilities)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-        Log.i("LivePeerTrafficTest", "Guest dial phase=$phase physical=$net iface=$name wifi=$wifi active=${cm.activeNetwork}")
-        observe("fresh local guest $phase") { assertEquals(nonce, Peerfixture.exchange(nonce)) }
+        val nonce = "$phase-${UUID.randomUUID()}\n"
+        assertEquals("Private peer round trip failed at $phase", nonce, Peerfixture.exchange(nonce))
         hostEcho()?.let { address ->
-            // Direct control deliberately follows the peer so it cannot warm up the guest's path.
-            observe("fresh host guest $phase") { assertEquals(nonce, Peerfixture.exchangeAt(nonce, address)) }
-            observe("fresh explicitly bound direct $phase") {
-                directSocket().use { directEcho(it, "direct-$nonce") }
-            }
+            assertEquals("Host echo through peer failed at $phase", nonce, Peerfixture.exchangeAt(nonce, address))
         }
+        Log.i("LivePeerTrafficTest", "Verified authenticated peer traffic: $phase")
     }
 
     private fun handover() {

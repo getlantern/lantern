@@ -249,17 +249,13 @@ open class LanternVpnService :
     }
 
     override fun autoDetectInterfaceControl(fd: Int) {
-        if (protect(fd)) {
-            android.util.Log.i("PeerMonitorQA", "protected fd=$fd")
-            return
-        }
+        if (protect(fd)) return
 
         // Sharing can start before VPN consent. Bind only to the app's current
         // non-VPN default, using a duplicate so Go retains ownership of fd.
         val network = DefaultNetworkListener.physicalDefaultNetwork()
             ?: throw IOException("No physical default network available for this socket")
         ParcelFileDescriptor.fromFd(fd).use { network.bindSocket(it.fileDescriptor) }
-        android.util.Log.i("PeerMonitorQA", "bound unprotected fd=$fd to physical=$network")
     }
 
     override fun openTun(tunOptions: TunOptions): Int {

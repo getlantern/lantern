@@ -409,31 +409,28 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 scripts/android/live-peer-echo.py &
+          evidence="$RUNNER_TEMP/peer-host.jsonl"
+          python3 scripts/android/live-peer-echo.py > "$evidence" &
           echo_pid=$!
-          trap 'kill "$echo_pid" || true' EXIT
+          trap 'kill "$echo_pid" || true; cat "$evidence"' EXIT
+          for i in {1..50}; do
+            grep -q '"ready"' "$evidence" && break
+            kill -0 "$echo_pid"
+            sleep 0.1
+          done
+          grep -q '"ready"' "$evidence"
           app=build/app/outputs/apk/debug/app-debug.apk
           test_apk=build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           app_id=$(apkanalyzer manifest application-id "$app")
-          test_id=$(apkanalyzer manifest application-id "$test_apk")
-          all_passed=true
-          for policy in app-default forced-app; do
-            echo "::group::QA routing policy $policy"
-            adb install -t "$app"
-            adb install -t "$test_apk"
-            runner=$(adb shell pm list instrumentation "$app_id" | sed -n 's/^instrumentation:\([^ ]*\) (target=.*$/\1/p' | head -1 | tr -d '\r')
-            [[ -n "$runner" ]]
-            adb shell am instrument -w -r \
-              -e class org.getlantern.lantern.LivePeerTrafficTest -e lanternPeerRouting "$policy" \
-              -e lanternPeerHandover true -e lanternPeerHostEcho 10.0.2.2:19397 "$runner" | tee "$RUNNER_TEMP/peer-test-$policy.txt"
-            if ! grep -Fq 'OK (1 test)' "$RUNNER_TEMP/peer-test-$policy.txt"; then all_passed=false; fi
-            adb logcat -d -s LivePeerTrafficTest PeerMonitorQA | tail -260
-            adb logcat -c
-            adb uninstall "$test_id"
-            adb uninstall "$app_id"
-            echo '::endgroup::'
-          done
-          [[ "$all_passed" == true ]]
+          adb install -t "$app"
+          adb install -t "$test_apk"
+          runner=$(adb shell pm list instrumentation "$app_id" | sed -n 's/^instrumentation:\([^ ]*\) (target=.*$/\1/p' | head -1 | tr -d '\r')
+          [[ -n "$runner" ]]
+          adb shell am instrument -w -r \
+            -e class org.getlantern.lantern.LivePeerTrafficTest \
+            -e lanternPeerHandover true -e lanternPeerHostEcho 10.0.2.2:19397 "$runner" | tee "$RUNNER_TEMP/peer-test.txt"
+          grep -Fq 'OK (1 test)' "$RUNNER_TEMP/peer-test.txt"
+          python3 scripts/android/live-peer-echo.py --verify "$evidence"
       - name: Record device evidence
         if: always()
         run: |
