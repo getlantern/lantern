@@ -412,14 +412,28 @@ jobs:
           python3 scripts/android/live-peer-echo.py &
           echo_pid=$!
           trap 'kill "$echo_pid" || true' EXIT
-          adb install -t build/app/outputs/apk/debug/app-debug.apk
-          adb install -t build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          runner=$(adb shell pm list instrumentation | sed -n 's/^instrumentation:\([^ ]*\) (target=.*$/\1/p' | head -1 | tr -d '\r')
-          [[ -n "$runner" ]]
-          adb shell am instrument -w -r \
-            -e class org.getlantern.lantern.LivePeerTrafficTest \
-            -e lanternPeerHandover true -e lanternPeerHostEcho 10.0.2.2:19397 "$runner" | tee "$RUNNER_TEMP/peer-test.txt"
-          grep -Fq 'OK (1 test)' "$RUNNER_TEMP/peer-test.txt"
+          app=build/app/outputs/apk/debug/app-debug.apk
+          test_apk=build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          app_id=$(apkanalyzer manifest application-id "$app")
+          test_id=$(apkanalyzer manifest application-id "$test_apk")
+          all_passed=true
+          for policy in app-default forced-app; do
+            echo "::group::QA routing policy $policy"
+            adb install -t "$app"
+            adb install -t "$test_apk"
+            runner=$(adb shell pm list instrumentation "$app_id" | sed -n 's/^instrumentation:\([^ ]*\) (target=.*$/\1/p' | head -1 | tr -d '\r')
+            [[ -n "$runner" ]]
+            adb shell am instrument -w -r \
+              -e class org.getlantern.lantern.LivePeerTrafficTest -e lanternPeerRouting "$policy" \
+              -e lanternPeerHandover true -e lanternPeerHostEcho 10.0.2.2:19397 "$runner" | tee "$RUNNER_TEMP/peer-test-$policy.txt"
+            if ! grep -Fq 'OK (1 test)' "$RUNNER_TEMP/peer-test-$policy.txt"; then all_passed=false; fi
+            adb logcat -d -s LivePeerTrafficTest PeerMonitorQA | tail -260
+            adb logcat -c
+            adb uninstall "$test_id"
+            adb uninstall "$app_id"
+            echo '::endgroup::'
+          done
+          [[ "$all_passed" == true ]]
       - name: Record device evidence
         if: always()
         run: |

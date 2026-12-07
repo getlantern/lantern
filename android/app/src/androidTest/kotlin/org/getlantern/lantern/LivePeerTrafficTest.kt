@@ -34,6 +34,8 @@ class LivePeerTrafficTest {
     private val args = InstrumentationRegistry.getArguments()
     private val evidenceFailures = mutableListOf<String>()
     private var directStream: java.net.Socket? = null
+    private var protectedStream: java.net.Socket? = null
+    private var afterConsentBound: java.net.Socket? = null
 
     @Test
     fun verifiedPeerTransfersAcrossVpnAndNetworkChanges() {
@@ -54,6 +56,22 @@ class LivePeerTrafficTest {
             grantVpnConsent()
             assertNull("Android did not prepare the VPN provider", VpnService.prepare(context))
 
+            if (hostEcho() != null) {
+                observe("post-consent protected control before VPN") {
+                    val socket = java.net.Socket()
+                    protectedStream = socket
+                    socket.bind(java.net.InetSocketAddress(0))
+                    check(platform.protect(socket)) { "post-consent protect() denied" }
+                    socket.soTimeout = 3000
+                    socket.connect(java.net.InetSocketAddress("10.0.2.2", 19397), 3000)
+                    directEcho(socket, "protected-before-${UUID.randomUUID()}")
+                }
+                observe("post-consent bound control before VPN") {
+                    afterConsentBound = directSocket()
+                    directEcho(checkNotNull(afterConsentBound), "post-consent-bound-before-${UUID.randomUUID()}")
+                }
+            }
+
             // Keep the tunnel private to this scenario. Its only route is reserved
             // for benchmarking, plus the optional emulator host probe on 10.0.2.2.
             runBlocking {
@@ -66,7 +84,20 @@ class LivePeerTrafficTest {
                     .setSession("Lantern peer QA")
                     .addAddress("198.18.0.1", 32)
                     .addRoute("198.18.0.2", 32)
-                    .addAllowedApplication(context.packageName)
+                if (args.getString("lanternPeerRouting") == "app-default") {
+                    // Match the per-app selection in production createVPNBuilder(). This
+                    // still routes only the two QA addresses on the disposable emulator.
+                    for (paymentApp in listOf("com.eg.android.AlipayGphone", "com.tencent.mm")) {
+                        try {
+                            builder.addDisallowedApplication(paymentApp)
+                        } catch (_: android.content.pm.PackageManager.NameNotFoundException) {
+                            // An absent app has no UID to exclude.
+                        }
+                    }
+                } else {
+                    builder.addAllowedApplication(context.packageName)
+                }
+                Log.i("LivePeerTrafficTest", "QA routing policy: ${args.getString("lanternPeerRouting") ?: "forced-app"}")
                 if (hostEcho() != null) builder.addRoute("10.0.2.2", 32)
                 checkNotNull(builder.establish()) { "Android declined to establish the test VPN" }.use {
                     waitFor("Android VPN network to appear") { hasVpn() }
@@ -74,6 +105,14 @@ class LivePeerTrafficTest {
                     try {
                         exchange("vpn-up")
                         checkStream("vpn-up")
+                        if (hostEcho() != null) {
+                            observe("post-consent protected control VPN up") {
+                                directEcho(checkNotNull(protectedStream), "protected-vpn-up-${UUID.randomUUID()}")
+                            }
+                            observe("post-consent bound control VPN up") {
+                                directEcho(checkNotNull(afterConsentBound), "post-consent-bound-up-${UUID.randomUUID()}")
+                            }
+                        }
                         if (args.getString("lanternPeerHandover") == "true") {
                             handover()
                             // The original physical network was withdrawn. Start on restored Wi-Fi
@@ -91,6 +130,8 @@ class LivePeerTrafficTest {
             exchange("vpn-down")
             checkStream("vpn-down")
         } finally {
+            protectedStream?.close()
+            afterConsentBound?.close()
             directStream?.close()
             Peerfixture.stop()
         }
