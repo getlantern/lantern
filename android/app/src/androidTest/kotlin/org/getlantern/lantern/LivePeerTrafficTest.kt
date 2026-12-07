@@ -117,18 +117,25 @@ class LivePeerTrafficTest {
         require(Build.HARDWARE in setOf("ranchu", "goldfish")) {
             "Network toggling is restricted to the disposable emulator"
         }
-        fun transport(type: Int): Boolean = DefaultNetworkMonitor.defaultNetwork?.let { network ->
-            LanternApp.connectivity.getNetworkCapabilities(network)?.hasTransport(type)
-        } == true
-        waitFor("initial Wi-Fi network") { transport(NetworkCapabilities.TRANSPORT_WIFI) }
+        fun awaitTransport(type: Int, label: String) {
+            waitFor("Android and shared libbox monitor to report $label") {
+                val network = DefaultNetworkMonitor.defaultNetwork ?: return@waitFor false
+                val connectivity = LanternApp.connectivity
+                val name = connectivity.getLinkProperties(network)?.interfaceName
+                !name.isNullOrEmpty() && connectivity.getNetworkCapabilities(network)?.hasTransport(type) == true &&
+                    Peerfixture.tunnelDefaultInterface() == name
+            }
+            Log.i("LivePeerTrafficTest", "Shared monitor and Android agree on $label: ${Peerfixture.tunnelDefaultInterface()}")
+        }
+        awaitTransport(NetworkCapabilities.TRANSPORT_WIFI, "initial Wi-Fi")
         try {
             setWifi(false)
-            waitFor("physical network to move to cellular") { transport(NetworkCapabilities.TRANSPORT_CELLULAR) }
+            awaitTransport(NetworkCapabilities.TRANSPORT_CELLULAR, "cellular")
             exchange("cellular-vpn-up")
         } finally {
             setWifi(true)
         }
-        waitFor("physical network to return to Wi-Fi") { transport(NetworkCapabilities.TRANSPORT_WIFI) }
+        awaitTransport(NetworkCapabilities.TRANSPORT_WIFI, "restored Wi-Fi")
         exchange("wifi-restored-vpn-up")
     }
 

@@ -281,6 +281,22 @@ func StartTunnel() error {
 	})
 	return err
 }
+
+// TunnelDefaultInterface reports the interface actually delivered by the shared
+// platform into the live tunnel box's network manager.
+func TunnelDefaultInterface() string {
+	mu.Lock()
+	defer mu.Unlock()
+	if active == nil || active.tunnelMonitor == nil {
+		return ""
+	}
+	current := active.tunnelMonitor.Network().DefaultNetworkInterface()
+	if current == nil {
+		return ""
+	}
+	return current.Name
+}
+
 func StopTunnel() error {
 	_, err := utils.RunOffCgoStack(func() (int, error) {
 		mu.Lock()
