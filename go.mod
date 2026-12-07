@@ -8,8 +8,6 @@ go 1.26.11
 
 // replace github.com/sagernet/sing => github.com/getlantern/sing v0.7.18-lantern
 
-// replace github.com/getlantern/radiance => ../radiance
-
 replace github.com/sagernet/sing-box => github.com/getlantern/sing-box-minimal v1.14.2-lantern.3
 
 // lantern-box v0.0.252 needs this fork to build (N.WritePacketBatchProgress), and its
@@ -63,7 +61,7 @@ require (
 	github.com/getlantern/common v1.2.1-0.20261125180934-59abaebf5feb
 	github.com/getlantern/lantern-box v0.0.252
 	github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9
-	github.com/getlantern/radiance v0.0.0-20261204131754-f57fe4cc7a13
+	github.com/getlantern/radiance v0.0.0-20261204115831-de2b85ca3838
 	github.com/sagernet/gvisor v0.0.0-20250325023245-7a9c0f5725fb
 	github.com/sagernet/sing-box v1.14.2
 	github.com/sagernet/sing-tun v0.9.6-0.20260924001923-ddaa4ca25e3b
@@ -222,7 +220,7 @@ require (
 	github.com/getlantern/osversion v0.0.0-20240418205916-2e84a4a4e175 // indirect
 	github.com/getlantern/pluriconfig v0.0.0-20251126214241-8cc8bc561535 // indirect
 	github.com/getlantern/publicip v0.0.0-20260328175246-2c460fe80c6b // indirect
-	github.com/getlantern/samizdat v0.0.3-0.20261130141800-94be735a52bf // indirect
+	github.com/getlantern/samizdat v0.0.3-0.20261204112307-f5fc133e6364 // indirect
 	github.com/getlantern/semconv v0.0.0-20261103162524-c0c2ac0e0a3e // indirect
 	github.com/getlantern/soar v0.2.6 // indirect
 	github.com/getlantern/twiddle v0.0.0-20260914204124-f698a0d67d2f // indirect
