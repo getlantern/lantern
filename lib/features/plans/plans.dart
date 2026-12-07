@@ -25,6 +25,7 @@ import 'package:lantern/features/plans/provider/payment_notifier.dart';
 import 'package:lantern/features/plans/provider/plans_notifier.dart';
 import 'package:lantern/features/plans/provider/referral_notifier.dart';
 import 'package:lantern/features/plans/restore_purchase_mixin.dart';
+import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
 
 import '../../core/models/plan_data.dart';
 import '../../core/models/referral_attach_response.dart';
@@ -82,6 +83,12 @@ class _PlansState extends ConsumerState<Plans>
   void initState() {
     super.initState();
     CheckoutFunnel.opened(ref);
+    // Kept current, so each event says whether the VPN was on at the time.
+    ref.listenManual(
+      vpnProvider,
+      (_, status) => CheckoutFunnel.remember({'vpn.state': status.name}),
+      fireImmediately: true,
+    );
     if (AppBuildInfo.enablePayments) {
       ref.listenManual(plansProvider, (_, plans) {
         if (plans.isLoading) return;
