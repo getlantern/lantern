@@ -192,7 +192,12 @@ class ConfirmEmail extends HookConsumerWidget {
         .validateRecoveryCode(email, code);
     if (CheckoutFunnel.active) {
       Telemetry.track(CheckoutEvent.emailVerified, {
-        'reason': result.isLeft() ? 'invalid_code' : null,
+        'reason': result.fold(
+          (failure) => failure.localizedErrorMessage == 'invalid_code'.i18n
+              ? 'invalid_code'
+              : 'verify_error',
+          (_) => null,
+        ),
       });
     }
 

@@ -159,7 +159,11 @@ class _LanternAppState extends ConsumerState<LanternApp>
         _showInvalidDeepLink();
         return;
       }
-      CheckoutFunnel.source = 'referral_link';
+      // A skipped push must not leave the source for a later visit.
+      final stack = appRouter.stack;
+      if (stack.isEmpty || stack.last.name != Plans.name) {
+        CheckoutFunnel.source = 'referral_link';
+      }
       _pushWithHome(Plans(referralCode: code));
     } else if (path.startsWith('/report-issue') ||
         (AppBuildInfo.isAppAuthUri(uri) && uri.host == 'report-issue')) {

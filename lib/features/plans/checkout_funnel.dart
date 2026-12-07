@@ -18,8 +18,9 @@ abstract final class CheckoutFunnel {
   static String source = 'unknown';
 
   static DateTime? _openedAt;
+  static bool _purchased = false;
 
-  /// True from the plans screen opening until a purchase or the screen closing.
+  /// True from the plans screen opening until it closes.
   static bool get active => _openedAt != null;
 
   /// Never throws into the plans screen.
@@ -49,6 +50,7 @@ abstract final class CheckoutFunnel {
       };
       source = 'unknown';
       _openedAt = DateTime.now();
+      _purchased = false;
       Telemetry.track(CheckoutEvent.opened);
     } catch (e) {
       appLogger.warning('[Telemetry] Could not start the checkout funnel: $e');
@@ -65,11 +67,11 @@ abstract final class CheckoutFunnel {
   }
 
   /// The purchase went through, so closing the screens is not an exit.
-  static void finished() => _openedAt = null;
+  static void finished() => _purchased = true;
 
   static void closed() {
     final openedAt = _openedAt;
-    if (openedAt != null) {
+    if (openedAt != null && !_purchased) {
       Telemetry.track(CheckoutEvent.exited, {
         'seconds_in_flow': DateTime.now().difference(openedAt).inSeconds,
       });

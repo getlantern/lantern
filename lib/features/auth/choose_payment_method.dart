@@ -619,6 +619,8 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     }
     context.showLoadingDialog();
     final confirmStarted = DateTime.now();
+    // Read now: ref can't be used if the screen closes while confirming.
+    final planId = ref.read(plansProvider.notifier).userSelectedPlan?.id;
     final purchaseConfirmed = await checkUserAccountStatus(
       ref,
       context,
@@ -632,7 +634,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
           : CheckoutEvent.confirmationTimedOut,
       {
         'provider': provider,
-        'plan': ref.read(plansProvider.notifier).userSelectedPlan?.id,
+        'plan': planId,
         'seconds_to_confirm': DateTime.now()
             .difference(confirmStarted)
             .inSeconds,
