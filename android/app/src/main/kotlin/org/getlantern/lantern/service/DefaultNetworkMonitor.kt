@@ -74,43 +74,41 @@ object DefaultNetworkMonitor {
         Thread(r, "default-interface-monitor").apply { isDaemon = true }
     }
 
+    @Volatile
+    private var latestBoxNetwork: Network? = null
+
+    // Only the executor accesses this value. If a refresh of the same network
+    // briefly fails, its last usable interface can still carry traffic.
+    private var reportedNetwork: Network? = null
+
     private fun checkDefaultInterfaceUpdate(newNetwork: Network?) {
         val listener = listener ?: return
+        latestBoxNetwork = newNetwork
         updateExecutor.execute {
-            when (newNetwork) {
-                null -> {
-                    AppLogger.i(TAG, "Default network lost; clearing default interface")
-                    notifyDefaultInterface(listener, NO_INTERFACE_NAME, NO_INTERFACE_INDEX)
-                }
+            if (this.listener !== listener || latestBoxNetwork != newNetwork) return@execute
+            val resolved = newNetwork?.let(::resolveDefaultInterface)
+            // Resolution can take a second. A newer handover or a closed
+            // subscription makes both a successful lookup and a loss obsolete.
+            if (this.listener !== listener || latestBoxNetwork != newNetwork) return@execute
 
-                else -> {
-                    val resolved = resolveDefaultInterface(newNetwork)
-                    if (resolved == null) {
-                        AppLogger.w(
-                            TAG,
-                            "Failed to resolve default interface for the new default network"
-                        )
-                        return@execute
-                    }
-                    AppLogger.i(
-                        TAG,
-                        "Default interface resolved: ${resolved.name} (index ${resolved.index})"
-                    )
-                    notifyDefaultInterface(listener, resolved.name, resolved.index)
-                }
+            if (resolved != null) {
+                reportedNetwork = newNetwork
+                AppLogger.i(TAG, "Default interface resolved: ${resolved.name} (index ${resolved.index})")
+                listener.updateDefaultInterface(resolved.name, resolved.index, false, false)
+                return@execute
             }
-        }
-    }
 
-    private fun notifyDefaultInterface(
-        listener: InterfaceUpdateListener,
-        name: String,
-        index: Int
-    ) {
-        // A teardown may clear or replace the listener while this update sits queued
-        // or is being resolved; don't call into a stale (closed) libbox handler.
-        if (this.listener !== listener) return
-        listener.updateDefaultInterface(name, index, false, false)
+            if (newNetwork != null) {
+                AppLogger.w(TAG, "Failed to resolve interface for the current default network")
+                if (newNetwork == reportedNetwork) return@execute
+            }
+
+            // Android may deliver the replacement before it reports loss of
+            // the old network. Don't keep using the old interface in that case.
+            reportedNetwork = null
+            AppLogger.i(TAG, "Clearing default interface")
+            listener.updateDefaultInterface(NO_INTERFACE_NAME, NO_INTERFACE_INDEX, false, false)
+        }
     }
 
     private fun resolveDefaultInterface(network: Network): ResolvedInterface? {
