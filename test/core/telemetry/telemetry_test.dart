@@ -24,17 +24,17 @@ void main() {
 
   test('funnel events go to radiance once initialised, others never', () {
     final service = _Service();
-    Telemetry.track(CheckoutEvent.started, {'provider': 'stripe'});
+    Telemetry.track(CheckoutEvent.paymentStarted, {'provider': 'stripe'});
     expect(service.sent, isEmpty);
 
     Telemetry.init(service);
-    Telemetry.track(CheckoutEvent.failed, {
+    Telemetry.track(CheckoutEvent.paymentFailed, {
       'provider': 'stripe',
       'reason': 'server_error',
       'seconds_open': 3,
     });
     Telemetry.track(AndroidSideloadUpdateTelemetryEvent.checkResult);
-    expect(service.sent.single.$1, 'checkout.failed');
+    expect(service.sent.single.$1, 'checkout.payment_failed');
     expect(service.sent.single.$2, {
       'payment.provider': 'stripe',
       'error.type': 'server_error',
@@ -44,7 +44,15 @@ void main() {
 
   test('a failing service does not throw into the caller', () {
     Telemetry.init(_Broken());
-    Telemetry.track(CheckoutEvent.started);
+    Telemetry.track(CheckoutEvent.paymentStarted);
+  });
+
+  test('common properties go on funnel events and the event can override', () {
+    final service = _Service();
+    Telemetry.init(service);
+    Telemetry.commonProperties = {'user.tier': 'free', 'step': 'plans'};
+    Telemetry.track(CheckoutEvent.exited, {'step': 'email'});
+    expect(service.sent.single.$2, {'user.tier': 'free', 'step': 'email'});
   });
 
   test('app event attributes carry every property as a string', () {

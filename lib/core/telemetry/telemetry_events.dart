@@ -6,16 +6,21 @@ import 'package:lantern/core/telemetry/telemetry.dart';
 /// Steps of the in-app checkout funnel, from the plans screen to the account
 /// showing the purchase.
 enum CheckoutEvent implements AppFunnelEvent {
-  plansViewed('checkout_plans_viewed'),
-  methodsViewed('checkout_methods_viewed'),
-  started('checkout_started'),
-  redirectFailed('checkout_redirect_failed'),
-  webviewClosed('checkout_webview_closed'),
-  cancelled('checkout_cancelled'),
-  failed('checkout_failed'),
-  storePurchased('checkout_store_purchased'),
-  confirmed('checkout_confirmed'),
-  notConfirmed('checkout_not_confirmed');
+  opened('checkout_opened'),
+  plansLoadFailed('checkout_plans_load_failed'),
+  promoSubmitted('checkout_promo_submitted'),
+  planSelected('checkout_plan_selected'),
+  emailSubmitted('checkout_email_submitted'),
+  emailVerified('checkout_email_verified'),
+  orderSummaryViewed('checkout_order_summary_viewed'),
+  paymentStarted('checkout_payment_started'),
+  paymentCancelled('checkout_payment_cancelled'),
+  paymentFailed('checkout_payment_failed'),
+  storePurchaseCompleted('checkout_store_purchase_completed'),
+  completed('checkout_completed'),
+  confirmationTimedOut('checkout_confirmation_timed_out'),
+  exited('checkout_exited'),
+  restoreFinished('checkout_restore_finished');
 
   const CheckoutEvent(this.tag);
 
@@ -44,24 +49,24 @@ enum AndroidSideloadUpdateTelemetryEvent implements TelemetryEvent {
   final String tag;
 }
 
-/// How a checkout webview ended: true when it reached the completion URL,
-/// false on the cancel URL, null when the user closed it.
-String webviewOutcome(bool? result) => switch (result) {
-  true => 'completed',
-  false => 'cancelled',
-  null => 'closed',
-};
+/// The account level a checkout starts from.
+String userTier({required bool isPro, required bool isExpired}) =>
+    isPro ? 'pro' : (isExpired ? 'expired' : 'free');
 
-/// Properties for [CheckoutEvent.webviewClosed]. Pass [observable] false where
-/// the app can't see the window close: on Linux the checkout opens in a
-/// separate native window and returns at once.
-Map<String, Object?> webviewClosedProperties(
-  String provider,
-  bool? result,
-  Duration open, {
-  required bool observable,
-}) => {
-  'provider': provider,
-  'outcome': observable ? webviewOutcome(result) : 'not_observed',
-  'seconds_open': observable ? open.inSeconds : null,
-};
+/// Why the user is in the checkout, from their [tier] and whether they have
+/// an account.
+String checkoutFlow(String tier, {required bool loggedIn}) =>
+    tier != 'free' ? 'renew' : (loggedIn ? 'upgrade' : 'sign_up');
+
+/// How much of the free data cap is left; 'none' when no cap applies.
+String dataCapState({
+  required bool capped,
+  required int used,
+  required int allotted,
+}) {
+  if (!capped) return 'none';
+  if (allotted <= 0) return 'available';
+  final percent = used * 100 / allotted;
+  if (percent >= 100) return 'exhausted';
+  return percent >= 80 ? 'low' : 'available';
+}

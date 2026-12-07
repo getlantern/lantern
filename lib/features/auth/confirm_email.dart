@@ -9,6 +9,8 @@ import 'package:lantern/core/keys/app_keys.dart';
 import 'package:lantern/core/widgets/app_pin_field.dart';
 import 'package:lantern/features/auth/provider/auth_notifier.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
+import 'package:lantern/core/telemetry/telemetry.dart';
+import 'package:lantern/features/plans/checkout_funnel.dart';
 
 @RoutePage(name: 'ConfirmEmail')
 class ConfirmEmail extends HookConsumerWidget {
@@ -34,6 +36,10 @@ class ConfirmEmail extends HookConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
     final isPinCodeValid = useState(false);
     final codeController = useTextEditingController();
+    useEffect(() {
+      CheckoutFunnel.reached('email_code');
+      return null;
+    }, const []);
 
     return PopScope(
       canPop: false,
@@ -184,6 +190,11 @@ class ConfirmEmail extends HookConsumerWidget {
     final result = await ref
         .read(authProvider.notifier)
         .validateRecoveryCode(email, code);
+    if (CheckoutFunnel.active) {
+      Telemetry.track(CheckoutEvent.emailVerified, {
+        'reason': result.isLeft() ? 'invalid_code' : null,
+      });
+    }
 
     result.fold(
       (failure) {

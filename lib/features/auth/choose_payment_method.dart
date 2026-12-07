@@ -15,6 +15,7 @@ import 'package:lantern/core/telemetry/telemetry.dart';
 import 'package:lantern/core/widgets/app_webview.dart';
 import 'package:lantern/core/widgets/logs_path.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
+import 'package:lantern/features/plans/checkout_funnel.dart';
 import 'package:lantern/features/plans/provider/payment_notifier.dart';
 import 'package:lantern/features/plans/provider/plans_notifier.dart';
 import 'package:lantern/features/plans/provider/referral_notifier.dart';
@@ -330,7 +331,9 @@ class ChoosePaymentMethod extends HookConsumerWidget {
       onError: (error) {
         final stripeCode = error is StripeException ? error.error.code : null;
         if (stripeCode == FailureCode.Canceled) {
-          Telemetry.track(CheckoutEvent.cancelled, {'provider': 'stripe'});
+          Telemetry.track(CheckoutEvent.paymentCancelled, {
+            'provider': 'stripe',
+          });
         } else {
           _trackFailed('stripe', stripeCode?.name ?? 'sdk_error');
         }
@@ -415,7 +418,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
               throwOnError: true,
             );
             opened = true;
-            _trackWebviewClosed('stripe', purchaseResult, openedAt);
+            final secondsOpen = _secondsOpen(openedAt);
             if (!context.mounted) return;
             // A closed webview can still have a completed payment behind it.
             await onPurchaseResult(
@@ -426,6 +429,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
               expirationBefore: userBefore.expiration,
               subscriptionBefore: userBefore.subscriptionData.subscriptionID,
               unconfirmedClose: purchaseResult == null,
+              secondsOpen: secondsOpen,
             );
           } catch (_) {
             _trackRedirectFailed(
@@ -504,7 +508,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
               throwOnError: true,
             );
             opened = true;
-            _trackWebviewClosed(provider, purchaseResult, openedAt);
+            final secondsOpen = _secondsOpen(openedAt);
             if (!context.mounted) return;
             // Alipay/WeChat may finish in their own app, without a webview redirect.
             await onPurchaseResult(
@@ -514,6 +518,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
               provider: provider,
               expirationBefore: userBefore.expiration,
               unconfirmedClose: purchaseResult == null,
+              secondsOpen: secondsOpen,
             );
           } catch (e) {
             _trackRedirectFailed(
@@ -565,32 +570,28 @@ class ChoosePaymentMethod extends HookConsumerWidget {
   }
 
   void _trackStarted(String provider, WidgetRef ref) =>
-      Telemetry.track(CheckoutEvent.started, {
+      Telemetry.track(CheckoutEvent.paymentStarted, {
         'provider': provider,
         'plan': ref.read(plansProvider.notifier).userSelectedPlan?.id,
       });
 
-  void _trackRedirectFailed(String provider, String reason) => Telemetry.track(
-    CheckoutEvent.redirectFailed,
-    {'provider': provider, 'reason': reason},
-  );
+  void _trackRedirectFailed(String provider, String reason) =>
+      _trackFailed(provider, reason, stage: 'redirect');
 
-  void _trackFailed(String provider, String reason) => Telemetry.track(
-    CheckoutEvent.failed,
-    {'provider': provider, 'reason': reason},
-  );
+  void _trackFailed(
+    String provider,
+    String reason, {
+    String stage = 'payment',
+  }) => Telemetry.track(CheckoutEvent.paymentFailed, {
+    'provider': provider,
+    'stage': stage,
+    'reason': reason,
+  });
 
-  void _trackWebviewClosed(String provider, bool? result, DateTime openedAt) {
-    Telemetry.track(
-      CheckoutEvent.webviewClosed,
-      webviewClosedProperties(
-        provider,
-        result,
-        DateTime.now().difference(openedAt),
-        observable: !PlatformUtils.isLinux,
-      ),
-    );
-  }
+  /// How long the payment page was open; null on Linux, which can't see it close.
+  int? _secondsOpen(DateTime openedAt) => PlatformUtils.isLinux
+      ? null
+      : DateTime.now().difference(openedAt).inSeconds;
 
   /// [unconfirmedClose] marks a webview that was closed without a completion
   /// redirect: the backend is still checked (the payment may have settled),
@@ -603,14 +604,19 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     required int expirationBefore,
     String? subscriptionBefore,
     bool unconfirmedClose = false,
+    int? secondsOpen,
   }) async {
     if (!purchased) {
-      Telemetry.track(CheckoutEvent.cancelled, {'provider': provider});
+      Telemetry.track(CheckoutEvent.paymentCancelled, {
+        'provider': provider,
+        'seconds_open': secondsOpen,
+      });
       context.showSnackBar('purchase_not_completed'.i18n);
       ref.read(paymentSessionProvider.notifier).clearRedirect();
       return;
     }
     context.showLoadingDialog();
+    final confirmStarted = DateTime.now();
     final purchaseConfirmed = await checkUserAccountStatus(
       ref,
       context,
@@ -619,14 +625,22 @@ class ChoosePaymentMethod extends HookConsumerWidget {
       delays: kPurchaseConfirmationDelays,
     );
     Telemetry.track(
-      purchaseConfirmed ? CheckoutEvent.confirmed : CheckoutEvent.notConfirmed,
+      purchaseConfirmed
+          ? CheckoutEvent.completed
+          : CheckoutEvent.confirmationTimedOut,
       {
         'provider': provider,
+        'plan': ref.read(plansProvider.notifier).userSelectedPlan?.id,
+        'seconds_to_confirm': DateTime.now()
+            .difference(confirmStarted)
+            .inSeconds,
         'unconfirmed_close': unconfirmedClose,
+        'seconds_open': secondsOpen,
         // Linux can't see the window close, so this may fire mid-payment.
         if (PlatformUtils.isLinux) 'window_observed': false,
       },
     );
+    if (purchaseConfirmed) CheckoutFunnel.finished();
     if (!context.mounted) return;
     context.hideLoadingDialog();
     if (purchaseConfirmed) {
@@ -706,7 +720,11 @@ class PaymentCheckoutMethods extends HookConsumerWidget {
         referral.isAffiliate && discountAmount.isNotEmpty;
     final methodNames = [for (final m in providers) m.providers.name];
     useEffect(() {
-      Telemetry.track(CheckoutEvent.methodsViewed, {'methods': methodNames});
+      CheckoutFunnel.reached('order_summary');
+      Telemetry.track(CheckoutEvent.orderSummaryViewed, {
+        'methods': methodNames,
+        'methods_count': methodNames.length,
+      });
       return null;
     }, [methodNames.join(',')]);
     if (providers.isEmpty) {

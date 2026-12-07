@@ -2,6 +2,7 @@ import 'package:auto_size_text/auto_size_text.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/app_text_styles.dart';
+import 'package:lantern/features/plans/checkout_funnel.dart';
 
 import '../common/common.dart';
 
@@ -73,7 +74,7 @@ class ProBanner extends HookConsumerWidget {
           ProButton(
             label: 'upgrade_to_pro'.i18n,
             onPressed: () {
-              appRouter.push(Plans());
+              openPlans('pro_banner');
             },
           ),
         ],
@@ -152,7 +153,7 @@ class ProBanner extends HookConsumerWidget {
           const SizedBox(height: 8),
           ProButton(
             label: 'renew_pro'.i18n,
-            onPressed: () => appRouter.push(Plans()),
+            onPressed: () => openPlans('pro_banner'),
           ),
         ],
       ),
@@ -198,7 +199,7 @@ class _CompactProBanner extends StatelessWidget {
                 focusNode: focusNode,
                 // The pill's ripple, shared by the phone and the TV ring.
                 borderRadius: BorderRadius.circular(9999),
-                onTap: () => appRouter.push(Plans()),
+                onTap: () => openPlans('pro_banner'),
                 child: Container(
                 height: 40,
                 padding: const EdgeInsets.symmetric(horizontal: 16),

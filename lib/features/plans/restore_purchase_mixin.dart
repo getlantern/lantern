@@ -4,6 +4,7 @@ import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/models/user.dart';
 import 'package:lantern/core/services/app_purchase.dart';
 import 'package:lantern/core/services/injection_container.dart';
+import 'package:lantern/core/telemetry/telemetry.dart';
 import 'package:lantern/features/auth/device_limit_flow.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
 import 'package:lantern/features/plans/provider/payment_notifier.dart';
@@ -24,6 +25,7 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
           context.hideLoadingDialog();
           sl<AppPurchase>().clearCallbacks();
           if (error.contains('No previous purchases found')) {
+            _trackRestoreFinished('nothing_found');
             AppDialog.noPurchaseFoundDialog(context: context);
             return;
           }
@@ -63,7 +65,7 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
           '[Restore] restoreInAppPurchase failed: ${failure.error}',
         );
         if (mounted) context.hideLoadingDialog();
-        _showRestoreError(failure.localizedErrorMessage);
+        _showRestoreError(failure.localizedErrorMessage, 'server_error');
       },
       (restorePurchase) async {
         if (!mounted) return;
@@ -72,6 +74,7 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
         /// latest user data to get the updated subscription status and linked
         /// devices.
         await ref.read(homeProvider.notifier).fetchUserData();
+        _trackRestoreFinished('restored');
         if (!mounted) return;
         context.hideLoadingDialog();
         if (restorePurchase.status == 'ok' &&
@@ -101,7 +104,14 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
     });
   }
 
-  void _showRestoreError(String message) {
+  void _trackRestoreFinished(String outcome, [String? reason]) =>
+      Telemetry.track(CheckoutEvent.restoreFinished, {
+        'outcome': outcome,
+        'reason': reason,
+      });
+
+  void _showRestoreError(String message, [String reason = 'store_error']) {
+    _trackRestoreFinished('failed', reason);
     appLogger.error('[Restore] $message');
     if (!mounted) return;
     AppDialog.errorDialog(

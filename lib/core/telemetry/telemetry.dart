@@ -31,8 +31,14 @@ abstract final class Telemetry {
     appLogger.info('[Telemetry] Initialized; funnel events go to radiance');
   }
 
+  /// Added to every [AppFunnelEvent] until replaced.
+  static Map<String, Object?> commonProperties = const {};
+
   @visibleForTesting
-  static void reset() => _service = null;
+  static void reset() {
+    _service = null;
+    commonProperties = const {};
+  }
 
   /// Records [event]. Never throws into the flow it is reporting on.
   static void track(
@@ -40,6 +46,9 @@ abstract final class Telemetry {
     Map<String, Object?> properties = const {},
   ]) {
     try {
+      if (event is AppFunnelEvent) {
+        properties = {...commonProperties, ...properties};
+      }
       // The log line stays on the device and travels with issue reports.
       appLogger.info(telemetryLine(event.tag, properties));
       if (event is! AppFunnelEvent) return;
