@@ -8,6 +8,8 @@ go 1.26.11
 
 // replace github.com/sagernet/sing => github.com/getlantern/sing v0.7.18-lantern
 
+// replace github.com/getlantern/radiance => ../radiance
+
 replace github.com/sagernet/sing-box => github.com/getlantern/sing-box-minimal v1.14.2-lantern.3
 
 // lantern-box v0.0.252 needs this fork to build (N.WritePacketBatchProgress), and its
@@ -61,7 +63,7 @@ require (
 	github.com/getlantern/common v1.2.1-0.20261125180934-59abaebf5feb
 	github.com/getlantern/lantern-box v0.0.252
 	github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9
-	github.com/getlantern/radiance v0.0.0-20261201210957-5332deee7f75
+	github.com/getlantern/radiance v0.0.0-20261204131754-f57fe4cc7a13
 	github.com/sagernet/gvisor v0.0.0-20250325023245-7a9c0f5725fb
 	github.com/sagernet/sing-box v1.14.2
 	github.com/sagernet/sing-tun v0.9.6-0.20260924001923-ddaa4ca25e3b
