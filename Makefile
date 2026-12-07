@@ -1027,7 +1027,7 @@ build-android: check-android-sdk check-gomobile $(ANDROID_ABI_STAMP) $(MAYBE_STE
 		-tags=$(TAGS)$(STEALTH_GO_TAGS) -trimpath \
 		-o=$(ANDROID_LIB_BUILD) \
 		-ldflags="$(ANDROID_GOMOBILE_LDFLAGS) $(GO_EXTRA_LDFLAGS)" \
-		$(GOMOBILE_REPOS_EFFECTIVE)
+		$(GOMOBILE_REPOS_EFFECTIVE) ./lantern-core/peerfixture
 
 	$(ANDROID_ABI_CHECK) --aar $(ANDROID_LIB_BUILD)
 	$(PYTHON) scripts/ci/verify_android_hardening.py $(ANDROID_LIB_BUILD)
