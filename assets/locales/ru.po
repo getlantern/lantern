@@ -2694,3 +2694,12 @@ msgstr "%s за %s"
 
 msgid "offer_then"
 msgstr "%s, затем %s"
+
+msgid "offer_day_count"
+msgstr "Дней: %s"
+
+msgid "offer_days_count"
+msgstr "Дней: %s"
+
+msgid "offer_week_count"
+msgstr "Недель: %s"

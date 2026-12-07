@@ -2513,3 +2513,6 @@ msgstr "%s pour %s"
 
 msgid "offer_then"
 msgstr "%s, puis %s"
+
+msgid "offer_price_every"
+msgstr "%s tous les %s"
