@@ -67,8 +67,13 @@ class LivePeerTrafficTest {
                 if (hostEcho() != null) builder.addRoute("10.0.2.2", 32)
                 checkNotNull(builder.establish()) { "Android declined to establish the test VPN" }.use {
                     waitFor("Android VPN network to appear") { hasVpn() }
-                    exchange("vpn-up")
-                    if (args.getString("lanternPeerHandover") == "true") handover()
+                    Peerfixture.startTunnelMonitor()
+                    try {
+                        exchange("vpn-up")
+                        if (args.getString("lanternPeerHandover") == "true") handover()
+                    } finally {
+                        Peerfixture.stopTunnelMonitor()
+                    }
                 }
                 waitFor("Android VPN network to disappear") { !hasVpn() }
             } finally {

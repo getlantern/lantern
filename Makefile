@@ -187,7 +187,7 @@ ANDROID_AAB_RELEASE_BUILD := $(BUILD_DIR)/app/outputs/bundle/release/app-release
 # Shared native targets for gomobile, Flutter and Gradle.
 include android/abi-targets.properties
 override ANDROID_ABIS := $(android.abis)
-override ANDROID_TARGET_PLATFORMS := $(subst armeabi-v7a,android-arm,$(subst arm64-v8a,android-arm64,$(ANDROID_ABIS)))
+override ANDROID_TARGET_PLATFORMS := $(subst armeabi-v7a,android-arm,$(subst x86_64,android-x64,$(subst arm64-v8a,android-arm64,$(ANDROID_ABIS))))
 override ANDROID_APK_TARGET_PLATFORMS := $(ANDROID_TARGET_PLATFORMS)
 override ANDROID_AAB_TARGET_PLATFORMS := $(ANDROID_TARGET_PLATFORMS)
 ANDROID_ABI_STAMP := $(BIN_DIR)/android/.abis
@@ -269,7 +269,7 @@ GOMOBILE_INIT_DIR = $(shell go env GOPATH | cut -d: -f1)/pkg/gomobile
 endif
 GOMOBILECACHE ?= $(GOMOBILE_INIT_DIR)
 # gomobile bind produces the same ABI set consumed by Flutter and Gradle.
-override GOMOBILE_ANDROID_TARGET := $(subst armeabi-v7a,android/arm,$(subst arm64-v8a,android/arm64,$(ANDROID_ABIS)))
+override GOMOBILE_ANDROID_TARGET := $(subst armeabi-v7a,android/arm,$(subst x86_64,android/amd64,$(subst arm64-v8a,android/arm64,$(ANDROID_ABIS))))
 # Pinned, not "latest". gomobile and gobind are the toolchain that builds the
 # mobile frameworks, so a release has to be reproducible in them -- with "latest"
 # a shipped binary is built by whatever resolved that morning, and nothing

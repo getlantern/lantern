@@ -16,7 +16,7 @@ import zipfile
 
 
 # ELF e_ident[EI_CLASS], e_machine. Android's ARM ABIs are little-endian.
-ELF_ABIS = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183)}
+ELF_ABIS = {"armeabi-v7a": (1, 40), "arm64-v8a": (2, 183), "x86_64": (2, 62)}
 
 
 class VerificationError(ValueError):

@@ -74,6 +74,7 @@ concurrency:
 
 jobs:
   ftl-android:
+    if: inputs.devices != 'github-emulator'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -362,3 +363,65 @@ jobs:
             !ftl-results/**/*.aab
           if-no-files-found: warn
           retention-days: 14
+
+  live-peer-emulator:
+    if: inputs.devices == 'github-emulator'
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-go
+        with:
+          cache-scope: android-live-peer-x64
+          gomobile-cache: "true"
+      - uses: ./.github/actions/setup-android
+        with:
+          gradle-version: "9.5.0"
+      - uses: ./.github/actions/setup-flutter
+      - name: Build x86_64 instrumentation and app
+        run: |
+          touch app.env
+          echo 'android.abis=x86_64' > android/abi-targets.properties
+          make install-android-deps
+          make pubget gen
+          make android
+          make android-integration-apks ANDROID_GRADLE=gradle ANDROID_INTEGRATION_TARGET=lib/main.dart
+      - name: Boot a dual-transport Android 14 emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo chmod a+rw /dev/kvm
+          sdkmanager 'emulator' 'system-images;android-34;google_apis;x86_64'
+          echo no | avdmanager create avd --name peer-ci --package 'system-images;android-34;google_apis;x86_64' --device pixel_6
+          "$ANDROID_HOME/emulator/emulator" -avd peer-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -netdelay none -netspeed full -cores 2 -memory 2048 > "$RUNNER_TEMP/peer-emulator.log" 2>&1 &
+          timeout 360 adb wait-for-device
+          for i in $(seq 1 180); do
+            [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break
+            sleep 2
+          done
+          [[ "$(adb shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          adb shell input keyevent 82
+          adb shell svc wifi enable
+          adb shell svc data enable
+      - name: Transfer authenticated guest traffic through VPN and Wi-Fi handovers
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/android/live-peer-echo.py &
+          echo_pid=$!
+          trap 'kill "$echo_pid" || true' EXIT
+          adb install -t build/app/outputs/apk/debug/app-debug.apk
+          adb install -t build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          runner=$(adb shell pm list instrumentation | sed -n 's/^instrumentation:\([^ ]*\) (target=.*$/\1/p' | head -1 | tr -d '\r')
+          [[ -n "$runner" ]]
+          adb shell am instrument -w -r \
+            -e class org.getlantern.lantern.LivePeerTrafficTest \
+            -e lanternPeerHandover true -e lanternPeerHostEcho 10.0.2.2:19397 "$runner" | tee "$RUNNER_TEMP/peer-test.txt"
+          grep -Fq 'OK (1 test)' "$RUNNER_TEMP/peer-test.txt"
+      - name: Record device evidence
+        if: always()
+        run: |
+          adb logcat -d -s LivePeerTrafficTest AndroidJUnitRunner TestRunner AndroidRuntime | tail -300 || true
+          cat "$RUNNER_TEMP/peer-emulator.log" 2>/dev/null | tail -20 || true

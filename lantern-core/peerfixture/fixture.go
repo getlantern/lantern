@@ -23,10 +23,16 @@ import (
 	"sync"
 	"time"
 
+	box "github.com/getlantern/lantern-box"
 	"github.com/getlantern/lantern/lantern-core/utils"
 	"github.com/getlantern/radiance/peer"
+	"github.com/getlantern/radiance/vpn"
 	"github.com/getlantern/samizdat"
+	sbox "github.com/sagernet/sing-box"
+	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/experimental/libbox"
+	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing/service"
 )
 
 const hostEcho = "10.0.2.2:19397"
@@ -36,15 +42,17 @@ var mu sync.Mutex
 var active *fixture
 
 type fixture struct {
-	client  *peer.Client
-	api     *httptest.Server
-	echo    net.Listener
-	guest   samizdat.ClientConfig
-	oldPort string
-	hadPort bool
+	shared        libbox.PlatformInterface
+	tunnelMonitor *sbox.Box
+	client        *peer.Client
+	api           *httptest.Server
+	echo          net.Listener
+	guest         samizdat.ClientConfig
+	oldPort       string
+	hadPort       bool
 }
 
-func Start(platform libbox.PlatformInterface) error {
+func Start(platform utils.PlatformInterface) error {
 	_, err := utils.RunOffCgoStack(func() (int, error) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -60,7 +68,7 @@ func Start(platform libbox.PlatformInterface) error {
 	return err
 }
 
-func start(platform libbox.PlatformInterface) (_ *fixture, retErr error) {
+func start(platform utils.PlatformInterface) (_ *fixture, retErr error) {
 	f := &fixture{}
 	f.oldPort, f.hadPort = os.LookupEnv("RADIANCE_PEER_EXTERNAL_PORT")
 	defer func() {
@@ -104,7 +112,9 @@ func start(platform libbox.PlatformInterface) (_ *fixture, retErr error) {
 	}
 	mux.HandleFunc("POST /peer/heartbeat", func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "{}") })
 	f.api = httptest.NewServer(mux)
-	f.client, err = peer.NewClient(peer.Config{API: peer.NewAPI(f.api.Client(), f.api.URL, "android-test-device"), BoxPlatform: platform, PairingsOnly: func() bool { return true }})
+	vpnClient := vpn.NewVPNClient(os.TempDir(), nil, platform)
+	f.shared = vpnClient.BoxPlatform()
+	f.client, err = peer.NewClient(peer.Config{API: peer.NewAPI(f.api.Client(), f.api.URL, "android-test-device"), BoxPlatform: f.shared, PhysicalControl: vpnClient.PhysicalInterfaceControl, PairingsOnly: func() bool { return true }})
 	if err != nil {
 		return nil, err
 	}
@@ -203,6 +213,41 @@ func exchange(nonce, address string) (string, error) {
 	})
 }
 
+// StartTunnelMonitor registers a second real box with the same platform that serves
+// the peer. Android instrumentation owns the TUN, so this box has no TUN inbound.
+func StartTunnelMonitor() error {
+	_, err := utils.RunOffCgoStack(func() (int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if active == nil || active.shared == nil || active.tunnelMonitor != nil {
+			return 0, errors.New("unexpected tunnel monitor state")
+		}
+		ctx := service.ContextWith[adapter.PlatformInterface](box.Context(context.Background()), libbox.NewPlatformInterfaceWrapper(active.shared))
+		b, err := sbox.New(sbox.Options{Context: ctx, Options: option.Options{Route: &option.RouteOptions{AutoDetectInterface: true}}})
+		if err != nil {
+			return 0, err
+		}
+		if err = b.Start(); err != nil {
+			return 0, err
+		}
+		active.tunnelMonitor = b
+		return 0, nil
+	})
+	return err
+}
+func StopTunnelMonitor() error {
+	_, err := utils.RunOffCgoStack(func() (int, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if active == nil || active.tunnelMonitor == nil {
+			return 0, nil
+		}
+		err := active.tunnelMonitor.Close()
+		active.tunnelMonitor = nil
+		return 0, err
+	})
+	return err
+}
 func Stop() error {
 	_, err := utils.RunOffCgoStack(func() (int, error) {
 		mu.Lock()
@@ -217,6 +262,10 @@ func Stop() error {
 	return err
 }
 func (f *fixture) close() error {
+	if f.tunnelMonitor != nil {
+		_ = f.tunnelMonitor.Close()
+		f.tunnelMonitor = nil
+	}
 	var err error
 	if f.client != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
