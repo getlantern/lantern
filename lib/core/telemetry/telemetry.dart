@@ -46,7 +46,12 @@ abstract final class Telemetry {
   ]) {
     try {
       if (event is AppFunnelEvent) {
-        properties = {...commonProperties, ...properties};
+        properties = {
+          ...commonProperties,
+          // A null must not erase a value the visit already knows.
+          for (final entry in properties.entries)
+            if (entry.value != null) entry.key: entry.value,
+        };
       }
       // The log line stays on the device and travels with issue reports.
       appLogger.info(_telemetryLine(event.tag, properties));

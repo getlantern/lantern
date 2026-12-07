@@ -569,11 +569,13 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     }
   }
 
-  void _trackStarted(String provider, WidgetRef ref) =>
-      Telemetry.track(CheckoutEvent.paymentStarted, {
-        'provider': provider,
-        'plan': ref.read(plansProvider.notifier).userSelectedPlan?.id,
-      });
+  void _trackStarted(String provider, WidgetRef ref) {
+    CheckoutFunnel.remember({'provider': provider});
+    Telemetry.track(CheckoutEvent.paymentStarted, {
+      'provider': provider,
+      'plan': ref.read(plansProvider.notifier).userSelectedPlan?.id,
+    });
+  }
 
   void _trackRedirectFailed(String provider, String reason) =>
       _trackFailed(provider, reason, stage: 'redirect');

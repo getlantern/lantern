@@ -55,6 +55,14 @@ void main() {
     expect(service.sent.single.$2, {'user.tier': 'free', 'step': 'email'});
   });
 
+  test('a null property keeps the common value', () {
+    final service = _Service();
+    Telemetry.init(service);
+    Telemetry.commonProperties = {'plan': '1y-usd-10'};
+    Telemetry.track(CheckoutEvent.paymentStarted, {'plan': null});
+    expect(service.sent.single.$2, {'payment.plan': '1y-usd-10'});
+  });
+
   test('app event attributes carry every property as a string', () {
     expect(
       appEventAttributes({

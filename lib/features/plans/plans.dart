@@ -729,6 +729,9 @@ class _PlansState extends ConsumerState<Plans>
 
     final failure = result.getLeft().toNullable();
     final referral = ref.read(referralProvider);
+    if (failure == null) {
+      CheckoutFunnel.remember({'checkout.promo': referral.type.name});
+    }
     Telemetry.track(CheckoutEvent.promoSubmitted, {
       'accepted': failure == null,
       if (failure == null)
@@ -763,6 +766,7 @@ class _PlansState extends ConsumerState<Plans>
     appLogger.info(
       'Get Lantern Pro button tapped with plan: ${userSelectedPlan.id}',
     );
+    CheckoutFunnel.remember({'plan': userSelectedPlan.id});
     Telemetry.track(CheckoutEvent.planSelected, {'plan': userSelectedPlan.id});
 
     final appSetting = ref.read(appSettingProvider);
@@ -843,6 +847,7 @@ class _PlansState extends ConsumerState<Plans>
     final couponCode = ref.read(referralProvider).code;
     final payments = ref.read(paymentProvider.notifier);
     final store = CheckoutFunnel.storeProvider;
+    CheckoutFunnel.remember({'provider': store, 'plan': plan.id});
     Telemetry.track(CheckoutEvent.paymentStarted, {
       'provider': store,
       'plan': plan.id,
