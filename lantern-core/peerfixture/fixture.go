@@ -21,6 +21,7 @@ import (
 	"os"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	box "github.com/getlantern/lantern-box"
@@ -221,14 +222,16 @@ func exchange(nonce, address string, persistent, open bool) (string, error) {
 				defer conn.Close()
 			}
 		}
-		stop := time.AfterFunc(10*time.Second, func() { _ = conn.Close() })
+		started := time.Now()
+		var expired atomic.Bool
+		stop := time.AfterFunc(10*time.Second, func() { expired.Store(true); _ = conn.Close() })
 		defer stop.Stop()
 		if _, err := io.WriteString(conn, nonce); err != nil {
-			return "", err
+			return "", fmt.Errorf("guest write after %s (fixture deadline=%t): %w", time.Since(started), expired.Load(), err)
 		}
 		b := make([]byte, len(nonce))
 		if _, err := io.ReadFull(conn, b); err != nil {
-			return "", fmt.Errorf("guest echo: %w", err)
+			return "", fmt.Errorf("guest read after %s (fixture deadline=%t): %w", time.Since(started), expired.Load(), err)
 		}
 		return string(b), nil
 	})

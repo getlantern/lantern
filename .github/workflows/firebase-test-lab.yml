@@ -423,5 +423,5 @@ jobs:
       - name: Record device evidence
         if: always()
         run: |
-          adb logcat -d -s LivePeerTrafficTest AndroidJUnitRunner TestRunner AndroidRuntime | tail -300 || true
+          adb logcat -d -s LivePeerTrafficTest PeerMonitorQA AndroidJUnitRunner TestRunner AndroidRuntime | tail -300 || true
           cat "$RUNNER_TEMP/peer-emulator.log" 2>/dev/null | tail -20 || true

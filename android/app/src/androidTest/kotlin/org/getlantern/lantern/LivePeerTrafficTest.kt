@@ -32,6 +32,8 @@ class LivePeerTrafficTest {
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val args = InstrumentationRegistry.getArguments()
+    private val evidenceFailures = mutableListOf<String>()
+    private var directStream: java.net.Socket? = null
 
     @Test
     fun verifiedPeerTransfersAcrossVpnAndNetworkChanges() {
@@ -89,8 +91,10 @@ class LivePeerTrafficTest {
             exchange("vpn-down")
             checkStream("vpn-down")
         } finally {
+            directStream?.close()
             Peerfixture.stop()
         }
+        assertTrue(evidenceFailures.joinToString("\n"), evidenceFailures.isEmpty())
     }
 
     private fun hasVpn(): Boolean = LanternApp.connectivity.allNetworks.any { network ->
@@ -102,20 +106,70 @@ class LivePeerTrafficTest {
         require(address.matches(Regex("""10\.0\.2\.2:[0-9]{1,5}"""))) { "Expected the emulator host echo endpoint" }
     }
 
+    // Preserve the first failure while collecting evidence from later, independent stages.
+    private fun observe(label: String, check: () -> Unit) {
+        try {
+            check()
+            Log.i("LivePeerTrafficTest", "PASS $label")
+        } catch (failure: Throwable) {
+            evidenceFailures.add("$label: $failure")
+            Log.e("LivePeerTrafficTest", "FAIL $label", failure)
+        }
+    }
+
+    private fun directSocket(): java.net.Socket {
+        val network = checkNotNull(DefaultNetworkMonitor.defaultNetwork)
+        val socket = network.socketFactory.createSocket()
+        try {
+            socket.soTimeout = 3000
+            socket.connect(java.net.InetSocketAddress("10.0.2.2", 19397), 3000)
+            return socket
+        } catch (failure: Throwable) {
+            socket.close()
+            throw failure
+        }
+    }
+
+    private fun directEcho(socket: java.net.Socket, nonce: String) {
+        val bytes = nonce.toByteArray()
+        socket.getOutputStream().write(bytes)
+        val reply = ByteArray(bytes.size)
+        java.io.DataInputStream(socket.getInputStream()).readFully(reply)
+        check(bytes.contentEquals(reply)) { "direct echo differed" }
+    }
+
     private fun checkStream(phase: String, start: Boolean = false) {
         val nonce = "ongoing-$phase-${UUID.randomUUID()}"
-        val reply = if (start) Peerfixture.beginStream(nonce, hostEcho() ?: "") else Peerfixture.continueStream(nonce)
-        assertEquals("Established guest stream failed at $phase", nonce, reply)
-        Log.i("LivePeerTrafficTest", "Verified established guest stream: $phase")
+        observe("ongoing peer $phase") {
+            val reply = if (start) Peerfixture.beginStream(nonce, hostEcho() ?: "") else Peerfixture.continueStream(nonce)
+            assertEquals(nonce, reply)
+        }
+        if (hostEcho() != null) {
+            observe("ongoing explicitly bound direct $phase") {
+                if (start) {
+                    directStream?.close()
+                    directStream = directSocket()
+                }
+                directEcho(checkNotNull(directStream), "direct-$nonce")
+            }
+        }
     }
 
     private fun exchange(phase: String) {
         val nonce = "$phase-${UUID.randomUUID()}"
-        assertEquals("Private peer round trip failed at $phase", nonce, Peerfixture.exchange(nonce))
+        val net = DefaultNetworkMonitor.defaultNetwork
+        val cm = LanternApp.connectivity
+        val name = net?.let(cm::getLinkProperties)?.interfaceName
+        val wifi = net?.let(cm::getNetworkCapabilities)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        Log.i("LivePeerTrafficTest", "Guest dial phase=$phase physical=$net iface=$name wifi=$wifi active=${cm.activeNetwork}")
+        observe("fresh local guest $phase") { assertEquals(nonce, Peerfixture.exchange(nonce)) }
         hostEcho()?.let { address ->
-            assertEquals("Host echo through peer failed at $phase", nonce, Peerfixture.exchangeAt(nonce, address))
+            // Direct control deliberately follows the peer so it cannot warm up the guest's path.
+            observe("fresh host guest $phase") { assertEquals(nonce, Peerfixture.exchangeAt(nonce, address)) }
+            observe("fresh explicitly bound direct $phase") {
+                directSocket().use { directEcho(it, "direct-$nonce") }
+            }
         }
-        Log.i("LivePeerTrafficTest", "Verified authenticated peer traffic: $phase")
     }
 
     private fun handover() {

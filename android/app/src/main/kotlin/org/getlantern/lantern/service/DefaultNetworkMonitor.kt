@@ -89,6 +89,7 @@ object DefaultNetworkMonitor {
     private fun checkDefaultInterfaceUpdate(newNetwork: Network?) {
         val monitor = boxMonitor ?: return
         monitor.latestNetwork = newNetwork
+        android.util.Log.i("PeerMonitorQA", "Android callback queued network=$newNetwork")
         updateExecutor.execute {
             if (!isCurrent(monitor, newNetwork)) return@execute
             val resolved = newNetwork?.let(::resolveDefaultInterface)
@@ -100,6 +101,7 @@ object DefaultNetworkMonitor {
                 monitor.reportedNetwork = newNetwork
                 AppLogger.i(TAG, "Default interface resolved: ${resolved.name} (index ${resolved.index})")
                 monitor.listener.updateDefaultInterface(resolved.name, resolved.index, false, false)
+                android.util.Log.i("PeerMonitorQA", "libbox consumed network=$newNetwork name=${resolved.name} index=${resolved.index}")
                 return@execute
             }
 
@@ -113,6 +115,7 @@ object DefaultNetworkMonitor {
             monitor.reportedNetwork = null
             AppLogger.i(TAG, "Clearing default interface")
             monitor.listener.updateDefaultInterface(NO_INTERFACE_NAME, NO_INTERFACE_INDEX, false, false)
+            android.util.Log.i("PeerMonitorQA", "libbox consumed loss network=$newNetwork")
         }
     }
 
