@@ -71,6 +71,8 @@ open class LanternVpnService :
         private const val VPN_START_TIMEOUT_MS = 60_000L
 
         private val vpnStartGate = VpnStartGate()
+        // Radiance can keep a peer running across VPN service instances.
+        private val peerSockets = PendingSocketProtection()
 
         private sealed class RadianceState {
             data object Initializing : RadianceState()
@@ -249,24 +251,22 @@ open class LanternVpnService :
     }
 
     override fun autoDetectInterfaceControl(fd: Int) {
-        if (protect(fd)) return
-
-        // Sharing can start before VPN consent. Bind only to the app's current
-        // non-VPN default, using a duplicate so Go retains ownership of fd.
-        val network = DefaultNetworkListener.physicalDefaultNetwork()
-            ?: throw IOException("No physical default network available for this socket")
-        ParcelFileDescriptor.fromFd(fd).use { network.bindSocket(it.fileDescriptor) }
+        peerSockets.protectOrBind(fd, ::protect) { socket ->
+            val network = DefaultNetworkListener.physicalDefaultNetwork()
+                ?: throw IOException("No physical default network available for this socket")
+            network.bindSocket(socket)
+        }
     }
 
     override fun openTun(tunOptions: TunOptions): Int {
         val vpnBuilder = createVPNBuilder(tunOptions)
-        // Android normally tears the previous TUN down when a new VPN is
-        // established, but explicitly dropping our fd first prevents a stale
-        // descriptor from surviving restarts or app-upgrade recovery.
-        closeTunInterface()
-        val pfd =
+        // Protect live sockets bound before consent, while their original routes still work.
+        val pfd = peerSockets.withProtectedSockets(::protect) {
+            // Drop our previous TUN fd before replacement, including on restarts and upgrades.
+            closeTunInterface()
             vpnBuilder.establish()
                 ?: error("android: the application is not prepared or is revoked")
+        }
         mInterface = pfd
         return pfd.fd
     }
