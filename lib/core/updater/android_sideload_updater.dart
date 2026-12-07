@@ -18,9 +18,8 @@ import 'package:lantern/core/telemetry/telemetry.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pub_semver/pub_semver.dart';
 
-typedef AndroidSideloadInstaller = Future<String> Function(
-  AndroidSideloadUpdate update,
-);
+typedef AndroidSideloadInstaller =
+    Future<String> Function(AndroidSideloadUpdate update);
 
 enum AndroidSideloadUpdateCheckSource { startup, manual }
 

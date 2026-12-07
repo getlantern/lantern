@@ -53,8 +53,7 @@ enum AndroidSideloadUpdateTelemetryEvent implements TelemetryEvent {
 String userTier({required bool isPro, required bool isExpired}) =>
     isPro ? 'pro' : (isExpired ? 'expired' : 'free');
 
-/// Why the user is in the checkout, from their [tier] and whether they have
-/// an account.
+/// Why the user is in the checkout: renewing, upgrading or signing up.
 String checkoutFlow(String tier, {required bool loggedIn}) =>
     tier != 'free' ? 'renew' : (loggedIn ? 'upgrade' : 'sign_up');
 

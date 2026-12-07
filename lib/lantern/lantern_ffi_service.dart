@@ -333,14 +333,18 @@ class LanternFFIService implements LanternCoreService {
   ) async {
     try {
       final result = await runInBackground<String>(() async {
-        final resultPtr = _ffiService.recordAppEvent(
-          name.toCharPtr,
-          jsonEncode(attributes).toCharPtr,
-        );
+        final namePtr = name.toCharPtr;
+        final attributesPtr = jsonEncode(attributes).toCharPtr;
         try {
-          return resultPtr.toDartString();
+          final resultPtr = _ffiService.recordAppEvent(namePtr, attributesPtr);
+          try {
+            return resultPtr.toDartString();
+          } finally {
+            _ffiService.freeCString(resultPtr);
+          }
         } finally {
-          _ffiService.freeCString(resultPtr);
+          malloc.free(namePtr);
+          malloc.free(attributesPtr);
         }
       });
       checkAPIError(result);

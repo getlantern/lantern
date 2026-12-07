@@ -3,7 +3,6 @@ import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/telemetry/telemetry.dart';
 import 'package:lantern/features/home/provider/app_setting_notifier.dart';
 import 'package:lantern/features/home/provider/data_cap_info_provider.dart';
-import 'package:lantern/features/home/provider/home_notifier.dart';
 
 /// Opens the plans screen, remembering where the user came from.
 Future<void> openPlans(String source) {
@@ -25,38 +24,33 @@ abstract final class CheckoutFunnel {
   /// Never throws into the plans screen.
   static void opened(WidgetRef ref) {
     try {
-      _opened(ref);
+      final tier = userTier(
+        isPro: ref.read(isUserProProvider),
+        isExpired: ref.read(isUserExpiredProvider),
+      );
+      final cap = ref.read(dataCapInfoProvider).value;
+      Telemetry.commonProperties = {
+        'checkout.flow': checkoutFlow(
+          tier,
+          loggedIn: ref.read(appSettingProvider).userLoggedIn,
+        ),
+        'checkout.source': source,
+        'build.channel': _buildChannel(),
+        'user.tier': tier,
+        if (cap != null)
+          'datacap.state': dataCapState(
+            capped: cap.enabled && tier != 'pro',
+            used: cap.usage?.bytesUsed ?? 0,
+            allotted: cap.usage?.bytesAllotted ?? 0,
+          ),
+      };
+      source = 'unknown';
+      _openedAt = DateTime.now();
+      _step = 'plans';
+      Telemetry.track(CheckoutEvent.opened);
     } catch (e) {
       appLogger.warning('[Telemetry] Could not start the checkout funnel: $e');
     }
-  }
-
-  static void _opened(WidgetRef ref) {
-    final user = ref.read(homeProvider).value?.legacyUserData;
-    final tier = userTier(
-      isPro: user?.isPro ?? false,
-      isExpired: user?.isExpired ?? false,
-    );
-    final cap = ref.read(dataCapInfoProvider).value;
-    Telemetry.commonProperties = {
-      'checkout.flow': checkoutFlow(
-        tier,
-        loggedIn: ref.read(appSettingProvider).userLoggedIn,
-      ),
-      'checkout.source': source,
-      'build.channel': _buildChannel(),
-      'user.tier': tier,
-      if (cap != null)
-        'datacap.state': dataCapState(
-          capped: cap.enabled && tier != 'pro',
-          used: cap.usage?.bytesUsed ?? 0,
-          allotted: cap.usage?.bytesAllotted ?? 0,
-        ),
-    };
-    source = 'unknown';
-    _openedAt = DateTime.now();
-    _step = 'plans';
-    Telemetry.track(CheckoutEvent.opened);
   }
 
   /// Records the furthest screen reached, reported if the user leaves.
@@ -79,11 +73,13 @@ abstract final class CheckoutFunnel {
     Telemetry.commonProperties = const {};
   }
 
+  /// The store that takes payment on this platform's store builds.
+  static String get storeProvider =>
+      PlatformUtils.isIOS ? 'app_store' : 'play_store';
+
   static String _buildChannel() {
-    if (PlatformUtils.isIOS) return 'app_store';
-    if (PlatformUtils.isAndroid) {
-      return isStoreVersion() ? 'play_store' : 'sideload';
-    }
-    return 'desktop';
+    if (PlatformUtils.isDesktop) return 'desktop';
+    if (PlatformUtils.isAndroid && !isStoreVersion()) return 'sideload';
+    return storeProvider;
   }
 }

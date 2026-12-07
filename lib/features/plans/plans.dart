@@ -842,7 +842,7 @@ class _PlansState extends ConsumerState<Plans>
     // to the affiliate at acknowledgment. Empty when no code is applied.
     final couponCode = ref.read(referralProvider).code;
     final payments = ref.read(paymentProvider.notifier);
-    final store = Platform.isIOS ? 'app_store' : 'play_store';
+    final store = CheckoutFunnel.storeProvider;
     Telemetry.track(CheckoutEvent.paymentStarted, {
       'provider': store,
       'plan': plan.id,
@@ -923,10 +923,7 @@ class _PlansState extends ConsumerState<Plans>
   void _trackStoreCompleted(Plan plan, {required bool confirmed}) {
     Telemetry.track(
       confirmed ? CheckoutEvent.completed : CheckoutEvent.confirmationTimedOut,
-      {
-        'provider': Platform.isIOS ? 'app_store' : 'play_store',
-        'plan': plan.id,
-      },
+      {'provider': CheckoutFunnel.storeProvider, 'plan': plan.id},
     );
     if (confirmed) CheckoutFunnel.finished();
   }

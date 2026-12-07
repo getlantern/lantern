@@ -569,6 +569,7 @@ class AppPurchase {
     required void Function(String error) onError,
     String couponCode = '',
   }) async {
+    acknowledgeFailed = false;
     if (!_preparePurchaseStream()) {
       onError(
         "Unable to access in-app purchases. Check your network and try again.",
@@ -578,7 +579,6 @@ class AppPurchase {
 
     _session.onSuccess = onSuccess;
     _session.onError = onError;
-    acknowledgeFailed = false;
     // Store the exact plan id user chose (ex: "1y-usd-10")
     _session.pendingPlanId = plan;
     // Capture the applied affiliate/referral code so it can be sent with the

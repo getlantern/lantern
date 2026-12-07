@@ -21,8 +21,7 @@ abstract interface class AppFunnelEvent implements TelemetryEvent {
 abstract final class Telemetry {
   static LanternService? _service;
 
-  /// Starts reporting [AppFunnelEvent]s to radiance through [service]. Events
-  /// tracked before this are only logged.
+  /// Sends [AppFunnelEvent]s to radiance; earlier ones are only logged.
   static void init(LanternService service) {
     if (_service != null) {
       appLogger.warning('[Telemetry] init called again; replacing the service');
@@ -50,7 +49,7 @@ abstract final class Telemetry {
         properties = {...commonProperties, ...properties};
       }
       // The log line stays on the device and travels with issue reports.
-      appLogger.info(telemetryLine(event.tag, properties));
+      appLogger.info(_telemetryLine(event.tag, properties));
       if (event is! AppFunnelEvent) return;
       final service = _service;
       if (service == null) {
@@ -71,8 +70,7 @@ abstract final class Telemetry {
   }
 }
 
-@visibleForTesting
-String telemetryLine(String event, Map<String, Object?> properties) {
+String _telemetryLine(String event, Map<String, Object?> properties) {
   final sanitized = <String, Object?>{
     for (final entry in properties.entries)
       if (entry.value != null) entry.key: entry.value,
