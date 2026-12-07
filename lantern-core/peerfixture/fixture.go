@@ -42,6 +42,8 @@ var mu sync.Mutex
 var active *fixture
 
 type fixture struct {
+	stream        net.Conn
+	streamGuest   *samizdat.Client
 	shared        libbox.PlatformInterface
 	tunnelMonitor *sbox.Box
 	client        *peer.Client
@@ -132,7 +134,7 @@ func serveEcho(l net.Listener) {
 		if err != nil {
 			return
 		}
-		go func() { defer c.Close(); _ = c.SetDeadline(time.Now().Add(15 * time.Second)); _, _ = io.Copy(c, c) }()
+		go func() { defer c.Close(); _ = c.SetDeadline(time.Now().Add(3 * time.Minute)); _, _ = io.Copy(c, c) }()
 	}
 }
 
@@ -169,14 +171,15 @@ func config(addr, echo *net.TCPAddr) ([]byte, samizdat.ClientConfig, error) {
 	return []byte(fmt.Sprintf(tpl, addr.Port, hex.EncodeToString(auth.Bytes()), hex.EncodeToString(id[:]), string(cert), string(key), sni, echo.Port)), guest, nil
 }
 
-func Exchange(nonce string) (string, error) { return exchange(nonce, "") }
-func ExchangeAt(nonce, address string) (string, error) {
-	if address != hostEcho {
-		return "", errors.New("unsupported QA destination")
-	}
-	return exchange(nonce, address)
-}
-func exchange(nonce, address string) (string, error) {
+func Exchange(nonce string) (string, error)            { return exchange(nonce, "", false, false) }
+func ExchangeAt(nonce, address string) (string, error) { return exchange(nonce, address, false, false) }
+
+// BeginStream establishes and proves a new authenticated stream before a VPN transition.
+// ContinueStream only writes to the original stream; it cannot reconnect.
+func BeginStream(nonce, address string) (string, error) { return exchange(nonce, address, true, true) }
+func ContinueStream(nonce string) (string, error)       { return exchange(nonce, "", true, false) }
+
+func exchange(nonce, address string, persistent, open bool) (string, error) {
 	return utils.RunOffCgoStack(func() (string, error) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -186,31 +189,57 @@ func exchange(nonce, address string) (string, error) {
 		if len(nonce) == 0 || len(nonce) > 512 {
 			return "", errors.New("invalid nonce length")
 		}
+		if address != "" && address != hostEcho {
+			return "", errors.New("unsupported QA destination")
+		}
 		if address == "" {
 			address = active.echo.Addr().String()
 		}
-		guest, err := samizdat.NewClient(active.guest)
-		if err != nil {
-			return "", err
+		var conn net.Conn
+		if persistent && !open {
+			conn = active.stream
+			if conn == nil {
+				return "", errors.New("no existing guest stream")
+			}
+		} else {
+			guest, err := samizdat.NewClient(active.guest)
+			if err != nil {
+				return "", err
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
+			defer cancel()
+			conn, err = guest.DialContext(ctx, "tcp", address)
+			if err != nil {
+				_ = guest.Close()
+				return "", fmt.Errorf("guest dial: %w", err)
+			}
+			if persistent {
+				active.closeStream()
+				active.stream, active.streamGuest = conn, guest
+			} else {
+				defer guest.Close()
+				defer conn.Close()
+			}
 		}
-		defer guest.Close()
-		ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
-		defer cancel()
-		c, err := guest.DialContext(ctx, "tcp", address)
-		if err != nil {
-			return "", fmt.Errorf("guest dial: %w", err)
-		}
-		defer c.Close()
-		_ = c.SetDeadline(time.Now().Add(8 * time.Second))
-		if _, err = io.WriteString(c, nonce); err != nil {
+		stop := time.AfterFunc(10*time.Second, func() { _ = conn.Close() })
+		defer stop.Stop()
+		if _, err := io.WriteString(conn, nonce); err != nil {
 			return "", err
 		}
 		b := make([]byte, len(nonce))
-		if _, err = io.ReadFull(c, b); err != nil {
+		if _, err := io.ReadFull(conn, b); err != nil {
 			return "", fmt.Errorf("guest echo: %w", err)
 		}
 		return string(b), nil
 	})
+}
+
+func (f *fixture) closeStream() {
+	if f.stream != nil {
+		_ = f.stream.Close()
+		_ = f.streamGuest.Close()
+		f.stream, f.streamGuest = nil, nil
+	}
 }
 
 // StartTunnelMonitor registers a second real box with the same platform that serves
@@ -262,6 +291,7 @@ func Stop() error {
 	return err
 }
 func (f *fixture) close() error {
+	f.closeStream()
 	if f.tunnelMonitor != nil {
 		_ = f.tunnelMonitor.Close()
 		f.tunnelMonitor = nil

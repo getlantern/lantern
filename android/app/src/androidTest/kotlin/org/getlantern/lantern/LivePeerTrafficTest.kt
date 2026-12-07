@@ -48,6 +48,7 @@ class LivePeerTrafficTest {
                     ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true
             }
             exchange("before-consent")
+            checkStream("before-consent", start = true)
             grantVpnConsent()
             assertNull("Android did not prepare the VPN provider", VpnService.prepare(context))
 
@@ -70,7 +71,13 @@ class LivePeerTrafficTest {
                     Peerfixture.startTunnelMonitor()
                     try {
                         exchange("vpn-up")
-                        if (args.getString("lanternPeerHandover") == "true") handover()
+                        checkStream("vpn-up")
+                        if (args.getString("lanternPeerHandover") == "true") {
+                            handover()
+                            // The original physical network was withdrawn. Start on restored Wi-Fi
+                            // and keep this exact stream across closing the Android TUN.
+                            checkStream("restored-wifi-before-vpn-down", start = true)
+                        }
                     } finally {
                         Peerfixture.stopTunnelMonitor()
                     }
@@ -80,6 +87,7 @@ class LivePeerTrafficTest {
                 runBlocking { DefaultNetworkMonitor.stop() }
             }
             exchange("vpn-down")
+            checkStream("vpn-down")
         } finally {
             Peerfixture.stop()
         }
@@ -92,6 +100,13 @@ class LivePeerTrafficTest {
 
     private fun hostEcho(): String? = args.getString("lanternPeerHostEcho")?.also { address ->
         require(address.matches(Regex("""10\.0\.2\.2:[0-9]{1,5}"""))) { "Expected the emulator host echo endpoint" }
+    }
+
+    private fun checkStream(phase: String, start: Boolean = false) {
+        val nonce = "ongoing-$phase-${UUID.randomUUID()}"
+        val reply = if (start) Peerfixture.beginStream(nonce, hostEcho() ?: "") else Peerfixture.continueStream(nonce)
+        assertEquals("Established guest stream failed at $phase", nonce, reply)
+        Log.i("LivePeerTrafficTest", "Verified established guest stream: $phase")
     }
 
     private fun exchange(phase: String) {

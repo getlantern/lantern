@@ -4,7 +4,7 @@ import socketserver
 
 class Echo(socketserver.BaseRequestHandler):
     def handle(self):
-        self.request.settimeout(15)
+        self.request.settimeout(180)
         while chunk := self.request.recv(512):
             self.request.sendall(chunk)
 
