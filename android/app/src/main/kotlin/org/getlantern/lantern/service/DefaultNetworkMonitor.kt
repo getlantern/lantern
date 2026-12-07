@@ -22,9 +22,18 @@ object DefaultNetworkMonitor {
         val index: Int,
     )
 
+    private class BoxMonitor(val listener: InterfaceUpdateListener) {
+        @Volatile
+        var latestNetwork: Network? = null
+
+        // Accessed only on the update executor. A refresh can reuse an interface
+        // only when this particular listener has already received it.
+        var reportedNetwork: Network? = null
+    }
+
     private val boxSubscription = Any()
     @Volatile
-    private var listener: InterfaceUpdateListener? = null
+    private var boxMonitor: BoxMonitor? = null
     // Preserve the VPN's immediate, unfiltered startup seed until the network
     // callback supplies an underlying network (or reports a loss).
     @Volatile
@@ -50,18 +59,18 @@ object DefaultNetworkMonitor {
     // Radiance shares one platform listener across the tunnel and peer boxes.
     // Its subscription must outlive the VPN whenever a peer is still sharing.
     suspend fun startInterfaceMonitor(listener: InterfaceUpdateListener) {
-        this.listener = listener
+        boxMonitor = BoxMonitor(listener)
         try {
             vpnSeed?.let(::checkDefaultInterfaceUpdate)
             DefaultNetworkListener.start(boxSubscription, ::checkDefaultInterfaceUpdate)
         } catch (e: Exception) {
-            this.listener = null
+            boxMonitor = null
             throw e
         }
     }
 
     suspend fun stopInterfaceMonitor() {
-        listener = null
+        boxMonitor = null
         DefaultNetworkListener.stop(boxSubscription)
     }
 
@@ -74,40 +83,36 @@ object DefaultNetworkMonitor {
         Thread(r, "default-interface-monitor").apply { isDaemon = true }
     }
 
-    @Volatile
-    private var latestBoxNetwork: Network? = null
-
-    // Only the executor accesses this value. If a refresh of the same network
-    // briefly fails, its last usable interface can still carry traffic.
-    private var reportedNetwork: Network? = null
+    private fun isCurrent(monitor: BoxMonitor, network: Network?) =
+        boxMonitor === monitor && monitor.latestNetwork == network
 
     private fun checkDefaultInterfaceUpdate(newNetwork: Network?) {
-        val listener = listener ?: return
-        latestBoxNetwork = newNetwork
+        val monitor = boxMonitor ?: return
+        monitor.latestNetwork = newNetwork
         updateExecutor.execute {
-            if (this.listener !== listener || latestBoxNetwork != newNetwork) return@execute
+            if (!isCurrent(monitor, newNetwork)) return@execute
             val resolved = newNetwork?.let(::resolveDefaultInterface)
             // Resolution can take a second. A newer handover or a closed
             // subscription makes both a successful lookup and a loss obsolete.
-            if (this.listener !== listener || latestBoxNetwork != newNetwork) return@execute
+            if (!isCurrent(monitor, newNetwork)) return@execute
 
             if (resolved != null) {
-                reportedNetwork = newNetwork
+                monitor.reportedNetwork = newNetwork
                 AppLogger.i(TAG, "Default interface resolved: ${resolved.name} (index ${resolved.index})")
-                listener.updateDefaultInterface(resolved.name, resolved.index, false, false)
+                monitor.listener.updateDefaultInterface(resolved.name, resolved.index, false, false)
                 return@execute
             }
 
             if (newNetwork != null) {
                 AppLogger.w(TAG, "Failed to resolve interface for the current default network")
-                if (newNetwork == reportedNetwork) return@execute
+                if (newNetwork == monitor.reportedNetwork) return@execute
             }
 
             // Android may deliver the replacement before it reports loss of
             // the old network. Don't keep using the old interface in that case.
-            reportedNetwork = null
+            monitor.reportedNetwork = null
             AppLogger.i(TAG, "Clearing default interface")
-            listener.updateDefaultInterface(NO_INTERFACE_NAME, NO_INTERFACE_INDEX, false, false)
+            monitor.listener.updateDefaultInterface(NO_INTERFACE_NAME, NO_INTERFACE_INDEX, false, false)
         }
     }
 
