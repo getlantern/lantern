@@ -6,6 +6,7 @@ import android.system.Os
 import android.system.OsConstants
 import java.io.FileDescriptor
 import java.io.IOException
+import org.getlantern.lantern.utils.AppLogger
 
 /** Sockets bound to the physical network before Android granted VPN consent. */
 internal class PendingSocketProtection {
@@ -30,18 +31,7 @@ internal class PendingSocketProtection {
     // and VPN establishment. Dials that already have protection bypass this lock.
     fun <T> withProtectedSockets(protect: (Int) -> Boolean, establish: () -> T): T =
         synchronized(pending) {
-            val entries = pending.iterator()
-            while (entries.hasNext()) {
-                val (fd, expected) = entries.next()
-                // The owner may close or reuse fd at any time. Check and protect
-                // the same temporary duplicate so reuse cannot redirect protect().
-                duplicateIfOpen(fd)?.use { socket ->
-                    if (identity(socket.fileDescriptor) == expected && !protect(socket.fd)) {
-                        throw IOException("Android declined to protect an existing peer socket")
-                    }
-                }
-                entries.remove()
-            }
+            pending.entries.removeAll { (fd, expected) -> protectIfStillOpen(fd, expected, protect) }
             establish()
         }
 
@@ -50,11 +40,22 @@ internal class PendingSocketProtection {
         return SocketIdentity(stat.st_dev, stat.st_ino)
     }
 
-    private fun duplicateIfOpen(fd: Int): ParcelFileDescriptor? =
-        try {
-            ParcelFileDescriptor.fromFd(fd)
-        } catch (e: IOException) {
-            if ((e.cause as? ErrnoException)?.errno != OsConstants.EBADF) throw e
+    // Drop closed, reused and protected sockets. Keep only the identity of a
+    // failed socket so a later VPN start can retry it if it is still open.
+    private fun protectIfStillOpen(fd: Int, expected: SocketIdentity, protect: (Int) -> Boolean): Boolean {
+        val failure = try {
+            // Check and protect the same duplicate so fd reuse cannot redirect protect().
+            ParcelFileDescriptor.fromFd(fd).use { socket ->
+                if (identity(socket.fileDescriptor) != expected || protect(socket.fd)) return true
+            }
             null
+        } catch (e: IOException) {
+            if ((e.cause as? ErrnoException)?.errno == OsConstants.EBADF) return true
+            e
+        } catch (e: ErrnoException) {
+            e
         }
+        AppLogger.w("PendingSocketProtection", "Could not protect an existing peer socket. Continuing VPN startup.", failure)
+        return false
+    }
 }
