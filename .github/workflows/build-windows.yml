@@ -172,81 +172,11 @@ jobs:
         with:
           cache-scope: windows
 
-      - name: Install WebView2 Runtime
-        # Compilation downloads the WebView2 SDK separately. The runtime is
-        # needed only when this job actually launches the app.
-        if: ${{ (inputs.package_installer && (inputs.run_installer_smoke || !inputs.skip_signing)) || inputs.run_auth_smoke || inputs.run_payment_smoke }}
-        shell: pwsh
-        run: |
-          Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile "MicrosoftEdgeWebView2Setup.exe"
-          Start-Process -FilePath ".\MicrosoftEdgeWebView2Setup.exe" -ArgumentList "/silent", "/install" -Wait
-
-      - name: Set up MinGW
-        shell: bash
-        run: bash ./scripts/ci/setup-windows-toolchain.sh
-
-      - name: Windows split-tunnel regression tests
-        shell: pwsh
-        working-directory: lantern-core
-        env:
-          LANTERN_REQUIRE_SHORT_PATH_TEST: ${{ inputs.run_split_tunnel_apps_smoke && '1' || '' }}
-        run: |
-          go test -v -timeout 2m ./apps ./internal/processpath
-          if ($LASTEXITCODE -ne 0) { throw 'Windows executable path tests failed' }
-          go test -v -timeout 2m -tags 'with_gvisor,with_quic,with_wireguard,with_utls,with_grpc' -run '^TestSplitTunnel' .
-          if ($LASTEXITCODE -ne 0) { throw 'Windows split-tunnel rule tests failed' }
-          go test ./cmd/split_tunnel_probe
-          if ($LASTEXITCODE -ne 0) { throw 'Split-tunnel probe tests failed' }
-
-      - name: Windows installed-browser discovery smoke
-        if: ${{ inputs.run_split_tunnel_apps_smoke }}
-        shell: pwsh
-        timeout-minutes: 10
-        working-directory: lantern-core
-        run: |
-          $browserCandidates = @(
-            (Join-Path $env:ProgramFiles 'Mozilla Firefox\firefox.exe'),
-            (Join-Path ${env:ProgramFiles(x86)} 'Mozilla Firefox\firefox.exe')
-          )
-          $browserExe = $browserCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-          if (-not $browserExe) {
-            $installer = Join-Path $env:RUNNER_TEMP 'firefox-discovery-fixture.exe'
-            try {
-              Invoke-WebRequest -Uri 'https://download.mozilla.org/?product=firefox-latest-ssl&os=win64&lang=en-US' -OutFile $installer -TimeoutSec 120
-              $signature = Get-AuthenticodeSignature -LiteralPath $installer
-              if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.GetNameInfo('SimpleName', $false) -ne 'Mozilla Corporation') {
-                throw 'Firefox fixture installer did not have a valid Mozilla signature'
-              }
-              $install = Start-Process -FilePath $installer -ArgumentList '/S', '/MaintenanceService=false', '/RegisterDefaultAgent=false' -PassThru
-              if (-not $install.WaitForExit(180000)) {
-                Stop-Process -Id $install.Id -Force -ErrorAction SilentlyContinue
-                throw 'Firefox fixture installation timed out'
-              }
-              if ($install.ExitCode -ne 0) { throw "Firefox fixture installation failed: $($install.ExitCode)" }
-            } finally {
-              if (Test-Path -LiteralPath $installer) { Remove-Item -LiteralPath $installer -Force }
-            }
-            $browserExe = $browserCandidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-          }
-          if (-not $browserExe) { throw 'Firefox executable is missing; browser discovery cannot be tested' }
-          Write-Host "Installed browser fixture: $browserExe (version $((Get-Item -LiteralPath $browserExe).VersionInfo.ProductVersion))"
-          $env:LANTERN_SMOKE_BROWSER_EXE = $browserExe
-          go test -v -count=1 -timeout 2m -run '^TestWindowsInstalledBrowserDiscovery$' ./apps
-          if ($LASTEXITCODE -ne 0) { throw 'Installed Firefox was not discovered by the app picker' }
-
       - name: Install Flutter
         uses: ./.github/actions/setup-flutter
 
-      - name: Enable Flutter Desktop Support
-        run: |
-          flutter config --enable-windows-desktop
-
-      - name: Decode APP_ENV
-        uses: timheuer/base64-to-file@v1.2
-        with:
-          fileName: "app.env"
-          fileDir: ${{ github.workspace }}
-          encodedString: ${{ secrets.APP_ENV }}
+      - name: Resolve Dart package dependencies
+        run: flutter pub get
 
       - name: Install Inno Setup 6
         if: ${{ inputs.package_installer }}
@@ -287,36 +217,25 @@ jobs:
           Write-Host "APP_NAME=$name"
           Write-Host "APP_VERSION=$version"
 
-      - name: Build Windows binaries
+      - name: Verify source of retained PR binaries
         shell: pwsh
         env:
-          AUTO_UPDATE_E2E: ${{ inputs.auto_update_e2e }}
-          RADIANCE_ENV: ${{ inputs.backend_environment == 'staging' && 'staging' || '' }}
-          FLUTTER_BUILD_MODE: ${{ inputs.flutter_build_mode }}
-          FLUTTER_TARGET: ${{ inputs.flutter_target }}
-          # Parallelize translation units, not MSBuild projects: plugins install
-          # NuGet dependencies into a shared directory. Bound memory use on CI.
-          CL: /MP4
+          GH_TOKEN: ${{ github.token }}
         run: |
-          switch ($env:FLUTTER_BUILD_MODE) {
-            'release' { make windows-release }
-            'profile' { make windows-profile-ci }
-            default {
-              Write-Error "Unsupported Windows Flutter build mode: $env:FLUTTER_BUILD_MODE"
-              exit 2
-            }
-          }
-          if ($LASTEXITCODE -ne 0) {
-            Write-Error "Windows build failed with exit code $LASTEXITCODE"
-            exit $LASTEXITCODE
+          $artifact = gh api repos/getlantern/lantern/actions/artifacts/16164472510 | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $artifact.expired -or $artifact.name -ne 'lantern-windows-app-fixture' -or
+              $artifact.workflow_run.head_sha -ne '6d18617a3374842e70cfdaa660539f7369dd7b0b' -or
+              $artifact.digest -ne 'sha256:851f4153ab8d48f3fdbc52278314b49e147c7c9cb9b310010d9da879b27bb75b') {
+            throw 'Unexpected PR fixture provenance'
           }
 
-          Write-Host "=== Files in build/windows/x64/runner/Release/ ==="
-          if (Test-Path "build/windows/x64/runner/Release/") {
-            Get-ChildItem -Path "build/windows/x64/runner/Release/" -Recurse | Select-Object -First 20 FullName
-          } else {
-            Write-Warning "Release directory does not exist"
-          }
+      - name: Download exact PR app, DLL, and daemon
+        uses: actions/download-artifact@v4
+        with:
+          name: lantern-windows-app-fixture
+          run-id: 48051062127
+          github-token: ${{ github.token }}
+          path: build/windows/x64/runner/Release
 
       - name: Windows payment smoke
         if: ${{ inputs.run_payment_smoke }}

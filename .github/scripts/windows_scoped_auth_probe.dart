@@ -5,6 +5,7 @@ import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 import 'package:lantern/lantern/lantern_generated_bindings.dart';
+import 'package:lantern/core/models/user.dart';
 
 import '../../integration_test/auth/auth_smoke_credentials.dart';
 
@@ -76,14 +77,14 @@ void main(List<String> args) async {
       );
     });
     require(result == 'ok', 'FFI client initialized');
-    Map<String, dynamic> user(String raw) =>
-        jsonDecode(raw) as Map<String, dynamic>;
-    bool anonymous(Map<String, dynamic> data) =>
-        data['success'] != true &&
-        (data['legacyID'] as int? ?? 0) > 0 &&
-        (data['legacyToken'] as String? ?? '').isNotEmpty &&
-        (data['legacyUserData']?['email'] ?? '') == '';
-    Map<String, dynamic> active = {};
+    UserResponseModel user(String raw) =>
+        UserResponseModel.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    bool anonymous(UserResponseModel value) =>
+        !value.success &&
+        value.legacyID > 0 &&
+        value.legacyToken.isNotEmpty &&
+        value.legacyUserData.email.isEmpty;
+    late UserResponseModel active;
     for (var i = 0; i < 45; ++i) {
       active = user(read(bindings.getUserData()));
       if (anonymous(active)) break;
@@ -106,7 +107,8 @@ void main(List<String> args) async {
     );
     if (stage == 'baseline') {
       bool missing(String raw) =>
-          (user(raw)['error'] as String? ?? '').contains('ipc: status 404');
+          ((jsonDecode(raw) as Map<String, dynamic>)['error'] as String? ?? '')
+              .contains('ipc: status 404');
       require(
         missing(oauth()),
         'candidate OAuth rejected by legacy service with HTTP 404',
@@ -126,8 +128,8 @@ void main(List<String> args) async {
       );
       final anon = user(read(bindings.getUserData()));
       require(
-        anon['legacyID'] == active['legacyID'] &&
-            anon['legacyToken'] == active['legacyToken'],
+        anon.legacyID == active.legacyID &&
+            anon.legacyToken == active.legacyToken,
         'unredeemed OAuth URL preserved active identity',
       );
       if (stage == 'live') {
@@ -143,16 +145,25 @@ void main(List<String> args) async {
         try {
           final signedIn = user(login(email, AuthSmokeCredentials.proPassword));
           require(
-            signedIn['success'] == true &&
-                signedIn['legacyUserData']?['email'] == email &&
-                signedIn['legacyID'] != anon['legacyID'],
+            signedIn.success,
             'installed candidate completed Pro password sign-in',
+          );
+          require(
+            signedIn.legacyID > 0 && signedIn.legacyID != anon.legacyID,
+            'sign-in switched to a distinct registered identity',
+          );
+          require(
+            signedIn.legacyUserData.email.toLowerCase() == email.toLowerCase(),
+            'returned identity matches the fixture account',
           );
           final refreshed = user(read(bindings.fetchUserData()));
           require(
-            refreshed['legacyID'] == signedIn['legacyID'] &&
-                refreshed['legacyUserData']?['email'] == email,
-            'installed candidate refreshed the signed-in identity',
+            refreshed.legacyID == signedIn.legacyID,
+            'refresh retained the signed-in account ID',
+          );
+          require(
+            refreshed.legacyUserData.email.toLowerCase() == email.toLowerCase(),
+            'refresh retained the fixture account email',
           );
         } finally {
           // The documented logout releases the runner's registered device on the server.
