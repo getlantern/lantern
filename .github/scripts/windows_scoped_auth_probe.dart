@@ -18,7 +18,33 @@ void main(List<String> args) async {
     record('PASS $label');
   }
 
+  Future<bool> pixelCompleted() async {
+    final response = await Process.run('gh', [
+      'api',
+      'repos/getlantern/lantern/actions/runs/48051098944',
+      '--jq',
+      '[.status,.head_sha]|@tsv',
+    ]);
+    if (response.exitCode != 0)
+      throw StateError('Pixel status could not be verified');
+    final columns = (response.stdout as String).trim().split('\t');
+    if (columns.length != 2 ||
+        columns[1] != '6d18617a3374842e70cfdaa660539f7369dd7b0b') {
+      throw StateError('Pixel head did not match scheduled auth run');
+    }
+    return columns[0] == 'completed';
+  }
+
   try {
+    if (Platform.environment['POSITIVE_LOGIN']?.toLowerCase() == 'true') {
+      final limit = DateTime.now().add(const Duration(minutes: 40));
+      while (!await pixelCompleted()) {
+        if (!DateTime.now().isBefore(limit))
+          throw StateError('Pixel still owns shared auth roster');
+        await Future<void>.delayed(const Duration(seconds: 30));
+      }
+      record('PASS Pixel completed before account calls');
+    }
     final bindings = LanternBindings(DynamicLibrary.open(libraryPath));
     String read(Pointer<Char> ptr) {
       try {
@@ -109,6 +135,10 @@ void main(List<String> args) async {
         require(
           AuthSmokeCredentials.proPassword.isNotEmpty,
           'documented Pro smoke credentials supplied',
+        );
+        require(
+          await pixelCompleted(),
+          'Pixel completed immediately before fixture sign-in',
         );
         try {
           final signedIn = user(login(email, AuthSmokeCredentials.proPassword));

@@ -51,7 +51,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: app-smoke-tests-${{ github.ref }}
+  group: app-smoke-tests-${{ github.ref }}-${{ inputs.tests }}
   cancel-in-progress: false
 
 jobs:
