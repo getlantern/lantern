@@ -87,6 +87,13 @@ class AppTray {
   void setTooltip(String tooltip) => _icon.setTooltip(tooltip);
 
   void setMenu(List<TrayEntry> entries) {
+    // Swapping the menu while it is open or closing leaves the old one stuck
+    // on the macOS status item, so its rows are refilled in place there.
+    final current = _menu;
+    if (Platform.isMacOS && current != null) {
+      current.refill(entries);
+      return;
+    }
     final menu = _NativeMenu(entries);
     _icon.setContextMenu(menu.root);
     // Linux panels only show a menu that has a trigger.
@@ -134,7 +141,30 @@ class _NativeMenu {
     final menu = Menu.create();
     if (menu == null) throw StateError('Unable to create the tray menu');
     _menus.add(menu);
+    _fill(menu, entries);
+    return menu;
+  }
 
+  /// Replaces the rows of the root menu, keeping the native menu itself.
+  void refill(List<TrayEntry> entries) {
+    final items = List.of(_items);
+    final icons = List.of(_icons);
+    final submenus = _menus.where((menu) => !identical(menu, root)).toList();
+    _items.clear();
+    _icons.clear();
+    _menus
+      ..clear()
+      ..add(root);
+    root.clear();
+    try {
+      _fill(root, entries);
+    } finally {
+      // A click handler may refill the menu its own item belongs to.
+      Timer.run(() => _release(items, icons, submenus));
+    }
+  }
+
+  void _fill(Menu menu, List<TrayEntry> entries) {
     for (final entry in entries) {
       final label = entry.label;
       if (label == null) {
@@ -177,22 +207,29 @@ class _NativeMenu {
       _items.add((item, listenerId));
       menu.addItem(item);
     }
-    return menu;
   }
 
   void dispose() {
-    for (final (item, listenerId) in _items) {
+    _release(List.of(_items), List.of(_icons), List.of(_menus));
+    _items.clear();
+    _icons.clear();
+    _menus.clear();
+  }
+
+  static void _release(
+    List<(MenuItem, ListenerId)> items,
+    List<Image> icons,
+    List<Menu> menus,
+  ) {
+    for (final (item, listenerId) in items) {
       item.removeListener(listenerId);
       item.dispose();
     }
-    _items.clear();
-    for (final icon in _icons) {
+    for (final icon in icons) {
       icon.dispose();
     }
-    _icons.clear();
-    for (final menu in _menus) {
+    for (final menu in menus) {
       menu.dispose();
     }
-    _menus.clear();
   }
 }

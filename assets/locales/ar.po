@@ -2651,3 +2651,12 @@ msgstr "%s لمدة %s"
 
 msgid "offer_then"
 msgstr "%s، ثم %s"
+
+msgid "offer_days_count"
+msgstr "الأيام: %s"
+
+msgid "offer_weeks_count"
+msgstr "عدد الأسابيع: %s"
+
+msgid "offer_years_count"
+msgstr "عدد السنوات: %s"

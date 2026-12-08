@@ -1,7 +1,6 @@
 package org.getlantern.lantern.service
 
 import android.net.Network
-import android.net.NetworkCapabilities
 import android.os.Build
 import android.system.Os
 
@@ -23,53 +22,56 @@ object DefaultNetworkMonitor {
         val index: Int,
     )
 
-    @Volatile
-    var defaultNetwork: Network? = null
+    private class BoxMonitor(val listener: InterfaceUpdateListener) {
+        @Volatile
+        var latestNetwork: Network? = null
 
-    // Written by setListener and read by checkDefaultInterfaceUpdate on possibly
-    // different threads, so @Volatile guarantees the read sees the latest write.
-    @Volatile
-    private var listener: InterfaceUpdateListener? = null
-    @Volatile
-    private var networkChangeCallback: ((Network?) -> Unit)? = null
-
-    /**
-     * Register a callback that fires whenever the default network changes.
-     * Used by [LanternVpnService] to call [android.net.VpnService.setUnderlyingNetworks].
-     */
-    fun setNetworkChangeCallback(callback: ((Network?) -> Unit)?) {
-        networkChangeCallback = callback
+        // Accessed only on the update executor. A refresh can reuse an interface
+        // only when this particular listener has already received it.
+        var reportedNetwork: Network? = null
     }
 
-    suspend fun start() {
-        DefaultNetworkListener.start(this) {
-            defaultNetwork = it
-            networkChangeCallback?.invoke(it)
-            checkDefaultInterfaceUpdate(it)
+    private val boxSubscription = Any()
+    @Volatile
+    private var boxMonitor: BoxMonitor? = null
+    // Preserve the VPN's immediate, unfiltered startup seed until the network
+    // callback supplies an underlying network (or reports a loss).
+    @Volatile
+    private var vpnSeed: Network? = null
+    val defaultNetwork: Network? get() = DefaultNetworkListener.currentNetwork ?: vpnSeed
+
+    suspend fun start(onNetworkChange: (Network?) -> Unit) {
+        vpnSeed = LanternApp.connectivity.activeNetwork
+        onNetworkChange(defaultNetwork)
+        DefaultNetworkListener.start(this) { network ->
+            vpnSeed = null
+            onNetworkChange(network)
         }
-        // Seed from the current default so require()/setUnderlyingNetworks don't
-        // wait for the first callback, as sing-box-for-android does. The listener's
-        // filtered callback overrides this as soon as it fires. Filtering the seed
-        // on NOT_VPN was tried and broke the tunnel on device, so it stays unfiltered.
-        defaultNetwork = LanternApp.connectivity.activeNetwork
     }
 
     suspend fun stop() {
-        networkChangeCallback = null
         DefaultNetworkListener.stop(this)
+        vpnSeed = null
     }
 
-    suspend fun require(): Network {
-        val network = defaultNetwork
-        if (network != null) {
-            return network
+    suspend fun require(): Network = defaultNetwork ?: DefaultNetworkListener.get()
+
+    // Radiance shares one platform listener across the tunnel and peer boxes.
+    // Its subscription must outlive the VPN whenever a peer is still sharing.
+    suspend fun startInterfaceMonitor(listener: InterfaceUpdateListener) {
+        boxMonitor = BoxMonitor(listener)
+        try {
+            vpnSeed?.let(::checkDefaultInterfaceUpdate)
+            DefaultNetworkListener.start(boxSubscription, ::checkDefaultInterfaceUpdate)
+        } catch (e: Exception) {
+            boxMonitor = null
+            throw e
         }
-        return DefaultNetworkListener.get()
     }
 
-    fun setListener(listener: InterfaceUpdateListener?) {
-        this.listener = listener
-        checkDefaultInterfaceUpdate(defaultNetwork)
+    suspend fun stopInterfaceMonitor() {
+        boxMonitor = null
+        DefaultNetworkListener.stop(boxSubscription)
     }
 
     // Default-network callbacks arrive on the main looper, so resolution runs on a
@@ -81,43 +83,37 @@ object DefaultNetworkMonitor {
         Thread(r, "default-interface-monitor").apply { isDaemon = true }
     }
 
+    private fun isCurrent(monitor: BoxMonitor, network: Network?) =
+        boxMonitor === monitor && monitor.latestNetwork == network
+
     private fun checkDefaultInterfaceUpdate(newNetwork: Network?) {
-        val listener = listener ?: return
+        val monitor = boxMonitor ?: return
+        monitor.latestNetwork = newNetwork
         updateExecutor.execute {
-            when (newNetwork) {
-                null -> {
-                    AppLogger.i(TAG, "Default network lost; clearing default interface")
-                    notifyDefaultInterface(listener, NO_INTERFACE_NAME, NO_INTERFACE_INDEX)
-                }
+            if (!isCurrent(monitor, newNetwork)) return@execute
+            val resolved = newNetwork?.let(::resolveDefaultInterface)
+            // Resolution can take a second. A newer handover or a closed
+            // subscription makes both a successful lookup and a loss obsolete.
+            if (!isCurrent(monitor, newNetwork)) return@execute
 
-                else -> {
-                    val resolved = resolveDefaultInterface(newNetwork)
-                    if (resolved == null) {
-                        AppLogger.w(
-                            TAG,
-                            "Failed to resolve default interface for the new default network"
-                        )
-                        return@execute
-                    }
-                    AppLogger.i(
-                        TAG,
-                        "Default interface resolved: ${resolved.name} (index ${resolved.index})"
-                    )
-                    notifyDefaultInterface(listener, resolved.name, resolved.index)
-                }
+            if (resolved != null) {
+                monitor.reportedNetwork = newNetwork
+                AppLogger.i(TAG, "Default interface resolved: ${resolved.name} (index ${resolved.index})")
+                monitor.listener.updateDefaultInterface(resolved.name, resolved.index, false, false)
+                return@execute
             }
-        }
-    }
 
-    private fun notifyDefaultInterface(
-        listener: InterfaceUpdateListener,
-        name: String,
-        index: Int
-    ) {
-        // A teardown may clear or replace the listener while this update sits queued
-        // or is being resolved; don't call into a stale (closed) libbox handler.
-        if (this.listener !== listener) return
-        listener.updateDefaultInterface(name, index, false, false)
+            if (newNetwork != null) {
+                AppLogger.w(TAG, "Failed to resolve interface for the current default network")
+                if (newNetwork == monitor.reportedNetwork) return@execute
+            }
+
+            // Android may deliver the replacement before it reports loss of
+            // the old network. Don't keep using the old interface in that case.
+            monitor.reportedNetwork = null
+            AppLogger.i(TAG, "Clearing default interface")
+            monitor.listener.updateDefaultInterface(NO_INTERFACE_NAME, NO_INTERFACE_INDEX, false, false)
+        }
     }
 
     private fun resolveDefaultInterface(network: Network): ResolvedInterface? {
