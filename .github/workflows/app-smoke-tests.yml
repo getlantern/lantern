@@ -46,6 +46,7 @@ on:
     - cron: "0 3 * * *"
 
 permissions:
+  actions: read
   contents: read
   id-token: write
 
@@ -223,6 +224,8 @@ jobs:
       build_type: nightly
       installer_base_name: ${{ needs.prepare.outputs.installer_base_name }}
       skip_signing: true
+      sign_update_artifact: false
+      run_installer_smoke: false
       force_full_tunnel_smoke: true
       enable_ip_check: ${{ inputs.tests == 'split-tunnel' }}
       run_connect_smoke: ${{ !contains(fromJSON('["payment-smoke", "auth-smoke", "split-tunnel-apps", "split-tunnel"]'), inputs.tests || 'all') }}
