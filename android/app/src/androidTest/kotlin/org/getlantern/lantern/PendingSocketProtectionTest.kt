@@ -5,7 +5,6 @@ import android.system.Os
 import android.system.OsConstants
 import android.system.StructPollfd
 import androidx.test.runner.AndroidJUnit4
-import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -15,7 +14,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -78,26 +76,35 @@ class PendingSocketProtectionTest {
     }
 
     @Test
-    fun failedProtectionKeepsOnlyUnprotectedSocketsForRetry() = withSocketPair { first, second ->
+    fun failedProtectionAllowsStartupAndRetriesOnlyTheFailedSocket() = withSocketPair { first, second ->
         remember(first.fd)
         remember(second.fd)
-        val protected = mutableListOf<Long>()
+        val firstInode = Os.fstat(first.fileDescriptor).st_ino
         val secondInode = Os.fstat(second.fileDescriptor).st_ino
-        try {
-            drain { duplicate ->
-                ParcelFileDescriptor.fromFd(duplicate).use {
-                    val inode = Os.fstat(it.fileDescriptor).st_ino
-                    if (inode == secondInode) false else protected.add(inode)
-                }
-            }
-            fail("VPN startup must see a live socket's protection failure")
-        } catch (_: IOException) {
-            // Retry before starting the VPN.
+        val attempts = mutableListOf<Long>()
+        fun inodeOf(duplicate: Int) = ParcelFileDescriptor.fromFd(duplicate).use {
+            Os.fstat(it.fileDescriptor).st_ino
         }
-        drain { duplicate ->
-            ParcelFileDescriptor.fromFd(duplicate).use { protected.add(Os.fstat(it.fileDescriptor).st_ino) }
+
+        val started = tracker.withProtectedSockets({ duplicate ->
+            val inode = inodeOf(duplicate)
+            attempts.add(inode)
+            inode != firstInode
+        }) {
+            assertEquals(listOf(firstInode, secondInode), attempts)
+            true
         }
-        assertEquals(listOf(Os.fstat(first.fileDescriptor).st_ino, secondInode), protected)
+        assertTrue(started)
+
+        // Both caller-owned sockets still carry traffic after the failed protection.
+        val received = ByteArray(1)
+        assertEquals(1, Os.write(first.fileDescriptor, byteArrayOf(42), 0, 1))
+        assertEquals(1, Os.read(second.fileDescriptor, received, 0, 1))
+        assertEquals(42.toByte(), received[0])
+
+        attempts.clear()
+        drain { duplicate -> attempts.add(inodeOf(duplicate)) }
+        assertEquals(listOf(firstInode), attempts)
         drain { error("Secured sockets must be removed") }
     }
 
