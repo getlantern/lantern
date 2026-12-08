@@ -8,6 +8,7 @@ import android.os.Process
 import android.system.Os
 import android.system.OsConstants
 import androidx.annotation.RequiresApi
+import kotlinx.coroutines.runBlocking
 import lantern.io.libbox.BridgeOptions
 import lantern.io.libbox.BridgeSession
 import lantern.io.libbox.ConnectionOwner
@@ -73,12 +74,12 @@ interface PlatformInterfaceWrapper : PlatformInterface {
         }
     }
 
-    override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
-        DefaultNetworkMonitor.setListener(listener)
+    override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener) = runBlocking {
+        DefaultNetworkMonitor.startInterfaceMonitor(listener)
     }
 
-    override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
-        DefaultNetworkMonitor.setListener(null)
+    override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) = runBlocking {
+        DefaultNetworkMonitor.stopInterfaceMonitor()
     }
 
     override fun getInterfaces(): NetworkInterfaceIterator {
