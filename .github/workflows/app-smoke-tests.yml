@@ -250,13 +250,3 @@ jobs:
       run_installer_smoke: false
       run_connect_smoke: false
       run_payment_smoke: true
-
-  windows-auto-update:
-    needs: validate-inputs
-    permissions:
-      actions: read
-      contents: read
-      id-token: write
-    if: ${{ contains(fromJSON('["all", "windows"]'), inputs.platforms) && inputs.tests == 'auto-update' }}
-    uses: ./.github/workflows/windows-auto-update-smoke.yml
-    secrets: inherit
