@@ -156,9 +156,12 @@ class _NativeMenu {
       ..clear()
       ..add(root);
     root.clear();
-    _fill(root, entries);
-    // A click handler may refill the menu its own item belongs to.
-    Timer.run(() => _release(items, icons, submenus));
+    try {
+      _fill(root, entries);
+    } finally {
+      // A click handler may refill the menu its own item belongs to.
+      Timer.run(() => _release(items, icons, submenus));
+    }
   }
 
   void _fill(Menu menu, List<TrayEntry> entries) {
