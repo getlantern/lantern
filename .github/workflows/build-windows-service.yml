@@ -16,7 +16,14 @@ jobs:
     env:
       SOAR_ZONE: ${{ secrets.SOAR_ZONE }}
       SOAR_PUBLIC_KEY: ${{ vars.SOAR_PUBLIC_KEY }}
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -33,12 +40,12 @@ jobs:
       - name: Build Windows service
         shell: pwsh
         run: |
-          make lanternd-windows-amd64
-          Move-Item "bin\windows-amd64\lanternd.exe" "lanternd.exe"
+          make lanternd-windows-${{ matrix.arch }}
+          Move-Item "bin\windows-${{ matrix.arch }}\lanternd.exe" "lanternd.exe"
 
       - name: Upload Windows service executable
         uses: actions/upload-artifact@v4
         with:
-          name: lantern-service-exe
+          name: lantern-service-exe${{ matrix.arch == 'arm64' && '-arm64' || '' }}
           path: "lanternd.exe"
           retention-days: 2
