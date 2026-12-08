@@ -252,8 +252,8 @@ github.com/getlantern/common v1.2.1-0.20261125180934-59abaebf5feb h1:U/QLnrvj1gB
 github.com/getlantern/common v1.2.1-0.20261125180934-59abaebf5feb/go.mod h1:onc8RLtYJudY+vr/f6yIoHkrjI2BVZzw+jiOCL3jjd8=
 github.com/getlantern/context v0.0.0-20220418194847-3d5e7a086201 h1:oEZYEpZo28Wdx+5FZo4aU7JFXu0WG/4wJWese5reQSA=
 github.com/getlantern/context v0.0.0-20220418194847-3d5e7a086201/go.mod h1:Y9WZUHEb+mpra02CbQ/QczLUe6f0Dezxaw5DCJlJQGo=
-github.com/getlantern/domainfront v0.0.0-20261026202828-9727b2f2a34a h1:n3Qdhq+xAsLbry6PGhmmZHa6+mQ6m3NG14R5/4/ZF9E=
-github.com/getlantern/domainfront v0.0.0-20261026202828-9727b2f2a34a/go.mod h1:eOcE66YcVTxLiASh77rngh83B9PQtm4gSr7ZxWnaxZU=
+github.com/getlantern/domainfront v0.0.0-20261207001523-ec3b1b0cd00b h1:Cvm2HlpOXuIMjngMJheLn4Y8dDg9stVT42fHkzDFflg=
+github.com/getlantern/domainfront v0.0.0-20261207001523-ec3b1b0cd00b/go.mod h1:eOcE66YcVTxLiASh77rngh83B9PQtm4gSr7ZxWnaxZU=
 github.com/getlantern/errors v1.0.4 h1:i2iR1M9GKj4WuingpNqJ+XQEw6i6dnAgKAmLj6ZB3X0=
 github.com/getlantern/errors v1.0.4/go.mod h1:/Foq8jtSDGP8GOXzAjeslsC4Ar/3kB+UiQH+WyV4pzY=
 github.com/getlantern/golog v0.0.0-20230503153817-8e72de7e0a65 h1:NlQedYmPI3pRAXJb+hLVVDGqfvvXGRPV8vp7XOjKAZ0=
@@ -264,8 +264,8 @@ github.com/getlantern/hidden v0.0.0-20220104173330-f221c5a24770 h1:cSrD9ryDfTV2y
 github.com/getlantern/hidden v0.0.0-20220104173330-f221c5a24770/go.mod h1:GOQsoDnEHl6ZmNIL+5uVo+JWRFWozMEp18Izcb++H+A=
 github.com/getlantern/keepcurrent v0.0.0-20261009194109-22f33eaeac6e h1:iJfNXnhgFnely2zLdnFKivI5N4F42UP/7xy7+Jb5pWg=
 github.com/getlantern/keepcurrent v0.0.0-20261009194109-22f33eaeac6e/go.mod h1:ag5g9aWUw2FJcX5RVRpJ9EBQBy5yJuy2WXDouIn/m4w=
-github.com/getlantern/kindling v0.0.0-20261201172636-e032f50cc7f5 h1:J54WegWbgFd+2N0phDnNIaCV95SwvdBGgmHY2rRtT+E=
-github.com/getlantern/kindling v0.0.0-20261201172636-e032f50cc7f5/go.mod h1:AoY45edz0qgwp2txcjQIPK7x/BGhDsppMJvIaLJR2Ag=
+github.com/getlantern/kindling v0.0.0-20261207231303-881a12cf5a9c h1:o/g+bSuPUZbaMW+uUTva+dJL0z3iggv1tfWjWXhHwGc=
+github.com/getlantern/kindling v0.0.0-20261207231303-881a12cf5a9c/go.mod h1:STx0VqyCmhU9x0V/WAqkT5w8FyJyEmF6SzsMtURGfvU=
 github.com/getlantern/lantern-box v0.0.252 h1:reeeNyK5+cTC4YZ5A+b3Ha2hT+TBkMlweWm828a+oeE=
 github.com/getlantern/lantern-box v0.0.252/go.mod h1:YgYYKAiw9PLhmuJFEFhwBE2xccgw3VtlIsARH0o8nJA=
 github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9 h1:6seyD2f9tz2am0YQd/Qn+q7LFiiQgnmxgwWFnVceGZw=
@@ -284,8 +284,8 @@ github.com/getlantern/pluriconfig v0.0.0-20251126214241-8cc8bc561535 h1:rtDmW8YL
 github.com/getlantern/pluriconfig v0.0.0-20251126214241-8cc8bc561535/go.mod h1:WKJEdjMOD4IuTRYwjQHjT4bmqDl5J82RShMLxPAvi0Q=
 github.com/getlantern/publicip v0.0.0-20260328175246-2c460fe80c6b h1:gMYJzEhLrmIqQ+JnjiYNm+UyUDalK3WUmVyecFwmV5g=
 github.com/getlantern/publicip v0.0.0-20260328175246-2c460fe80c6b/go.mod h1:NpfXdK4ldEKkjQ4P1R+DBF4ua5VFOlxmgHROTnYrApg=
-github.com/getlantern/radiance v0.0.0-20261204181055-933811540b0f h1:Ds8Aw+gULkiXrj3mvQpYHN35IIiiEdaXjTTSwfQW4BQ=
-github.com/getlantern/radiance v0.0.0-20261204181055-933811540b0f/go.mod h1:hv+bxDApZm7/dBdkPJ8DTasBv26R9uyaB2h4Kf/vztg=
+github.com/getlantern/radiance v0.0.0-20261208113131-f71e1613e2d2 h1:CP1cN3rwL2Q65Tv/MbZVRIL6rTsKnHPvexcV9cz0t/Q=
+github.com/getlantern/radiance v0.0.0-20261208113131-f71e1613e2d2/go.mod h1:1/s579w/2ljEXutJPfSoO37Vg/B0u9KKtB6ko6b/B4w=
 github.com/getlantern/samizdat v0.0.3-0.20261204112307-f5fc133e6364 h1:KTM0AjpNh843eEee0rNXrqCANxgcSObwNZ8uSgim554=
 github.com/getlantern/samizdat v0.0.3-0.20261204112307-f5fc133e6364/go.mod h1:1vTB7fx68ynNnuqZTOsYS8MQvFXHGMRKlwiPaVLlZKI=
 github.com/getlantern/semconv v0.0.0-20261103162524-c0c2ac0e0a3e h1:YuyL8jSRYD782QtcnRgkK1ZRXHQqgq+Ju1H1tSh6PWo=
