@@ -67,6 +67,7 @@ class _WindowWrapperState extends ConsumerState<WindowWrapper> {
 
     // From here the close button hides to the tray; AppWindow handles it.
     AppWindow.instance.preventClose = true;
+    appLogger.info('Window close now hides to tray');
   }
 
   @override
