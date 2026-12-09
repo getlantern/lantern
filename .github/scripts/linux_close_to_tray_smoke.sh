@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Closing the window must hide Lantern to the tray, not quit it (#9403).
+# Run under xvfb-run.
+set -euo pipefail
+
+BIN="${LANTERN_BIN:-/usr/bin/lantern}"
+LOG="${LANTERN_CLOSE_SMOKE_LOG:-/tmp/lantern-close-smoke.log}"
+ARM_WAIT="${LANTERN_CLOSE_ARM_WAIT:-20}"
+X11="$(dirname "$0")/x11_window.py"
+
+"$BIN" >"$LOG" 2>&1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true' EXIT
+
+fail() {
+  echo "close-to-tray smoke: $1"
+  tail -n 100 "$LOG" || true
+  exit 1
+}
+
+wid=""
+for _ in $(seq 1 60); do
+  kill -0 "$pid" 2>/dev/null || fail "app exited before showing a window"
+  wid="$(python3 "$X11" find || true)"
+  [[ -n "$wid" ]] && break
+  sleep 1
+done
+[[ -n "$wid" ]] || fail "no window after 60s"
+
+# Close interception is armed only once the first frame is on screen.
+sleep "$ARM_WAIT"
+kill -0 "$pid" 2>/dev/null || fail "app exited before the close request"
+
+python3 "$X11" close "$wid"
+sleep 5
+
+kill -0 "$pid" 2>/dev/null || fail "app exited when its window was closed"
+window_state="$(python3 "$X11" state "$wid")"
+[[ "$window_state" == "hidden" ]] || fail "window is $window_state after the close request, expected hidden"
+
+echo "close-to-tray smoke: app stayed up and the window hid"
