@@ -14,7 +14,8 @@ trap 'kill "$pid" 2>/dev/null || true' EXIT
 
 fail() {
   echo "close-to-tray smoke: $1"
-  tail -n 100 "$LOG" || true
+  grep -v "no translations in" "$LOG" | tail -n 400 || true
+  ls -la "$(dirname "$(readlink -f "$BIN")")/lib" || true
   exit 1
 }
 
