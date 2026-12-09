@@ -4,9 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
+import android.net.Network
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import java.io.IOException
 import java.util.concurrent.TimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -40,7 +42,6 @@ import org.getlantern.lantern.utils.FlutterEventListener
 import org.getlantern.lantern.utils.VpnStatusManager
 import org.getlantern.lantern.utils.getRadianceEnv
 import org.getlantern.lantern.utils.initConfigDir
-import org.getlantern.lantern.utils.isTelemetryEnabled
 import org.getlantern.lantern.utils.logDir
 import org.getlantern.lantern.utils.toIpPrefix
 
@@ -70,6 +71,8 @@ open class LanternVpnService :
         private const val VPN_START_TIMEOUT_MS = 60_000L
 
         private val vpnStartGate = VpnStartGate()
+        // Radiance can keep a peer running across VPN service instances.
+        private val peerSockets = PendingSocketProtection()
 
         private sealed class RadianceState {
             data object Initializing : RadianceState()
@@ -247,19 +250,23 @@ open class LanternVpnService :
         }
     }
 
-    override fun autoDetectInterfaceControl(p0: Int) {
-        protect(p0)
+    override fun autoDetectInterfaceControl(fd: Int) {
+        peerSockets.protectOrBind(fd, ::protect) { socket ->
+            val network = DefaultNetworkListener.physicalDefaultNetwork()
+                ?: throw IOException("No physical default network available for this socket")
+            network.bindSocket(socket)
+        }
     }
 
     override fun openTun(tunOptions: TunOptions): Int {
         val vpnBuilder = createVPNBuilder(tunOptions)
-        // Android normally tears the previous TUN down when a new VPN is
-        // established, but explicitly dropping our fd first prevents a stale
-        // descriptor from surviving restarts or app-upgrade recovery.
-        closeTunInterface()
-        val pfd =
+        // Protect live sockets bound before consent, while their original routes still work.
+        val pfd = peerSockets.withProtectedSockets(::protect) {
+            // Drop our previous TUN fd before replacement, including on restarts and upgrades.
+            closeTunInterface()
             vpnBuilder.establish()
                 ?: error("android: the application is not prepared or is revoked")
+        }
         mInterface = pfd
         return pfd.fd
     }
@@ -342,6 +349,20 @@ open class LanternVpnService :
         }
     }
 
+    /** A live selection changes the outbound on the existing tunnel. */
+    suspend fun switchServer(tag: String) {
+        val switched = vpnStartGate.run { attempt ->
+            attempt.connect(
+                VPN_START_TIMEOUT_MS,
+                onTimeout = { AppLogger.w(TAG, "VPN server switch timed out") },
+            ) {
+                check(Mobile.isVPNConnected()) { "VPN disconnected before switching servers" }
+                Mobile.connectToServer(tag)
+            }
+        }
+        check(switched) { "Another VPN operation is in progress" }
+    }
+
     private suspend fun launchVPN(
         errorCode: String,
         restart: Boolean = false,
@@ -386,9 +407,7 @@ open class LanternVpnService :
                 }
                 if (restart) stopVPNTunnel()
                 resetVpnAfterAppUpgradeIfNeeded()
-                DefaultNetworkMonitor.setNetworkChangeCallback { updateUnderlyingNetworks() }
-                DefaultNetworkMonitor.start()
-                updateUnderlyingNetworks()
+                DefaultNetworkMonitor.start(::updateUnderlyingNetworks)
                 attempt.connect(
                     VPN_START_TIMEOUT_MS,
                     onTimeout = {
@@ -577,8 +596,7 @@ open class LanternVpnService :
      * interface. Without this, some devices (notably Android 10) only see the VPN
      * network and sing-box's direct outbound fails with "no available network interface".
      */
-    private fun updateUnderlyingNetworks() {
-        val network = DefaultNetworkMonitor.defaultNetwork
+    private fun updateUnderlyingNetworks(network: Network?) {
         if (network != null) {
             setUnderlyingNetworks(arrayOf(network))
         } else {
@@ -683,12 +701,11 @@ open class LanternVpnService :
             Opts().apply {
                 dataDir = initConfigDir()
                 logDir = logDir()
-                logLevel = if (BuildConfig.DEBUG) "trace" else "info"
+                logLevel = if (BuildConfig.DEBUG) "trace" else ""
                 deviceid = DeviceUtil.deviceId()
                 appVersion = BuildConfig.VERSION_NAME
                 locale = DeviceUtil.getLanguageCode(this@LanternVpnService)
                 timeZone = java.util.TimeZone.getDefault().id
-                telemetryConsent = isTelemetryEnabled()
                 env = getRadianceEnv()
                 platform = this@LanternVpnService
             }

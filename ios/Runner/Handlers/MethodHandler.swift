@@ -87,6 +87,12 @@ class MethodHandler {
       case "getDataCapInfo":
         self.getDataCapInfo(result: result)
 
+      case "getUsageStats":
+        self.getUsageStats(result: result)
+
+      case "resetUsageStats":
+        self.resetUsageStats(result: result)
+
       case "showManageSubscriptions":
         self.showManageSubscriptions(result: result)
 
@@ -303,6 +309,10 @@ class MethodHandler {
         let data = call.arguments as? [String: Any]
         let enabled = data?["enabled"] as? Bool ?? false
         self.setBlockAdsEnabled(result: result, enabled: enabled)
+      case "setSnapshotPolling":
+        let data = call.arguments as? [String: Any]
+        let on = data?["on"] as? Bool ?? false
+        self.setSnapshotPolling(result: result, on: on)
       case "updateTelemetryEvents":
         guard let consent: Bool = self.decodeValue(from: call.arguments, result: result) else {
           return
@@ -681,6 +691,32 @@ class MethodHandler {
       await MainActor.run {
         result(data)
       }
+    }
+  }
+
+  private func getUsageStats(result: @escaping FlutterResult) {
+    Task {
+      var error: NSError?
+      let data = MobileGetUsageStats(&error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "FETCH_USAGE_STATS_FAILED")
+        return
+      }
+      await MainActor.run {
+        result(data)
+      }
+    }
+  }
+
+  private func resetUsageStats(result: @escaping FlutterResult) {
+    Task {
+      var error: NSError?
+      MobileResetUsageStats(&error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "RESET_USAGE_STATS_FAILED")
+        return
+      }
+      await self.replyOK(result)
     }
   }
 
@@ -1432,6 +1468,20 @@ class MethodHandler {
             )
           )
         }
+      }
+    }
+  }
+
+  func setSnapshotPolling(result: @escaping FlutterResult, on: Bool) {
+    Task {
+      var error: NSError?
+      MobileSetSnapshotPolling(on, &error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "SET_SNAPSHOT_POLLING_ERROR")
+        return
+      }
+      await MainActor.run {
+        result("ok")
       }
     }
   }

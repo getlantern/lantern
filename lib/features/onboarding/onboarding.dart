@@ -1,5 +1,5 @@
 import 'package:auto_route/annotations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_carousel_widget/flutter_carousel_widget.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -37,7 +37,10 @@ class _OnboardingState extends ConsumerState<Onboarding> {
     // pull it out from under the user.
     final actionModeOffered = ref.watch(actionModeOfferedProvider);
     final showActionMode = useRef(false);
-    if (actionModeOffered) showActionMode.value = true;
+    // The TV shell has no Action Mode entry points.
+    if (actionModeOffered && !PlatformUtils.isTv) {
+      showActionMode.value = true;
+    }
     final personalProxies = ref.watch(helperInvitesAvailableProvider);
     // The pages this run has put in front of the user, for the Personal
     // Proxies introduction: the row counts only if it was there when What
@@ -61,9 +64,7 @@ class _OnboardingState extends ConsumerState<Onboarding> {
         ? ref.watch(macosExtensionProvider)
         : null;
     final lastPage =
-        2 +
-        (showActionMode.value ? 1 : 0) +
-        (extensionPage ? 1 : 0);
+        2 + (showActionMode.value ? 1 : 0) + (extensionPage ? 1 : 0);
     final onExtensionPage = extensionPage && pageIndex.value == lastPage;
     final completing = useRef(false);
 
@@ -135,30 +136,28 @@ class _OnboardingState extends ConsumerState<Onboarding> {
             children: [
               Expanded(
                 child: FlutterCarousel(
-                  options: FlutterCarouselOptions(
-                    onPageChanged: (index, reason) {
-                      pageIndex.value = index;
-                    },
-                    controller: controller.value,
-                    height: double.infinity,
-                    viewportFraction: 1.0,
-                    showIndicator: true,
-                    pageSnapping: true,
-                    floatingIndicator: true,
-                    slideIndicator: CircularSlideIndicator(
-                      slideIndicatorOptions: SlideIndicatorOptions(
-                        indicatorRadius: 5,
-                        itemSpacing: 15,
-                        indicatorBorderWidth: 0.0,
+                  onPageChanged: (index, reason) {
+                    pageIndex.value = index;
+                  },
+                  controller: controller.value,
+                  height: double.infinity,
+                  viewportFraction: 1.0,
+                  indicator: CarouselIndicator(
+                    painter: CircularSlideIndicator(
+                      style: SlideIndicatorStyle(
+                        radius: 5,
+                        // Centre to centre; matches the old 15px slot per dot.
+                        spacing: 17,
+                        borderWidth: 0.0,
                         // The design's dots: blue/300 on gray/300, the same
                         // palette colors in both themes.
-                        currentIndicatorColor: AppColors.blue3,
-                        indicatorBackgroundColor: context.borderInput,
-                        enableAnimation: true,
-                        padding: EdgeInsets.only(bottom: 10.0),
-                        alignment: Alignment.bottomCenter,
+                        activeColor: AppColors.blue3,
+                        inactiveColor: context.borderInput,
+                        animated: true,
                       ),
                     ),
+                    alignment: Alignment.bottomCenter,
+                    margin: EdgeInsets.only(bottom: 10.0),
                   ),
                   items: [
                     Column(
@@ -256,7 +255,9 @@ class _OnboardingState extends ConsumerState<Onboarding> {
           SizedBox(height: 24.0),
           Text(
             'choose_your_routing_mode'.i18n,
-            style: textTheme.headlineSmall!.copyWith(color: context.textPrimary),
+            style: textTheme.headlineSmall!.copyWith(
+              color: context.textPrimary,
+            ),
           ),
           SizedBox(height: 24.0),
           AppFocusable(
@@ -329,28 +330,19 @@ class OnboardingDifferentPage extends StatelessWidget {
           ),
           SizedBox(height: 24.0),
           OnboardingFeatureRow(
-            icon: AppImage(
-              path: AppImagePaths.smartRouteMode,
-              useThemeColor: false,
-            ),
+            icon: OnboardingIconTile(path: AppImagePaths.route),
             title: 'smart_routing_mode'.i18n,
             description: 'region_specific_routing_description'.i18n,
           ),
           SizedBox(height: 24.0),
           OnboardingFeatureRow(
-            icon: AppImage(
-              path: AppImagePaths.advanceProtocol,
-              useThemeColor: false,
-            ),
+            icon: OnboardingIconTile(path: AppImagePaths.advanceProtocolIcon),
             title: 'advanced_protocols'.i18n,
             description: 'advanced_protocols_description'.i18n,
           ),
           SizedBox(height: 24.0),
           OnboardingFeatureRow(
-            icon: AppImage(
-              path: AppImagePaths.privateServerIntro,
-              useThemeColor: false,
-            ),
+            icon: OnboardingIconTile(path: AppImagePaths.server),
             title: 'private_servers'.i18n,
             description: 'private_servers_description'.i18n,
           ),
@@ -374,7 +366,7 @@ class OnboardingDifferentPage extends StatelessWidget {
           ],
           SizedBox(height: 24.0),
           OnboardingFeatureRow(
-            icon: AppImage(path: AppImagePaths.nonProfit, useThemeColor: false),
+            icon: OnboardingIconTile(path: AppImagePaths.nonProfitIcon),
             title: 'nonprofit_mission'.i18n,
             description: 'built_by_nonprofit'.i18n,
           ),
@@ -403,14 +395,10 @@ class OnboardingExtensionPage extends StatelessWidget {
     return MacOSExtensionWatcher(
       key: const Key('onboarding.network_extension'),
       onReady: onReady,
-      child: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.only(
-            top: 24.0,
-            bottom: onboardingIndicatorSpace,
-          ),
-          child: MacOSExtensionContent(state: state),
-        ),
+      // From the top, as the other pages; the content has its own top gap.
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: onboardingIndicatorSpace),
+        child: MacOSExtensionContent(state: state),
       ),
     );
   }

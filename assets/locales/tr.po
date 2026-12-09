@@ -992,8 +992,11 @@ msgstr "Özel Sunucular"
 msgid "fastest_server"
 msgstr "En Hızlı Sunucu"
 
-msgid "latency_testing"
-msgstr "Test ediliyor…"
+msgid "latency_untested"
+msgstr "Henüz test edilmedi"
+
+msgid "latency_check_failed"
+msgstr "Son test başarısız oldu"
 
 msgid "latency_unreachable"
 msgstr "Ulaşılamıyor"
@@ -2530,4 +2533,178 @@ msgid "lantern_service_repair_failed"
 msgstr "Lantern arka plan hizmetini onaramadı. Lütfen Lantern'ı yeniden yükleyin."
 
 msgid "pinned_server_unreachable"
-msgstr "%s, ağınızdan erişilemez görünüyor. Başka bir konum seçmek için dokunun."
+msgstr "%s ağınızdan erişilemez görünüyor."
+
+msgid "use_smart_location"
+msgstr "Akıllı Konumu kullan"
+
+msgid "proxyless"
+msgstr "Önce Doğrudan Dene"
+
+msgid "failed_to_update_proxyless"
+msgstr "Önce Doğrudan Dene güncellenemedi"
+
+msgid "smart_routing_options"
+msgstr "Akıllı Yönlendirme seçenekleri"
+
+msgid "proxyless_reaches_blocked"
+msgstr "Mümkün olduğunda engellenen sitelere doğrudan erişir"
+
+msgid "smart_routing_direct_description"
+msgstr "Akıllı Yönlendirme, yalnızca VPN gerektiren trafiğin Lantern üzerinden geçmesi için bölgeye özel kurallar kullanır. Önce Doğrudan Dene açıkken Lantern önce doğrudan bağlantı dener ve bu başarısız olursa VPN kullanır."
+
+msgid "usage_stats"
+msgstr "Kullanım istatistikleri"
+
+msgid "usage_stats_this_month"
+msgstr "Bu ay"
+
+msgid "usage_stats_all_time"
+msgstr "Tüm zamanlar"
+
+msgid "usage_stats_since"
+msgstr "Başlangıç: %s"
+
+msgid "usage_stats_total"
+msgstr "Toplam"
+
+msgid "usage_stats_up_down"
+msgstr "Gönderilen: %s · Alınan: %s"
+
+msgid "usage_stats_proxyless_description"
+msgstr "VPN sunucusu olmadan, sansür karşıtı tekniklerle doğrudan erişilen engellenmiş siteler"
+
+msgid "usage_stats_lantern_data_cap"
+msgstr "Günlük veri sınırınızdan düşülür"
+
+msgid "usage_stats_lantern_description"
+msgstr "Lantern VPN sunucuları üzerinden"
+
+msgid "usage_stats_personal"
+msgstr "Kişisel Proxy'ler"
+
+msgid "usage_stats_personal_description"
+msgstr "Bağlantısını sizinle paylaşan arkadaşlar üzerinden"
+
+msgid "usage_stats_private_description"
+msgstr "Kendiniz kurduğunuz veya eklediğiniz sunucular üzerinden"
+
+msgid "usage_stats_direct"
+msgstr "VPN dışında"
+
+msgid "usage_stats_direct_description"
+msgstr "Akıllı Yönlendirme veya Bölünmüş Tünel ile VPN dışından gönderildi"
+
+msgid "usage_stats_privacy"
+msgstr "Bu istatistikler bu cihazda tutulur ve asla Lantern'e gönderilmez."
+
+msgid "usage_stats_reset"
+msgstr "İstatistikleri Sıfırla"
+
+msgid "usage_stats_reset_title"
+msgstr "Kullanım istatistikleri sıfırlansın mı?"
+
+msgid "usage_stats_reset_body"
+msgstr "Bu cihazdaki bu ayın ve tüm zamanların toplamları sıfırlanacak. Bu işlem geri alınamaz."
+
+msgid "usage_stats_reset_confirm"
+msgstr "Sıfırla"
+
+msgid "usage_stats_reset_failed"
+msgstr "Kullanım istatistikleri sıfırlanamadı"
+
+msgid "usage_stats_load_failed"
+msgstr "Kullanım istatistikleri yüklenemedi"
+
+msgid "payment_method_credit_card"
+msgstr "Kredi Kartı"
+
+msgid "payment_method_alipay"
+msgstr "Alipay"
+
+msgid "payment_method_wechatpay"
+msgstr "WeChat Pay"
+
+msgid "billed_monthly_cancel_anytime"
+msgstr "Her ay faturalandırılır. İstediğiniz zaman iptal edin."
+
+msgid "billed_yearly_cancel_anytime"
+msgstr "Her yıl faturalandırılır. İstediğiniz zaman iptal edin."
+
+msgid "billed_every_two_years_cancel_anytime"
+msgstr "İki yılda bir faturalandırılır. İstediğiniz zaman iptal edin."
+
+msgid "renews_automatically_cancel_anytime"
+msgstr "Otomatik olarak yenilenir. İstediğiniz zaman iptal edin."
+
+msgid "price_per_month"
+msgstr "%s/ay"
+
+msgid "no_payment_methods_available"
+msgstr "Şu anda kullanılabilir ödeme yöntemi yok. Lütfen daha sonra tekrar deneyin."
+
+msgid "open_settings"
+msgstr "Ayarları Aç"
+
+msgid "local_network_denied_title"
+msgstr "Yakındaki cihazlara erişim kapalı"
+
+msgid "local_network_denied_body"
+msgstr "Lantern'i bağlamak için Ayarlar'ı açın, İzinler'i seçin ve Yakındaki cihazlar'a izin verin."
+
+msgid "introductory_offer"
+msgstr "Tanıtım Teklifi"
+
+msgid "introductory_offer_percent"
+msgstr "Tanıtım Teklifi: %s İndirim!"
+
+msgid "offer_first_day"
+msgstr "İlk gün"
+
+msgid "offer_first_week"
+msgstr "İlk hafta"
+
+msgid "offer_first_month"
+msgstr "İlk ay"
+
+msgid "offer_first_year"
+msgstr "İlk yıl"
+
+msgid "offer_first_term"
+msgstr "İlk %s"
+
+msgid "offer_day_count"
+msgstr "%s gün"
+
+msgid "offer_days_count"
+msgstr "%s gün"
+
+msgid "offer_week_count"
+msgstr "%s hafta"
+
+msgid "offer_weeks_count"
+msgstr "%s hafta"
+
+msgid "offer_year_count"
+msgstr "%s yıl"
+
+msgid "offer_years_count"
+msgstr "%s yıl"
+
+msgid "price_per_day"
+msgstr "%s/gün"
+
+msgid "price_per_week"
+msgstr "%s/hafta"
+
+msgid "price_per_year"
+msgstr "%s/yıl"
+
+msgid "offer_price_every"
+msgstr "%s, her %s"
+
+msgid "offer_price_for"
+msgstr "%s, süre: %s"
+
+msgid "offer_then"
+msgstr "%s, ardından %s"

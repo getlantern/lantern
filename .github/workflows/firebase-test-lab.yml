@@ -116,7 +116,7 @@ jobs:
         uses: ./.github/actions/setup-android
         with:
           # This job invokes Gradle directly; keep in sync with the wrapper.
-          gradle-version: "8.13"
+          gradle-version: "9.5.0"
 
       - name: Install Flutter
         uses: ./.github/actions/setup-flutter
@@ -156,10 +156,11 @@ jobs:
           FTL_DEVICES: ${{ inputs.devices }}
         run: |
           set -euo pipefail
-          # The native capture test controls the VPN itself; a Dart test entry
-          # point would start a second test concurrently in the target app.
+          # Native networking tests control their own service and monitor. A
+          # Dart test entry point would start a second test in the target app.
           if [[ "$ANDROID_INTEGRATION_TARGET" == 'lib/main.dart' &&
-                "$INSTRUMENTATION_ARGS" == 'class=org.getlantern.lantern.SplitTunnelCaptureTest' ]]; then
+                ( "$INSTRUMENTATION_ARGS" == 'class=org.getlantern.lantern.SplitTunnelCaptureTest' ||
+                  "$INSTRUMENTATION_ARGS" == 'class=org.getlantern.lantern.PeerNetworkMonitorTest' ) ]]; then
             :
           elif [[ ! "$ANDROID_INTEGRATION_TARGET" =~ ^integration_test/[A-Za-z0-9_./-]+_test\.dart$ ]] ||
              [[ "$ANDROID_INTEGRATION_TARGET" == *".."* ]] ||
@@ -268,6 +269,7 @@ jobs:
                   "go": run("go", "env", "GOVERSION"),
                   "flutter": json.loads(run("flutter", "--version", "--machine"))["frameworkVersion"],
                   "ndk": re.search(r"(?m)^Pkg\.Revision\s*=\s*(\S+)", ndk_properties.read_text()).group(1),
+                  "java": re.search(r'(?m)^JAVA_VERSION="([^"]+)"', pathlib.Path(os.environ["JAVA_HOME"], "release").read_text()).group(1),
               },
               "app_apk": identity("build/app/outputs/apk/debug/app-debug.apk"),
               "android_test_apk": identity("build/app/outputs/apk/androidTest/debug/app-debug-androidTest.apk"),

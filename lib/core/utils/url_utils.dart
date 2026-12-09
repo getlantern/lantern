@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:desktop_webview_window/desktop_webview_window.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:lantern/core/common/common.dart';
@@ -139,7 +139,7 @@ class UrlUtils {
     switch (Platform.operatingSystem) {
       case 'linux':
         final webview = await WebviewWindow.create();
-        webview.launch(url);
+        await webview.launch(url);
         break;
       default:
         await InAppBrowser.openWithSystemBrowser(url: WebUri(url));
@@ -165,16 +165,21 @@ class UrlUtils {
     }
   }
 
+  /// Opens [url] in the in-app webview and returns its result, or null when
+  /// the user closes it. A webview that fails to open also returns null,
+  /// unless [throwOnError] is set, in which case the error is rethrown.
   static Future<T?> openWebview<T>(
     String url, {
     String? title,
     Function(T)? onWebviewResult,
     AppWebViewObserver? observer,
+    bool throwOnError = false,
   }) async {
     try {
       final normalizedUrl = normalizeWebviewUrl(url);
       if (!isSupportedWebviewUrl(normalizedUrl)) {
         appLogger.error("Invalid webview URL: $url");
+        if (throwOnError) throw ArgumentError.value(url, 'url');
         return null;
       }
 
@@ -197,7 +202,7 @@ class UrlUtils {
 
         case 'linux':
           final webview = await WebviewWindow.create();
-          webview.launch(normalizedUrl);
+          await webview.launch(normalizedUrl);
           return null;
 
         default:
@@ -207,6 +212,7 @@ class UrlUtils {
       }
     } catch (e, st) {
       appLogger.error("Failed to open webview", e, st);
+      if (throwOnError) rethrow;
       return null;
     }
   }

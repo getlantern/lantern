@@ -996,8 +996,11 @@ msgstr "Servidores Privados"
 msgid "fastest_server"
 msgstr "Servidor Mais Rápido"
 
-msgid "latency_testing"
-msgstr "Testando…"
+msgid "latency_untested"
+msgstr "Ainda não testado"
+
+msgid "latency_check_failed"
+msgstr "O último teste falhou"
 
 msgid "latency_unreachable"
 msgstr "Inacessível"
@@ -2540,4 +2543,178 @@ msgid "lantern_service_repair_failed"
 msgstr "O Lantern não conseguiu reparar o serviço em segundo plano. Reinstale o Lantern."
 
 msgid "pinned_server_unreachable"
-msgstr "%s parece inacessível pela sua rede. Toque para escolher outra localização."
+msgstr "%s parece inacessível pela sua rede."
+
+msgid "use_smart_location"
+msgstr "Usar Localização Inteligente"
+
+msgid "proxyless"
+msgstr "Tentar direto primeiro"
+
+msgid "failed_to_update_proxyless"
+msgstr "Não foi possível atualizar Tentar direto primeiro"
+
+msgid "smart_routing_options"
+msgstr "Opções de roteamento inteligente"
+
+msgid "proxyless_reaches_blocked"
+msgstr "Acessa sites bloqueados diretamente quando possível"
+
+msgid "smart_routing_direct_description"
+msgstr "O roteamento inteligente usa regras específicas de cada região para que apenas o tráfego que precisa da VPN passe pelo Lantern. Com Tentar direto primeiro ativado, o Lantern tenta primeiro uma conexão direta e usa a VPN se ela falhar."
+
+msgid "usage_stats"
+msgstr "Estatísticas de uso"
+
+msgid "usage_stats_this_month"
+msgstr "Este mês"
+
+msgid "usage_stats_all_time"
+msgstr "Todo o período"
+
+msgid "usage_stats_since"
+msgstr "Desde %s"
+
+msgid "usage_stats_total"
+msgstr "Total"
+
+msgid "usage_stats_up_down"
+msgstr "%s enviados · %s recebidos"
+
+msgid "usage_stats_proxyless_description"
+msgstr "Sites bloqueados acessados diretamente com técnicas anticensura, sem servidor VPN"
+
+msgid "usage_stats_lantern_data_cap"
+msgstr "Conta para seu limite diário de dados"
+
+msgid "usage_stats_lantern_description"
+msgstr "Pelos servidores VPN do Lantern"
+
+msgid "usage_stats_personal"
+msgstr "Proxies pessoais"
+
+msgid "usage_stats_personal_description"
+msgstr "Por meio de amigos que compartilham a conexão com você"
+
+msgid "usage_stats_private_description"
+msgstr "Por meio de servidores que você configurou ou adicionou"
+
+msgid "usage_stats_direct"
+msgstr "Fora da VPN"
+
+msgid "usage_stats_direct_description"
+msgstr "Enviado por fora da VPN pelo roteamento inteligente ou túnel dividido"
+
+msgid "usage_stats_privacy"
+msgstr "Essas estatísticas ficam neste dispositivo e nunca são enviadas ao Lantern."
+
+msgid "usage_stats_reset"
+msgstr "Redefinir estatísticas"
+
+msgid "usage_stats_reset_title"
+msgstr "Redefinir estatísticas de uso?"
+
+msgid "usage_stats_reset_body"
+msgstr "Os totais deste mês e de todo o período neste dispositivo voltarão a zero. Isso não pode ser desfeito."
+
+msgid "usage_stats_reset_confirm"
+msgstr "Redefinir"
+
+msgid "usage_stats_reset_failed"
+msgstr "Não foi possível redefinir as estatísticas de uso"
+
+msgid "usage_stats_load_failed"
+msgstr "Não foi possível carregar as estatísticas de uso"
+
+msgid "payment_method_credit_card"
+msgstr "Cartão de crédito"
+
+msgid "payment_method_alipay"
+msgstr "Alipay"
+
+msgid "payment_method_wechatpay"
+msgstr "WeChat Pay"
+
+msgid "billed_monthly_cancel_anytime"
+msgstr "Cobrado todo mês. Cancele quando quiser."
+
+msgid "billed_yearly_cancel_anytime"
+msgstr "Cobrado todo ano. Cancele quando quiser."
+
+msgid "billed_every_two_years_cancel_anytime"
+msgstr "Cobrado a cada dois anos. Cancele quando quiser."
+
+msgid "renews_automatically_cancel_anytime"
+msgstr "Renovação automática. Cancele quando quiser."
+
+msgid "price_per_month"
+msgstr "%s/mês"
+
+msgid "no_payment_methods_available"
+msgstr "Nenhuma forma de pagamento está disponível no momento. Tente novamente mais tarde."
+
+msgid "open_settings"
+msgstr "Abrir configurações"
+
+msgid "local_network_denied_title"
+msgstr "O acesso a dispositivos próximos está desativado"
+
+msgid "local_network_denied_body"
+msgstr "Para conectar o Lantern, abra Configurações, escolha Permissões e permita Dispositivos próximos."
+
+msgid "introductory_offer"
+msgstr "Oferta de boas-vindas"
+
+msgid "introductory_offer_percent"
+msgstr "Oferta de boas-vindas: %s de desconto!"
+
+msgid "offer_first_day"
+msgstr "Primeiro dia"
+
+msgid "offer_first_week"
+msgstr "Primeira semana"
+
+msgid "offer_first_month"
+msgstr "Primeiro mês"
+
+msgid "offer_first_year"
+msgstr "Primeiro ano"
+
+msgid "offer_first_term"
+msgstr "Primeiro período: %s"
+
+msgid "offer_day_count"
+msgstr "%s dia"
+
+msgid "offer_days_count"
+msgstr "%s dias"
+
+msgid "offer_week_count"
+msgstr "%s semana"
+
+msgid "offer_weeks_count"
+msgstr "%s semanas"
+
+msgid "offer_year_count"
+msgstr "%s ano"
+
+msgid "offer_years_count"
+msgstr "%s anos"
+
+msgid "price_per_day"
+msgstr "%s/dia"
+
+msgid "price_per_week"
+msgstr "%s/semana"
+
+msgid "price_per_year"
+msgstr "%s/ano"
+
+msgid "offer_price_every"
+msgstr "%s a cada %s"
+
+msgid "offer_price_for"
+msgstr "%s por %s"
+
+msgid "offer_then"
+msgstr "%s, depois %s"

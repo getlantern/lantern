@@ -999,8 +999,11 @@ msgstr "Частные серверы"
 msgid "fastest_server"
 msgstr "Самый быстрый сервер"
 
-msgid "latency_testing"
-msgstr "Проверка…"
+msgid "latency_untested"
+msgstr "Ещё не проверено"
+
+msgid "latency_check_failed"
+msgstr "Последняя проверка не удалась"
 
 msgid "latency_unreachable"
 msgstr "Недоступен"
@@ -2540,4 +2543,175 @@ msgid "lantern_service_repair_failed"
 msgstr "Lantern не удалось восстановить фоновую службу. Переустановите Lantern."
 
 msgid "pinned_server_unreachable"
-msgstr "Похоже, расположение %s недоступно из вашей сети. Нажмите, чтобы выбрать другое расположение."
+msgstr "Похоже, сервер %s недоступен из вашей сети."
+
+msgid "use_smart_location"
+msgstr "Использовать умное расположение"
+
+msgid "proxyless"
+msgstr "Сначала напрямую"
+
+msgid "failed_to_update_proxyless"
+msgstr "Не удалось обновить «Сначала напрямую»"
+
+msgid "smart_routing_options"
+msgstr "Параметры умной маршрутизации"
+
+msgid "proxyless_reaches_blocked"
+msgstr "По возможности открывает заблокированные сайты напрямую"
+
+msgid "smart_routing_direct_description"
+msgstr "Умная маршрутизация использует правила для конкретного региона, чтобы через Lantern шёл только трафик, которому нужен VPN. Если включено «Сначала напрямую», Lantern сначала пробует прямое подключение и использует VPN, если оно не удаётся."
+
+msgid "usage_stats"
+msgstr "Статистика использования"
+
+msgid "usage_stats_this_month"
+msgstr "Этот месяц"
+
+msgid "usage_stats_all_time"
+msgstr "За всё время"
+
+msgid "usage_stats_since"
+msgstr "С %s"
+
+msgid "usage_stats_total"
+msgstr "Всего"
+
+msgid "usage_stats_up_down"
+msgstr "Отправлено: %s · Получено: %s"
+
+msgid "usage_stats_proxyless_description"
+msgstr "Заблокированные сайты, открытые напрямую с помощью методов обхода цензуры, без VPN-сервера"
+
+msgid "usage_stats_lantern_data_cap"
+msgstr "Учитывается в дневном лимите трафика"
+
+msgid "usage_stats_lantern_description"
+msgstr "Через VPN-серверы Lantern"
+
+msgid "usage_stats_personal"
+msgstr "Личные прокси"
+
+msgid "usage_stats_personal_description"
+msgstr "Через друзей, которые делятся с вами своим подключением"
+
+msgid "usage_stats_private_description"
+msgstr "Через серверы, которые вы настроили или добавили сами"
+
+msgid "usage_stats_direct"
+msgstr "Вне VPN"
+
+msgid "usage_stats_direct_description"
+msgstr "Направлено в обход VPN умной маршрутизацией или раздельным туннелированием"
+
+msgid "usage_stats_privacy"
+msgstr "Эта статистика хранится на этом устройстве и никогда не отправляется в Lantern."
+
+msgid "usage_stats_reset"
+msgstr "Сбросить статистику"
+
+msgid "usage_stats_reset_title"
+msgstr "Сбросить статистику использования?"
+
+msgid "usage_stats_reset_body"
+msgstr "Итоги за этот месяц и за всё время на этом устройстве будут обнулены. Это действие нельзя отменить."
+
+msgid "usage_stats_reset_confirm"
+msgstr "Сбросить"
+
+msgid "usage_stats_reset_failed"
+msgstr "Не удалось сбросить статистику использования"
+
+msgid "usage_stats_load_failed"
+msgstr "Не удалось загрузить статистику использования"
+
+msgid "payment_method_credit_card"
+msgstr "Банковская карта"
+
+msgid "payment_method_alipay"
+msgstr "Alipay"
+
+msgid "payment_method_wechatpay"
+msgstr "WeChat Pay"
+
+msgid "billed_monthly_cancel_anytime"
+msgstr "Оплата каждый месяц. Отменить можно в любое время."
+
+msgid "billed_yearly_cancel_anytime"
+msgstr "Оплата раз в год. Отменить можно в любое время."
+
+msgid "billed_every_two_years_cancel_anytime"
+msgstr "Оплата раз в два года. Отменить можно в любое время."
+
+msgid "renews_automatically_cancel_anytime"
+msgstr "Продлевается автоматически. Отменить можно в любое время."
+
+msgid "price_per_month"
+msgstr "%s/мес."
+
+msgid "no_payment_methods_available"
+msgstr "Сейчас нет доступных способов оплаты. Пожалуйста, повторите попытку позже."
+
+msgid "open_settings"
+msgstr "Открыть настройки"
+
+msgid "local_network_denied_title"
+msgstr "Доступ к устройствам поблизости отключён"
+
+msgid "local_network_denied_body"
+msgstr "Чтобы подключить Lantern, откройте «Настройки», выберите «Разрешения» и разрешите «Устройства поблизости»."
+
+msgid "introductory_offer"
+msgstr "Приветственное предложение"
+
+msgid "introductory_offer_percent"
+msgstr "Приветственное предложение: скидка %s!"
+
+msgid "offer_first_day"
+msgstr "Первый день"
+
+msgid "offer_first_week"
+msgstr "Первая неделя"
+
+msgid "offer_first_month"
+msgstr "Первый месяц"
+
+msgid "offer_first_year"
+msgstr "Первый год"
+
+msgid "offer_first_term"
+msgstr "Первый период: %s"
+
+msgid "offer_weeks_count"
+msgstr "Недель: %s"
+
+msgid "offer_year_count"
+msgstr "Лет: %s"
+
+msgid "offer_years_count"
+msgstr "Лет: %s"
+
+msgid "price_per_day"
+msgstr "%s/день"
+
+msgid "price_per_week"
+msgstr "%s/нед."
+
+msgid "price_per_year"
+msgstr "%s/год"
+
+msgid "offer_price_for"
+msgstr "%s за %s"
+
+msgid "offer_then"
+msgstr "%s, затем %s"
+
+msgid "offer_day_count"
+msgstr "Дней: %s"
+
+msgid "offer_days_count"
+msgstr "Дней: %s"
+
+msgid "offer_week_count"
+msgstr "Недель: %s"

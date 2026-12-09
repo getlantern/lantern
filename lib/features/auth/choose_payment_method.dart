@@ -1,6 +1,6 @@
 import 'package:auto_route/annotations.dart';
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -11,6 +11,7 @@ import 'package:lantern/core/models/referral_attach_response.dart';
 import 'package:lantern/core/models/user.dart';
 import 'package:lantern/core/services/injection_container.dart';
 import 'package:lantern/core/services/stripe_service.dart';
+import 'package:lantern/core/telemetry/telemetry.dart';
 import 'package:lantern/core/widgets/app_webview.dart';
 import 'package:lantern/core/widgets/logs_path.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
@@ -77,7 +78,20 @@ class ChoosePaymentMethod extends HookConsumerWidget {
           Expanded(
             child: plansAsync.when(
               loading: () => const Center(child: CircularProgressIndicator()),
-              error: (e, st) => Center(child: Text(e.toString())),
+              // PlansNotifier already logs the failure.
+              error: (_, _) => Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('plans_fetch_error'.i18n, textAlign: TextAlign.center),
+                    AppTextButton(
+                      label: 'retry'.i18n,
+                      onPressed: () =>
+                          ref.read(plansProvider.notifier).retryFetchPlans(),
+                    ),
+                  ],
+                ),
+              ),
               data: (planData) {
                 final providers = PlatformUtils.isAndroid
                     ? planData.providers.android
@@ -176,6 +190,21 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     final isAndroid = PlatformUtils.isAndroid;
     final isAndroidSideload = isAndroid && !isStoreVersion();
     appLogger.info('User initiated purchase with provider: ${provider.method}');
+
+    /// THIS SHOULD NOT HAPPEN AT ALL
+    /// this is a sanity check to make sure that the user is not trying to pay
+    /// DO not fail payment ask user for email again
+    if (email.trim().isEmpty) {
+      appLogger.warning('Checkout opened without an email');
+      appRouter.replace(
+        AddEmail(
+          authFlow: authFlow == AuthFlow.renewSubscription
+              ? AuthFlow.renewSubscription
+              : AuthFlow.signUp,
+        ),
+      );
+      return;
+    }
     switch (provider.providers.name) {
       case 'stripe':
         if (isDesktop) {
@@ -238,7 +267,8 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     ValueNotifier<bool> paymentRedirectInFlight,
   ) async {
     if (!beginPaymentRedirect(paymentRedirectInFlight)) return;
-    final userBefore = await _userDataBeforeCheckout(ref, context);
+    _trackStarted('stripe', ref);
+    final userBefore = await _userDataBeforeCheckout(ref, context, 'stripe');
     if (!context.mounted) return;
     if (userBefore == null) {
       finishPaymentRedirect(paymentRedirectInFlight);
@@ -278,10 +308,10 @@ class ChoosePaymentMethod extends HookConsumerWidget {
           email,
           couponCode: _affiliateCoupon(ref),
         );
-        return result.fold(
-          (error) => throw Exception(error.localizedErrorMessage),
-          (stripeData) => StripeOptions.fromJson(stripeData),
-        );
+        return result.fold((error) {
+          _trackFailed('stripe', 'server_error');
+          throw Exception(error.localizedErrorMessage);
+        }, (stripeData) => StripeOptions.fromJson(stripeData));
       },
       onSuccess: () {
         // These callbacks fire after async SDK work; the screen may have
@@ -292,11 +322,18 @@ class ChoosePaymentMethod extends HookConsumerWidget {
           true,
           context,
           ref,
+          provider: 'stripe',
           expirationBefore: userBefore.expiration,
           subscriptionBefore: userBefore.subscriptionData.subscriptionID,
         );
       },
       onError: (error) {
+        final stripeCode = error is StripeException ? error.error.code : null;
+        if (stripeCode == FailureCode.Canceled) {
+          trackEvent(CheckoutEvent.cancelled, {'provider': 'stripe'});
+        } else {
+          _trackFailed('stripe', stripeCode?.name ?? 'sdk_error');
+        }
         if (!context.mounted) return;
         finishPaymentRedirect(paymentRedirectInFlight);
         if (error is StripeException) {
@@ -321,8 +358,9 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     ValueNotifier<bool> paymentRedirectInFlight,
   ) async {
     if (!beginPaymentRedirect(paymentRedirectInFlight)) return;
+    _trackStarted('stripe', ref);
     try {
-      final userBefore = await _userDataBeforeCheckout(ref, context);
+      final userBefore = await _userDataBeforeCheckout(ref, context, 'stripe');
       if (!context.mounted || userBefore == null) return;
       final userPlan = ref.read(plansProvider.notifier).getSelectedPlan();
       context.showLoadingDialog();
@@ -338,6 +376,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
       if (!context.mounted) return;
       await result.fold<Future<void>>(
         (error) async {
+          _trackRedirectFailed('stripe', 'server_error');
           context.showSnackBar(error.localizedErrorMessage);
           appLogger.error('Error subscribing to plan: $error');
           context.hideLoadingDialog();
@@ -345,12 +384,14 @@ class ChoosePaymentMethod extends HookConsumerWidget {
         (stripeUrl) async {
           final normalizedStripeUrl = UrlUtils.normalizeWebviewUrl(stripeUrl);
           if (normalizedStripeUrl.isEmpty) {
+            _trackRedirectFailed('stripe', 'empty_url');
             context.showSnackBar('empty_url'.i18n);
             appLogger.error('Error subscribing to plan: empty redirect URL');
             context.hideLoadingDialog();
             return;
           }
           if (!UrlUtils.isSupportedWebviewUrl(normalizedStripeUrl)) {
+            _trackRedirectFailed('stripe', 'unsupported_url');
             context.showSnackBar('it_looks_like_something_went_wrong'.i18n);
             appLogger.error(
               'Error subscribing to plan: invalid redirect URL: $stripeUrl',
@@ -364,23 +405,33 @@ class ChoosePaymentMethod extends HookConsumerWidget {
           await Future.delayed(const Duration(milliseconds: 300));
           if (!context.mounted) return;
           ref.read(paymentSessionProvider.notifier).markRedirectInitiated();
+          var opened = false;
           try {
+            final openedAt = DateTime.now();
             final purchaseResult = await UrlUtils.openWebview<bool>(
               normalizedStripeUrl,
               title: 'stripe_payment'.i18n,
               observer: checkoutObserver,
+              throwOnError: true,
             );
+            opened = true;
+            _trackWebviewClosed('stripe', purchaseResult, openedAt);
             if (!context.mounted) return;
             // A closed webview can still have a completed payment behind it.
             await onPurchaseResult(
               purchaseResult ?? true,
               context,
               ref,
+              provider: 'stripe',
               expirationBefore: userBefore.expiration,
               subscriptionBefore: userBefore.subscriptionData.subscriptionID,
               unconfirmedClose: purchaseResult == null,
             );
           } catch (_) {
+            _trackRedirectFailed(
+              'stripe',
+              opened ? 'confirmation_error' : 'webview_error',
+            );
             if (!context.mounted) return;
             ref.read(paymentSessionProvider.notifier).clearRedirect();
             rethrow;
@@ -404,8 +455,9 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     ValueNotifier<bool> paymentRedirectInFlight,
   ) async {
     if (!beginPaymentRedirect(paymentRedirectInFlight)) return;
+    _trackStarted(provider, ref);
     try {
-      final userBefore = await _userDataBeforeCheckout(ref, context);
+      final userBefore = await _userDataBeforeCheckout(ref, context, provider);
       if (!context.mounted || userBefore == null) return;
       context.showLoadingDialog();
       final userPlan = ref.read(plansProvider.notifier).getSelectedPlan();
@@ -422,6 +474,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
       await result.fold<Future<void>>(
         (failure) async {
           context.hideLoadingDialog();
+          _trackRedirectFailed(provider, 'server_error');
           appLogger.error('Error redirecting to payment: ${failure.error}');
           context.showSnackBar(failure.localizedErrorMessage);
         },
@@ -429,32 +482,44 @@ class ChoosePaymentMethod extends HookConsumerWidget {
           context.hideLoadingDialog();
           final normalizedUrl = UrlUtils.normalizeWebviewUrl(url);
           if (normalizedUrl.isEmpty) {
+            _trackRedirectFailed(provider, 'empty_url');
             context.showSnackBar('empty_url'.i18n);
             appLogger.error('Empty payment redirect URL');
             return;
           }
           if (!UrlUtils.isSupportedWebviewUrl(normalizedUrl)) {
+            _trackRedirectFailed(provider, 'unsupported_url');
             context.showSnackBar('it_looks_like_something_went_wrong'.i18n);
             appLogger.error('Invalid payment redirect URL: $url');
             return;
           }
 
           ref.read(paymentSessionProvider.notifier).markRedirectInitiated();
+          var opened = false;
           try {
+            final openedAt = DateTime.now();
             final purchaseResult = await UrlUtils.openWebview<bool>(
               normalizedUrl,
               observer: checkoutObserver,
+              throwOnError: true,
             );
+            opened = true;
+            _trackWebviewClosed(provider, purchaseResult, openedAt);
             if (!context.mounted) return;
             // Alipay/WeChat may finish in their own app, without a webview redirect.
             await onPurchaseResult(
               purchaseResult ?? true,
               context,
               ref,
+              provider: provider,
               expirationBefore: userBefore.expiration,
               unconfirmedClose: purchaseResult == null,
             );
           } catch (e) {
+            _trackRedirectFailed(
+              provider,
+              opened ? 'confirmation_error' : 'webview_error',
+            );
             if (!context.mounted) return;
             ref.read(paymentSessionProvider.notifier).clearRedirect();
             appLogger.error('Error opening payment redirect URL: $e');
@@ -485,16 +550,46 @@ class ChoosePaymentMethod extends HookConsumerWidget {
   Future<UserDataModel?> _userDataBeforeCheckout(
     WidgetRef ref,
     BuildContext context,
+    String provider,
   ) async {
     try {
       return (await ref.read(homeProvider.future)).legacyUserData;
     } catch (_) {
       appLogger.error('Could not load account before checkout');
+      _trackFailed(provider, 'account_unavailable');
       if (context.mounted) {
         context.showSnackBar('it_looks_like_something_went_wrong'.i18n);
       }
       return null;
     }
+  }
+
+  void _trackStarted(String provider, WidgetRef ref) =>
+      trackEvent(CheckoutEvent.started, {
+        'provider': provider,
+        'plan': ref.read(plansProvider.notifier).userSelectedPlan?.id,
+      });
+
+  void _trackRedirectFailed(String provider, String reason) => trackEvent(
+    CheckoutEvent.redirectFailed,
+    {'provider': provider, 'reason': reason},
+  );
+
+  void _trackFailed(String provider, String reason) => trackEvent(
+    CheckoutEvent.failed,
+    {'provider': provider, 'reason': reason},
+  );
+
+  void _trackWebviewClosed(String provider, bool? result, DateTime openedAt) {
+    trackEvent(
+      CheckoutEvent.webviewClosed,
+      webviewClosedProperties(
+        provider,
+        result,
+        DateTime.now().difference(openedAt),
+        observable: !PlatformUtils.isLinux,
+      ),
+    );
   }
 
   /// [unconfirmedClose] marks a webview that was closed without a completion
@@ -504,11 +599,13 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     bool purchased,
     BuildContext context,
     WidgetRef ref, {
+    required String provider,
     required int expirationBefore,
     String? subscriptionBefore,
     bool unconfirmedClose = false,
   }) async {
     if (!purchased) {
+      trackEvent(CheckoutEvent.cancelled, {'provider': provider});
       context.showSnackBar('purchase_not_completed'.i18n);
       ref.read(paymentSessionProvider.notifier).clearRedirect();
       return;
@@ -520,6 +617,15 @@ class ChoosePaymentMethod extends HookConsumerWidget {
       expirationBefore: expirationBefore,
       subscriptionBefore: subscriptionBefore,
       delays: kPurchaseConfirmationDelays,
+    );
+    trackEvent(
+      purchaseConfirmed ? CheckoutEvent.confirmed : CheckoutEvent.notConfirmed,
+      {
+        'provider': provider,
+        'unconfirmed_close': unconfirmedClose,
+        // Linux can't see the window close, so this may fire mid-payment.
+        if (PlatformUtils.isLinux) 'window_observed': false,
+      },
     );
     if (!context.mounted) return;
     context.hideLoadingDialog();
@@ -598,6 +704,24 @@ class PaymentCheckoutMethods extends HookConsumerWidget {
     final showOriginalPrice = referral.isAffiliate && originalPrice.isNotEmpty;
     final showDiscountDeduction =
         referral.isAffiliate && discountAmount.isNotEmpty;
+    final methodNames = [for (final m in providers) m.providers.name];
+    useEffect(() {
+      trackEvent(CheckoutEvent.methodsViewed, {'methods': methodNames});
+      return null;
+    }, [methodNames.join(',')]);
+    if (providers.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: EdgeInsets.all(defaultSize),
+          child: Text(
+            'no_payment_methods_available'.i18n,
+            key: const Key('choose_payment.empty'),
+            textAlign: TextAlign.center,
+            style: theme.bodyMedium,
+          ),
+        ),
+      );
+    }
     return ListView.builder(
       key: const Key('choose_payment.list'),
       shrinkWrap: true,
@@ -630,10 +754,7 @@ class PaymentCheckoutMethods extends HookConsumerWidget {
             ),
             title: Row(
               children: [
-                Text(
-                  method.method.replaceAll('-', " ").toTitleCase(),
-                  style: theme.titleMedium,
-                ),
+                Text(method.label, style: theme.titleMedium),
                 SizedBox(width: defaultSize),
                 LogsPath(logoPaths: method.providers.icons),
               ],
@@ -716,7 +837,7 @@ class PaymentCheckoutMethods extends HookConsumerWidget {
               SizedBox(height: 10),
               Text(
                 method.providers.supportSubscription
-                    ? "Billed every ${userPlan.getDurationText()}. Cancel anytime."
+                    ? userPlan.autoRenewNotice
                     : 'billed_once'.i18n.capitalize,
                 style: theme.bodySmall!.copyWith(color: context.textDisabled),
               ),

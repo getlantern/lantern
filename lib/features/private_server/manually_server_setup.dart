@@ -1,5 +1,5 @@
 import 'package:auto_route/annotations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
@@ -123,7 +123,10 @@ class _ManuallyServerSetupState extends ConsumerState<ManuallyServerSetup> {
                     buttonValid.value =
                         (value.isNotEmpty && nameController.text.isNotEmpty);
                   },
-                  suffixIcon: PlatformUtils.isMobile && AppBuildInfo.enableQrScanner
+                  suffixIcon:
+                      PlatformUtils.isMobile &&
+                          !PlatformUtils.isTv &&
+                          AppBuildInfo.enableQrScanner
                       ? GestureDetector(
                           onTap: () => openQrCodeScanner(accessKeyController),
                           child: AppImage(path: AppImagePaths.qrCodeScanner),

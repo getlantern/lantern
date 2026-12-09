@@ -59,7 +59,7 @@ final class ShareNotifierProvider
   }
 }
 
-String _$shareNotifierHash() => r'0740269426ee19e42b16c20158019ceb58fab4ac';
+String _$shareNotifierHash() => r'37939c2197413de09cdd47bb8c7c991252ae7be8';
 
 /// Drives connection sharing in both modes: Unbounded (broflake/WebRTC) and
 /// the samizdat-over-UPnP "Share My Connection" (SmC) mode.
@@ -72,7 +72,7 @@ abstract class _$ShareNotifier extends $Notifier<ShareState> {
   ShareState build();
   @$mustCallSuper
   @override
-  void runBuild() {
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<ShareState, ShareState>;
     final element =
         ref.element
@@ -82,6 +82,6 @@ abstract class _$ShareNotifier extends $Notifier<ShareState> {
               Object?,
               Object?
             >;
-    element.handleCreate(ref, build);
+    return element.handleCreate(ref, build);
   }
 }

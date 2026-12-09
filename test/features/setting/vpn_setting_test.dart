@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -51,6 +51,18 @@ void main() {
     await _pump(tester, servers: true, proxies: false);
     expect(find.byKey(manage), findsOneWidget);
     await _pump(tester, servers: false, proxies: true);
+    expect(find.byKey(manage), findsOneWidget);
+  });
+
+  testWidgets('in the TV shell personal proxies alone do not earn the row', (
+    tester,
+  ) async {
+    // Manage Private Locations hides its Personal Proxies tab on TV.
+    PlatformUtils.isTv = true;
+    addTearDown(() => PlatformUtils.isTv = false);
+    await _pump(tester, servers: false, proxies: true);
+    expect(find.byKey(manage), findsNothing);
+    await _pump(tester, servers: true, proxies: true);
     expect(find.byKey(manage), findsOneWidget);
   });
 

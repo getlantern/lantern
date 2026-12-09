@@ -1,6 +1,6 @@
 import 'package:auto_route/annotations.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/extensions/plan.dart';
@@ -49,7 +49,9 @@ class Account extends HookConsumerWidget {
     final isUserFree = !isExpired && !isPro;
     final theme = TextTheme.of(buildContext);
     final isOAuthLogin = ref.watch(isOAuthLoginProvider).value ?? false;
+    // The TV shell's lists run off the bottom edge.
     return SafeArea(
+      bottom: !PlatformUtils.isTv,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[

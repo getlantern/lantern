@@ -114,6 +114,12 @@ class MethodHandler {
       case "getDataCapInfo":
         self.getDataCapInfo(result: result)
 
+      case "getUsageStats":
+        self.getUsageStats(result: result)
+
+      case "resetUsageStats":
+        self.resetUsageStats(result: result)
+
       case "acknowledgeInAppPurchase":
         guard
           let map = call.arguments as? [String: Any],
@@ -338,6 +344,10 @@ class MethodHandler {
         let data = call.arguments as? [String: Any]
         let enabled = data?["enabled"] as? Bool ?? false
         self.setBlockAdsEnabled(result: result, enabled: enabled)
+      case "setSnapshotPolling":
+        let data = call.arguments as? [String: Any]
+        let on = data?["on"] as? Bool ?? false
+        self.setSnapshotPolling(result: result, on: on)
 
       case "isPeerProxyEnabled":
         Task {
@@ -549,17 +559,15 @@ class MethodHandler {
     opts.deviceid = ""
     opts.appVersion =
       Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+    // Release builds leave logLevel empty so Go picks the build-type default.
     #if DEBUG
       opts.logLevel = "trace"
-    #else
-      opts.logLevel = "info"
     #endif
-    opts.telemetryConsent = FilePath.isTelemetryEnabled()
     opts.env = environment
     opts.locale = Locale.current.identifier
     opts.timeZone = TimeZone.current.identifier
     appLogger.info(
-      "Setting up Radiance in \(environment), logging to \(opts.logDir), dataDir: \(opts.dataDir), telemetryConsent: \(opts.telemetryConsent), locale: \(opts.locale)"
+      "Setting up Radiance in \(environment), logging to \(opts.logDir), dataDir: \(opts.dataDir), locale: \(opts.locale)"
     )
 
     var error: NSError?
@@ -820,6 +828,32 @@ class MethodHandler {
       await MainActor.run {
         result(data)
       }
+    }
+  }
+
+  private func getUsageStats(result: @escaping FlutterResult) {
+    Task {
+      var error: NSError?
+      let data = MobileGetUsageStats(&error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "FETCH_USAGE_STATS_FAILED")
+        return
+      }
+      await MainActor.run {
+        result(data)
+      }
+    }
+  }
+
+  private func resetUsageStats(result: @escaping FlutterResult) {
+    Task {
+      var error: NSError?
+      MobileResetUsageStats(&error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "RESET_USAGE_STATS_FAILED")
+        return
+      }
+      await self.replyOK(result)
     }
   }
 
@@ -1484,6 +1518,20 @@ class MethodHandler {
       return "[]"
     }
     return json
+  }
+
+  func setSnapshotPolling(result: @escaping FlutterResult, on: Bool) {
+    Task {
+      var error: NSError?
+      MobileSetSnapshotPolling(on, &error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "SET_SNAPSHOT_POLLING_ERROR")
+        return
+      }
+      await MainActor.run {
+        result("ok")
+      }
+    }
   }
 
   func setBlockAdsEnabled(result: @escaping FlutterResult, enabled: Bool) {

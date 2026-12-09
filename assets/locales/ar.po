@@ -981,8 +981,11 @@ msgstr "الخوادم الخاصة"
 msgid "fastest_server"
 msgstr "أسرع خادم"
 
-msgid "latency_testing"
-msgstr "جارٍ الاختبار…"
+msgid "latency_untested"
+msgstr "لم يُختبر بعد"
+
+msgid "latency_check_failed"
+msgstr "فشل الاختبار الأخير"
 
 msgid "latency_unreachable"
 msgstr "يتعذّر الوصول"
@@ -2494,4 +2497,178 @@ msgid "lantern_service_repair_failed"
 msgstr "تعذّر على Lantern إصلاح خدمته في الخلفية. يُرجى إعادة تثبيت Lantern."
 
 msgid "pinned_server_unreachable"
-msgstr "يبدو أن %s غير متاح من شبكتك. انقر لاختيار موقع آخر."
+msgstr "يبدو أنه لا يمكن الوصول إلى %s من شبكتك."
+
+msgid "use_smart_location"
+msgstr "استخدام الموقع الذكي"
+
+msgid "proxyless"
+msgstr "المحاولة المباشرة أولًا"
+
+msgid "failed_to_update_proxyless"
+msgstr "تعذّر تحديث المحاولة المباشرة أولًا"
+
+msgid "smart_routing_options"
+msgstr "خيارات التوجيه الذكي"
+
+msgid "proxyless_reaches_blocked"
+msgstr "الوصول إلى المواقع المحجوبة مباشرة عند الإمكان"
+
+msgid "smart_routing_direct_description"
+msgstr "يستخدم التوجيه الذكي قواعد خاصة بكل منطقة بحيث لا يمر عبر Lantern إلا الحركة التي تحتاج إلى VPN. عند تفعيل «تجربة الاتصال المباشر أولاً»، يحاول Lantern أولاً الاتصال مباشرة، ويستخدم VPN إذا فشل ذلك."
+
+msgid "usage_stats"
+msgstr "إحصاءات الاستخدام"
+
+msgid "usage_stats_this_month"
+msgstr "هذا الشهر"
+
+msgid "usage_stats_all_time"
+msgstr "كل الأوقات"
+
+msgid "usage_stats_since"
+msgstr "منذ %s"
+
+msgid "usage_stats_total"
+msgstr "الإجمالي"
+
+msgid "usage_stats_up_down"
+msgstr "تم إرسال %s · تم استلام %s"
+
+msgid "usage_stats_proxyless_description"
+msgstr "مواقع محجوبة تم الوصول إليها مباشرة بتقنيات مكافحة الرقابة، دون خادم VPN"
+
+msgid "usage_stats_lantern_data_cap"
+msgstr "تُحتسب ضمن حد البيانات اليومي"
+
+msgid "usage_stats_lantern_description"
+msgstr "عبر خوادم VPN الخاصة بـ Lantern"
+
+msgid "usage_stats_personal"
+msgstr "الوكلاء الشخصيون"
+
+msgid "usage_stats_personal_description"
+msgstr "عبر أصدقاء يشاركونك اتصالهم"
+
+msgid "usage_stats_private_description"
+msgstr "عبر خوادم أعددتها أو أضفتها بنفسك"
+
+msgid "usage_stats_direct"
+msgstr "خارج VPN"
+
+msgid "usage_stats_direct_description"
+msgstr "أُرسلت خارج VPN عبر التوجيه الذكي أو تقسيم النفق"
+
+msgid "usage_stats_privacy"
+msgstr "تُحفظ هذه الإحصاءات على هذا الجهاز ولا تُرسل أبدًا إلى Lantern."
+
+msgid "usage_stats_reset"
+msgstr "إعادة ضبط الإحصائيات"
+
+msgid "usage_stats_reset_title"
+msgstr "إعادة ضبط إحصائيات الاستخدام؟"
+
+msgid "usage_stats_reset_body"
+msgstr "ستعود إجماليات هذا الشهر وكل الأوقات على هذا الجهاز إلى الصفر. لا يمكن التراجع عن ذلك."
+
+msgid "usage_stats_reset_confirm"
+msgstr "إعادة ضبط"
+
+msgid "usage_stats_reset_failed"
+msgstr "تعذّرت إعادة ضبط إحصائيات الاستخدام"
+
+msgid "usage_stats_load_failed"
+msgstr "تعذر تحميل إحصاءات الاستخدام"
+
+msgid "payment_method_credit_card"
+msgstr "بطاقة ائتمان"
+
+msgid "payment_method_alipay"
+msgstr "Alipay"
+
+msgid "payment_method_wechatpay"
+msgstr "WeChat Pay"
+
+msgid "billed_monthly_cancel_anytime"
+msgstr "يُدفع كل شهر. الإلغاء في أي وقت."
+
+msgid "billed_yearly_cancel_anytime"
+msgstr "يُدفع كل سنة. الإلغاء في أي وقت."
+
+msgid "billed_every_two_years_cancel_anytime"
+msgstr "يُدفع كل سنتين. الإلغاء في أي وقت."
+
+msgid "renews_automatically_cancel_anytime"
+msgstr "يتجدد تلقائيًا. يمكن الإلغاء في أي وقت."
+
+msgid "price_per_month"
+msgstr "%s/شهر"
+
+msgid "no_payment_methods_available"
+msgstr "لا تتوفر طرق دفع حاليًا. يرجى المحاولة مرة أخرى لاحقًا."
+
+msgid "open_settings"
+msgstr "فتح الإعدادات"
+
+msgid "local_network_denied_title"
+msgstr "الوصول إلى الأجهزة القريبة متوقف"
+
+msgid "local_network_denied_body"
+msgstr "لاتصال Lantern، افتح الإعدادات واختر الأذونات واسمح بالوصول إلى الأجهزة القريبة."
+
+msgid "introductory_offer"
+msgstr "عرض تمهيدي"
+
+msgid "introductory_offer_percent"
+msgstr "عرض تمهيدي: خصم %s!"
+
+msgid "offer_first_day"
+msgstr "اليوم الأول"
+
+msgid "offer_first_week"
+msgstr "الأسبوع الأول"
+
+msgid "offer_first_month"
+msgstr "الشهر الأول"
+
+msgid "offer_first_year"
+msgstr "السنة الأولى"
+
+msgid "offer_first_term"
+msgstr "أول %s"
+
+msgid "offer_day_count"
+msgstr "%s يوم"
+
+msgid "offer_week_count"
+msgstr "%s أسبوع"
+
+msgid "offer_year_count"
+msgstr "%s سنة"
+
+msgid "price_per_day"
+msgstr "%s/يوم"
+
+msgid "price_per_week"
+msgstr "%s/أسبوع"
+
+msgid "price_per_year"
+msgstr "%s/سنة"
+
+msgid "offer_price_every"
+msgstr "%s كل %s"
+
+msgid "offer_price_for"
+msgstr "%s لمدة %s"
+
+msgid "offer_then"
+msgstr "%s، ثم %s"
+
+msgid "offer_days_count"
+msgstr "الأيام: %s"
+
+msgid "offer_weeks_count"
+msgstr "عدد الأسابيع: %s"
+
+msgid "offer_years_count"
+msgstr "عدد السنوات: %s"

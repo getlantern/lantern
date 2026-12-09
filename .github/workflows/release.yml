@@ -21,7 +21,7 @@ on:
         type: string
         default: "linux"
       sign_windows:
-        description: "Sign Windows branch nightlies (main and releases are always signed)"
+        description: "Sign Windows for this manual nightly (uses SignPath quota; scheduled nightlies and releases are always signed)"
         required: false
         type: boolean
         default: false
@@ -94,6 +94,9 @@ jobs:
       smoke_enable_ip_check: ${{ steps.meta.outputs.smoke_enable_ip_check }}
       stealth_leakage_mode: ${{ steps.meta.outputs.stealth_leakage_mode }}
       sparkle_version: ${{ steps.meta.outputs.sparkle_version }}
+      # SignPath bills a yearly artifact-size quota, so manual nightlies sign
+      # Windows only on request.
+      sign_windows: ${{ steps.meta.outputs.build_type != 'nightly' || github.event_name == 'schedule' || github.event.inputs.sign_windows == 'true' }}
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -414,15 +417,7 @@ jobs:
           exit 1
 
       - name: Test release tooling
-        run: |
-          python3 -m pip install -r scripts/requirements.txt PyYAML
-          python3 -m unittest \
-            scripts/ci/version_test.py \
-            scripts/ci/generate_update_metadata_test.py \
-            scripts/ci/verify_release_alignment_test.py \
-            scripts/ci/verify_update_service_test.py \
-            scripts/ci/release_workflow_test.py \
-            scripts/ci/upload_testflight_test.py
+        run: ./scripts/ci/test-release-tooling.sh
 
       - name: Set up Go
         uses: ./.github/actions/setup-go
@@ -436,6 +431,12 @@ jobs:
 
       - name: Install Flutter
         uses: ./.github/actions/setup-flutter
+
+      # tray_manager's native build hook (cnativeapi) needs GTK, X11 and Xi headers.
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libgtk-3-dev libx11-dev libxi-dev
 
       - name: Resolve Flutter dependencies and generated sources
         run: |
@@ -505,14 +506,16 @@ jobs:
       version: ${{ needs.set-metadata.outputs.version }}
       build_type: ${{ needs.set-metadata.outputs.build_type }}
       installer_base_name: ${{ needs.set-metadata.outputs.installer_base_name }}
-      run_installer_smoke: false
+      # Unsigned candidates skip the signed-candidate startup check, so they
+      # get the installer smoke suite instead.
+      run_installer_smoke: ${{ needs.set-metadata.outputs.sign_windows != 'true' }}
       enable_ip_check: ${{ needs.set-metadata.outputs.smoke_enable_ip_check == 'true' }}
       run_connect_smoke: ${{ github.event_name != 'workflow_dispatch' || github.event.inputs.windows_connect_smoke == 'true' }}
       run_split_tunnel_website_smoke: false
       run_config_url_smoke: false
       force_full_tunnel_smoke: ${{ needs.set-metadata.outputs.build_type == 'nightly' }}
       run_auth_smoke: false
-      skip_signing: ${{ needs.set-metadata.outputs.build_type == 'nightly' && github.ref_name != github.event.repository.default_branch && github.event.inputs.sign_windows != 'true' }}
+      skip_signing: ${{ needs.set-metadata.outputs.sign_windows != 'true' }}
 
   build-linux:
     needs: [set-metadata, preflight, release-approval]
@@ -764,6 +767,7 @@ jobs:
       BUCKET: ${{ vars.S3_RELEASES_BUCKET }}
       GITHUB_REF_NAME: ${{ github.ref_name }}
       IS_TEST_RUN: ${{ needs.set-metadata.outputs.is_test_run }}
+      WINDOWS_SIGNED: ${{ needs.set-metadata.outputs.sign_windows }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -1320,6 +1324,57 @@ jobs:
           echo "::error::Release publication failed. Inspect the preceding checks before retrying."
           exit 1
 
+  # Mirrors verified releases to GitLab as a download fallback. Nothing needs
+  # this job, so a GitLab outage never blocks publication.
+  upload-gitlab:
+    needs: [set-metadata, release-finalize]
+    # Beta and production prune the same GitLab project; serialize them so
+    # pruning never races a run that is publishing a newer latest release.
+    # A third upload replaces a pending one; rerun it if that happens.
+    concurrency:
+      group: upload-gitlab
+      cancel-in-progress: false
+    if: |
+      always() && !cancelled() &&
+      needs.release-finalize.result == 'success' &&
+      needs.release-finalize.outputs.published == 'true' &&
+      (needs.set-metadata.outputs.build_type == 'production' ||
+       needs.set-metadata.outputs.build_type == 'beta')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BUILD_TYPE: ${{ needs.set-metadata.outputs.build_type }}
+      RELEASE_TAG: ${{ needs.set-metadata.outputs.release_tag }}
+      INSTALLER_BASE_NAME: ${{ needs.set-metadata.outputs.installer_base_name }}
+      PLATFORM: ${{ needs.set-metadata.outputs.platform }}
+      LINUX_ARCH: ${{ needs.set-metadata.outputs.linux_arch }}
+      GITLAB_PROJECT: ${{ vars.GITLAB_PROJECT }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+
+      - name: Upload to GitLab
+        shell: bash
+        run: |
+          # GitLab orders "latest" by release time, so reuse GitHub's.
+          RELEASED_AT="$(gh release view "$RELEASE_TAG" --json publishedAt --jq .publishedAt)"
+          export RELEASED_AT
+          ./scripts/ci/publish-to-gitlab.sh \
+            "$BUILD_TYPE" \
+            "${RELEASE_TAG#v}" \
+            "$INSTALLER_BASE_NAME" \
+            "$PLATFORM"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+
   release-success-notify:
     name: Notify successful publication
     needs:
@@ -1368,6 +1423,7 @@ jobs:
           BUILD_TYPE: ${{ needs.set-metadata.outputs.build_type }}
           GITHUB_REF_NAME: ${{ github.ref_name }}
           IS_TEST_RUN: ${{ needs.set-metadata.outputs.is_test_run }}
+          WINDOWS_SIGNED: ${{ needs.set-metadata.outputs.sign_windows }}
           LINUX_ARCH: ${{ needs.set-metadata.outputs.linux_arch }}
           WORKFLOW_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         shell: bash

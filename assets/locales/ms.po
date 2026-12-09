@@ -995,8 +995,11 @@ msgstr "Pelayan Peribadi"
 msgid "fastest_server"
 msgstr "Pelayan Terpantas"
 
-msgid "latency_testing"
-msgstr "Sedang diuji…"
+msgid "latency_untested"
+msgstr "Belum diuji"
+
+msgid "latency_check_failed"
+msgstr "Ujian terakhir gagal"
 
 msgid "latency_unreachable"
 msgstr "Tidak dapat dicapai"
@@ -2537,4 +2540,178 @@ msgid "lantern_service_repair_failed"
 msgstr "Lantern tidak dapat membaiki perkhidmatan latar belakangnya. Sila pasang semula Lantern."
 
 msgid "pinned_server_unreachable"
-msgstr "%s nampaknya tidak dapat dicapai dari rangkaian anda. Ketik untuk memilih lokasi lain."
+msgstr "%s nampaknya tidak dapat dicapai dari rangkaian anda."
+
+msgid "use_smart_location"
+msgstr "Gunakan Lokasi Pintar"
+
+msgid "proxyless"
+msgstr "Cuba Terus Dahulu"
+
+msgid "failed_to_update_proxyless"
+msgstr "Tidak dapat mengemas kini Cuba Terus Dahulu"
+
+msgid "smart_routing_options"
+msgstr "Pilihan Penghalaan Pintar"
+
+msgid "proxyless_reaches_blocked"
+msgstr "Mencapai laman yang disekat secara terus jika boleh"
+
+msgid "smart_routing_direct_description"
+msgstr "Penghalaan Pintar menggunakan peraturan khusus wilayah supaya hanya trafik yang memerlukan VPN melalui Lantern. Apabila Cuba Terus Dahulu dihidupkan, Lantern mencuba sambungan terus dahulu dan menggunakan VPN jika gagal."
+
+msgid "usage_stats"
+msgstr "Statistik penggunaan"
+
+msgid "usage_stats_this_month"
+msgstr "Bulan ini"
+
+msgid "usage_stats_all_time"
+msgstr "Sepanjang masa"
+
+msgid "usage_stats_since"
+msgstr "Sejak %s"
+
+msgid "usage_stats_total"
+msgstr "Jumlah"
+
+msgid "usage_stats_up_down"
+msgstr "%s dihantar · %s diterima"
+
+msgid "usage_stats_proxyless_description"
+msgstr "Laman disekat yang dicapai terus menggunakan teknik antipenapisan, tanpa pelayan VPN"
+
+msgid "usage_stats_lantern_data_cap"
+msgstr "Dikira dalam had data harian anda"
+
+msgid "usage_stats_lantern_description"
+msgstr "Melalui pelayan VPN Lantern"
+
+msgid "usage_stats_personal"
+msgstr "Proksi Peribadi"
+
+msgid "usage_stats_personal_description"
+msgstr "Melalui rakan yang berkongsi sambungan mereka dengan anda"
+
+msgid "usage_stats_private_description"
+msgstr "Melalui pelayan yang anda sediakan atau tambah sendiri"
+
+msgid "usage_stats_direct"
+msgstr "Di luar VPN"
+
+msgid "usage_stats_direct_description"
+msgstr "Dihantar di luar VPN oleh Penghalaan Pintar atau Terowong Pisah"
+
+msgid "usage_stats_privacy"
+msgstr "Statistik ini disimpan pada peranti ini dan tidak pernah dihantar kepada Lantern."
+
+msgid "usage_stats_reset"
+msgstr "Tetapkan Semula Statistik"
+
+msgid "usage_stats_reset_title"
+msgstr "Tetapkan semula statistik penggunaan?"
+
+msgid "usage_stats_reset_body"
+msgstr "Jumlah bulan ini dan sepanjang masa pada peranti ini akan kembali kepada sifar. Tindakan ini tidak boleh dibatalkan."
+
+msgid "usage_stats_reset_confirm"
+msgstr "Tetapkan Semula"
+
+msgid "usage_stats_reset_failed"
+msgstr "Tidak dapat menetapkan semula statistik penggunaan"
+
+msgid "usage_stats_load_failed"
+msgstr "Tidak dapat memuatkan statistik penggunaan"
+
+msgid "payment_method_credit_card"
+msgstr "Kad Kredit"
+
+msgid "payment_method_alipay"
+msgstr "Alipay"
+
+msgid "payment_method_wechatpay"
+msgstr "WeChat Pay"
+
+msgid "billed_monthly_cancel_anytime"
+msgstr "Dibilkan setiap bulan. Batalkan bila-bila masa."
+
+msgid "billed_yearly_cancel_anytime"
+msgstr "Dibilkan setiap tahun. Batalkan bila-bila masa."
+
+msgid "billed_every_two_years_cancel_anytime"
+msgstr "Dibilkan setiap dua tahun. Batalkan bila-bila masa."
+
+msgid "renews_automatically_cancel_anytime"
+msgstr "Diperbaharui secara automatik. Batal pada bila-bila masa."
+
+msgid "price_per_month"
+msgstr "%s/bulan"
+
+msgid "no_payment_methods_available"
+msgstr "Tiada kaedah pembayaran tersedia buat masa ini. Sila cuba lagi kemudian."
+
+msgid "open_settings"
+msgstr "Buka Tetapan"
+
+msgid "local_network_denied_title"
+msgstr "Akses peranti berdekatan dimatikan"
+
+msgid "local_network_denied_body"
+msgstr "Untuk menyambungkan Lantern, buka Tetapan, pilih Kebenaran dan benarkan Peranti berdekatan."
+
+msgid "introductory_offer"
+msgstr "Tawaran Pengenalan"
+
+msgid "introductory_offer_percent"
+msgstr "Tawaran Pengenalan: Diskaun %s!"
+
+msgid "offer_first_day"
+msgstr "Hari pertama"
+
+msgid "offer_first_week"
+msgstr "Minggu pertama"
+
+msgid "offer_first_month"
+msgstr "Bulan pertama"
+
+msgid "offer_first_year"
+msgstr "Tahun pertama"
+
+msgid "offer_first_term"
+msgstr "%s pertama"
+
+msgid "offer_day_count"
+msgstr "%s hari"
+
+msgid "offer_days_count"
+msgstr "%s hari"
+
+msgid "offer_week_count"
+msgstr "%s minggu"
+
+msgid "offer_weeks_count"
+msgstr "%s minggu"
+
+msgid "offer_year_count"
+msgstr "%s tahun"
+
+msgid "offer_years_count"
+msgstr "%s tahun"
+
+msgid "price_per_day"
+msgstr "%s/hari"
+
+msgid "price_per_week"
+msgstr "%s/minggu"
+
+msgid "price_per_year"
+msgstr "%s/tahun"
+
+msgid "offer_price_every"
+msgstr "%s setiap %s"
+
+msgid "offer_price_for"
+msgstr "%s untuk %s"
+
+msgid "offer_then"
+msgstr "%s, kemudian %s"

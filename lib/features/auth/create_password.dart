@@ -1,5 +1,5 @@
 import 'package:auto_route/annotations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -137,6 +137,12 @@ class CreatePassword extends HookConsumerWidget {
       context.hideLoadingDialog();
     }
     if (!context.mounted) return;
+    // Renewal paused to collect an email: go back to Plans and reopen checkout.
+    if (authFlow == AuthFlow.renewSubscription) {
+      appRouter.popUntil((route) => route.settings.name == Plans.name);
+      appRouter.push(ChoosePaymentMethod(email: email, authFlow: authFlow));
+      return;
+    }
     AppDialog.showLanternProDialog(
       context: context,
       onPressed: () {
