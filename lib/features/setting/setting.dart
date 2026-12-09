@@ -171,13 +171,6 @@ class _SettingState extends ConsumerState<Setting>
                   icon: AppImagePaths.glob,
                   onPressed: () => settingMenuTap(_SettingType.vpnSetting),
                 ),
-                DividerSpace(),
-                AppTile(
-                  tileKey: const Key('setting.usage_stats_tile'),
-                  label: 'usage_stats'.i18n,
-                  icon: AppImagePaths.dataUsage,
-                  onPressed: () => settingMenuTap(_SettingType.usageStats),
-                ),
                 if (unboundedAvailable && !PlatformUtils.isTv) ...[
                   DividerSpace(),
                   AppTile(
@@ -235,6 +228,13 @@ class _SettingState extends ConsumerState<Setting>
                   label: 'support'.i18n,
                   icon: AppImagePaths.support,
                   onPressed: () => settingMenuTap(_SettingType.support),
+                ),
+                DividerSpace(),
+                AppTile(
+                  tileKey: const Key('setting.usage_stats_tile'),
+                  label: 'usage_stats'.i18n,
+                  icon: AppImagePaths.dataUsage,
+                  onPressed: () => settingMenuTap(_SettingType.usageStats),
                 ),
                 FutureBuilder<bool>(
                   future: _canCheckForUpdates,
