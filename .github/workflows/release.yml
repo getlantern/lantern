@@ -417,15 +417,7 @@ jobs:
           exit 1
 
       - name: Test release tooling
-        run: |
-          python3 -m pip install -r scripts/requirements.txt PyYAML
-          python3 -m unittest \
-            scripts/ci/version_test.py \
-            scripts/ci/generate_update_metadata_test.py \
-            scripts/ci/verify_release_alignment_test.py \
-            scripts/ci/verify_update_service_test.py \
-            scripts/ci/release_workflow_test.py \
-            scripts/ci/upload_testflight_test.py
+        run: ./scripts/ci/test-release-tooling.sh
 
       - name: Set up Go
         uses: ./.github/actions/setup-go
@@ -1331,6 +1323,57 @@ jobs:
         run: |
           echo "::error::Release publication failed. Inspect the preceding checks before retrying."
           exit 1
+
+  # Mirrors verified releases to GitLab as a download fallback. Nothing needs
+  # this job, so a GitLab outage never blocks publication.
+  upload-gitlab:
+    needs: [set-metadata, release-finalize]
+    # Beta and production prune the same GitLab project; serialize them so
+    # pruning never races a run that is publishing a newer latest release.
+    # A third upload replaces a pending one; rerun it if that happens.
+    concurrency:
+      group: upload-gitlab
+      cancel-in-progress: false
+    if: |
+      always() && !cancelled() &&
+      needs.release-finalize.result == 'success' &&
+      needs.release-finalize.outputs.published == 'true' &&
+      (needs.set-metadata.outputs.build_type == 'production' ||
+       needs.set-metadata.outputs.build_type == 'beta')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BUILD_TYPE: ${{ needs.set-metadata.outputs.build_type }}
+      RELEASE_TAG: ${{ needs.set-metadata.outputs.release_tag }}
+      INSTALLER_BASE_NAME: ${{ needs.set-metadata.outputs.installer_base_name }}
+      PLATFORM: ${{ needs.set-metadata.outputs.platform }}
+      LINUX_ARCH: ${{ needs.set-metadata.outputs.linux_arch }}
+      GITLAB_PROJECT: ${{ vars.GITLAB_PROJECT }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+
+      - name: Upload to GitLab
+        shell: bash
+        run: |
+          # GitLab orders "latest" by release time, so reuse GitHub's.
+          RELEASED_AT="$(gh release view "$RELEASE_TAG" --json publishedAt --jq .publishedAt)"
+          export RELEASED_AT
+          ./scripts/ci/publish-to-gitlab.sh \
+            "$BUILD_TYPE" \
+            "${RELEASE_TAG#v}" \
+            "$INSTALLER_BASE_NAME" \
+            "$PLATFORM"
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
 
   release-success-notify:
     name: Notify successful publication
