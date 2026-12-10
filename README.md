@@ -113,6 +113,8 @@ Censorship circumvention tool available for free download on any operating syste
 - For stable versions, multiple links exist for hosting redundancy and choice.
 - Try the early release &#34;beta&#34; version. While this may be unstable, feedback helps us improve. Join our [forums](#links) to contribute.
 
+<a name="links"></a>
+
 ## Links
 - [Website](https://lantern.io)
 - [Frequently Asked Questions](https://lantern.io/faq)
