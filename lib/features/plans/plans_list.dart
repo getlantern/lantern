@@ -12,6 +12,14 @@ import 'package:lantern/features/plans/plan_item.dart';
 import 'package:lantern/features/plans/provider/plans_notifier.dart';
 import 'package:lantern/features/plans/provider/referral_notifier.dart';
 
+/// Title and billing note for the store's yearly and monthly plans.
+(String, String)? _billingLabels(Plan plan) =>
+    switch (plan.id.split('-').first) {
+      '1y' => ('plan_yearly'.i18n, 'plan_paid_up_front'.i18n),
+      '1m' => ('plan_monthly'.i18n, 'plan_cancel_anytime'.i18n),
+      _ => null,
+    };
+
 class PlansListView extends HookConsumerWidget {
   final PlansData data;
 
@@ -36,6 +44,12 @@ class PlansListView extends HookConsumerWidget {
       (Plan plan) => plan.id == selectedId.value,
       orElse: () => defaultPlan,
     );
+    final purchases = sl<AppPurchase>();
+    final commitmentPicked = ref.read(plansProvider.notifier).commitmentPicked;
+    // The store drops the commitment plan when a code swaps the SKUs.
+    final commitmentSelected =
+        useValueListenable(commitmentPicked) &&
+        purchases.storeCommitmentFor(selectedPlan.id) != null;
     useEffect(() {
       ref.read(plansProvider.notifier).setSelectedPlan(selectedPlan);
       return null;
@@ -48,16 +62,47 @@ class PlansListView extends HookConsumerWidget {
       });
       return null;
     }, [data.plans.map((p) => '${p.id}:${p.price.keys.join('+')}').join(',')]);
+    // With a commitment card, every card says how it bills.
+    final sellsCommitment = data.plans.any(
+      (plan) => purchases.storeCommitmentFor(plan.id) != null,
+    );
+    // Three stacked cards need the room; side by side they must stay aligned.
+    final dense = sellsCommitment && !context.isSmallDevice;
     final cards = [
-      for (final plan in data.plans)
+      for (final plan in data.plans) ...[
         PlanItem(
           key: Key('plans.item.${plan.id}'),
           plan: plan,
-          planSelected: plan.id == selectedPlan.id,
+          title: sellsCommitment ? _billingLabels(plan)?.$1 : null,
+          billingNote: sellsCommitment ? _billingLabels(plan)?.$2 ?? '' : '',
+          dense: dense,
+          planSelected: plan.id == selectedPlan.id && !commitmentSelected,
           referralMessage: showReferralBonus ? getReferralMessage() : '',
           discountPct: discountPct,
-          onPressed: (selected) => selectedId.value = selected.id,
+          onPressed: (selected) {
+            selectedId.value = selected.id;
+            commitmentPicked.value = false;
+          },
         ),
+        if (purchases.storeCommitmentFor(plan.id) case final commitment?)
+          PlanItem(
+            key: Key('plans.item.${plan.id}.commitment'),
+            plan: plan,
+            commitment: commitment,
+            title: 'plan_monthly'.i18n,
+            dense: dense,
+            billingNote: 'plan_commitment_months'.i18n.fill([
+              commitment.payments,
+            ]),
+            planSelected: plan.id == selectedPlan.id && commitmentSelected,
+            onPressed: (selected) {
+              selectedId.value = selected.id;
+              // Set the plan first: the paywall reads it when this flips.
+              ref.read(plansProvider.notifier).setSelectedPlan(selected);
+              commitmentPicked.value = true;
+            },
+          ),
+      ],
     ];
     if (context.isSmallDevice) {
       // Constrain each card's width while letting long store terms wrap to

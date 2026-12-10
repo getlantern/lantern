@@ -208,6 +208,7 @@ abstract class LanternCoreService {
     required PaymentSuccessCallback onSuccess,
     required PaymentErrorCallback onError,
     String couponCode = '',
+    bool commitment = false,
   });
 
   Future<Either<Failure, String>> acknowledgeInAppPurchase({

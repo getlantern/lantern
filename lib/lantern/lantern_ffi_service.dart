@@ -923,6 +923,7 @@ class LanternFFIService implements LanternCoreService {
     required PaymentSuccessCallback onSuccess,
     required PaymentErrorCallback onError,
     String couponCode = '',
+    bool commitment = false,
   }) {
     throw UnimplementedError("This not supported on desktop");
   }

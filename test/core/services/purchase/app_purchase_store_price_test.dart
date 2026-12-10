@@ -34,6 +34,7 @@ ProductDetails _sk2Product(
   String displayedPrice = '₹4,999.00',
   SK2SubscriptionPeriod renewalPeriod = _yearly,
   List<SK2SubscriptionOffer> offers = const [],
+  List<SK2PricingTerms>? pricingTerms,
 }) => AppStoreProduct2Details.fromSK2Product(
   SK2Product(
     id: id,
@@ -47,8 +48,32 @@ ProductDetails _sk2Product(
       subscriptionGroupID: 'group',
       promotionalOffers: offers,
       subscriptionPeriod: renewalPeriod,
+      pricingTerms: pricingTerms,
     ),
   ),
+);
+
+const _monthly = SK2SubscriptionPeriod(
+  value: 1,
+  unit: SK2SubscriptionPeriodUnit.month,
+);
+
+SK2PricingTerms _terms(
+  SK2BillingPlanType type, {
+  SK2SubscriptionPeriod billingPeriod = _monthly,
+}) => SK2PricingTerms(
+  billingPlanType: type,
+  billingPrice: 19.99,
+  billingDisplayPrice: 'AED 19.99',
+  billingPeriod: billingPeriod,
+  subscriptionOffers: const [],
+  commitmentInfo: type == SK2BillingPlanType.monthly
+      ? const SK2CommitmentInfo(
+          price: 239.88,
+          displayPrice: 'AED 239.88',
+          period: _yearly,
+        )
+      : null,
 );
 
 class _Store extends Fake implements InAppPurchase {
@@ -95,6 +120,51 @@ void main() {
     canUseBilling: () => true,
     introOfferEligibility: eligibility ?? (_) async => true,
   );
+
+  test('offers a commitment plan only where the store sells one', () async {
+    final uae = build([
+      _sk2Product('1m_sub', renewalPeriod: _monthly),
+      _sk2Product(
+        '1y_sub',
+        pricingTerms: [
+          _terms(SK2BillingPlanType.upFront, billingPeriod: _yearly),
+          _terms(SK2BillingPlanType.monthly),
+        ],
+      ),
+    ]);
+    await uae.fetchSubscriptions();
+
+    expect(uae.storeCommitmentFor('1y-aed-9'), (
+      monthly: 'AED 19.99',
+      monthlyAmount: 19.99,
+      total: 'AED 239.88',
+      payments: 12,
+    ));
+    expect(uae.storeCommitmentFor('1m-aed-9'), isNull);
+
+    final elsewhere = build([
+      _sk2Product(
+        '1y_sub',
+        pricingTerms: [
+          _terms(SK2BillingPlanType.upFront, billingPeriod: _yearly),
+        ],
+      ),
+    ]);
+    await elsewhere.fetchSubscriptions();
+    expect(elsewhere.storeCommitmentFor('1y-usd-9'), isNull);
+  });
+
+  test('an affiliate catalog has no commitment plan', () async {
+    final purchases = build([
+      _sk2Product('1y_sub', pricingTerms: [_terms(SK2BillingPlanType.monthly)]),
+      affiliate,
+    ]);
+    await purchases.fetchSubscriptions();
+    expect(purchases.storeCommitmentFor('1y-inr-9'), isNotNull);
+
+    await purchases.fetchSubscriptions(includeOffers: true);
+    expect(purchases.storeCommitmentFor('1y-inr-9'), isNull);
+  });
 
   test('quotes the intro and renewal of the purchased affiliate SKU', () async {
     final publicPlan = _sk2Product(

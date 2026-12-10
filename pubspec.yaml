@@ -46,6 +46,12 @@ dependency_overrides:
   # Stripe checkout is Android-only; the stub keeps the Stripe SDK out of the IPA.
   stripe_ios:
     path: packages/stripe_ios_stub
+  # flutter/packages#12865 (StoreKit billing plans); drop once 0.4.18 is published.
+  in_app_purchase_storekit:
+    git:
+      url: https://github.com/getlantern/packages.git
+      path: packages/in_app_purchase/in_app_purchase_storekit
+      ref: 888994684046058e31ce8606b055fc45e85b0c3e
 # Dependencies specify other packages that your package needs in order to work.
 # To automatically upgrade your package dependencies to the latest versions
 # consider running `flutter pub upgrade --major-versions`. Alternatively,

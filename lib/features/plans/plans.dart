@@ -126,11 +126,12 @@ class _PlansState extends ConsumerState<Plans>
     final plansState = ref.watch(plansProvider);
     return Column(
       children: [
-        // Features fill whatever space the bottom section leaves, centered.
+        // Features fill whatever space the bottom section leaves, centered,
+        // and scroll when the plans leave too little.
         Expanded(
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: defaultSize),
-            child: Center(child: FeatureList()),
+            child: Center(child: SingleChildScrollView(child: FeatureList())),
           ),
         ),
         SizedBox(height: defaultSize),
@@ -190,10 +191,26 @@ class _PlansState extends ConsumerState<Plans>
                 SizedBox(height: 8),
                 Padding(
                   padding: const EdgeInsets.only(left: 8.0),
-                  child: Text(
-                    'subscription_renewal_info'.i18n,
-                    style: textTheme.labelMedium!.copyWith(
-                      color: context.textTertiary,
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: ref
+                        .read(plansProvider.notifier)
+                        .commitmentPicked,
+                    builder: (context, _, _) => Text(
+                      switch (ref
+                          .read(plansProvider.notifier)
+                          .selectedCommitment) {
+                        final commitment? =>
+                          'subscription_commitment_info'.i18n.fill([
+                            commitment.payments,
+                            commitment.monthly,
+                            commitment.total,
+                            commitment.payments,
+                          ]),
+                        null => 'subscription_renewal_info'.i18n,
+                      },
+                      style: textTheme.labelMedium!.copyWith(
+                        color: context.textTertiary,
+                      ),
                     ),
                   ),
                 ),
@@ -827,6 +844,7 @@ class _PlansState extends ConsumerState<Plans>
     final result = await payments.startInAppPurchaseFlow(
       planId: plan.id,
       couponCode: couponCode,
+      commitment: ref.read(plansProvider.notifier).commitmentSelected,
       onSuccess: (purchase) {
         trackEvent(CheckoutEvent.storePurchased, {'provider': store});
         processPurchase(purchase, plan);
