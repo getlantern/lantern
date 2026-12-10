@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:fpdart/fpdart.dart';
 import 'package:lantern/core/models/app_event.dart';
@@ -78,6 +79,7 @@ UserMessage testUserMessage({
   String body = 'A message from Lantern',
   String? buttonLabel,
   UserMessageAction? action,
+  UserMessageCard? card,
   DateTime? expiresAt,
 }) {
   return UserMessage(
@@ -86,7 +88,10 @@ UserMessage testUserMessage({
     campaignId: 'campaign-1',
     revisionId: 'revision-1',
     deliveryId: 'delivery-1',
-    surface: UserMessageSurface.snackbar,
+    surface: card == null
+        ? UserMessageSurface.snackbar
+        : UserMessageSurface.imageCard,
+    card: card,
     locale: 'en-US',
     body: body,
     buttonLabel: buttonLabel,
@@ -101,3 +106,15 @@ Future<void> pumpProviderQueue() async {
   await Future<void>.delayed(Duration.zero);
   await Future<void>.delayed(Duration.zero);
 }
+
+/// A small opaque PNG for rendering a real image in the widget tests.
+UserMessageCard testImageCard() => UserMessageCard(
+  title: 'Weekly **impact**',
+  overline: 'ACTION MODE',
+  image: base64Decode(testCardPng),
+  width: 16,
+  height: 9,
+);
+
+const testCardPng =
+    'iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAE0lEQVR4nGNgmBlKGhrVMCg0AAAoFoXhU4lg5wAAAABJRU5ErkJggg==';

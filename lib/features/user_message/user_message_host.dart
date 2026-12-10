@@ -2,12 +2,23 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:lantern/core/common/app_eum.dart';
 import 'package:lantern/core/models/user_message.dart';
+import 'package:lantern/features/action_mode/provider/share_notifier.dart';
+import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
 import 'package:lantern/features/user_message/user_message_action_dispatcher.dart';
 import 'package:lantern/features/user_message/user_message_controller.dart';
+import 'package:lantern/features/user_message/user_message_image_card.dart';
 import 'package:lantern/features/user_message/user_message_route_observer.dart';
 import 'package:lantern/features/user_message/user_message_snackbar.dart';
 import 'package:loader_overlay/loader_overlay.dart';
+
+final imageCardEligibleProvider = Provider<bool>((ref) {
+  final connected = ref.watch(
+    vpnProvider.select((s) => s == VPNStatus.connected),
+  );
+  return connected && ref.watch(shareProvider.select((s) => s.active));
+});
 
 typedef UserMessageClock = DateTime Function();
 typedef CriticalOverlayCheck = bool Function(BuildContext context);
@@ -20,6 +31,7 @@ class UserMessageHost extends ConsumerStatefulWidget {
     required this.routeObserver,
     required this.actionDispatcher,
     required this.enabled,
+    this.imageCardEligible = false,
     this.now,
     this.criticalOverlayVisible,
     this.retryInterval = const Duration(milliseconds: 250),
@@ -30,6 +42,7 @@ class UserMessageHost extends ConsumerStatefulWidget {
   final UserMessageRouteObserver routeObserver;
   final UserMessageActionDispatcher actionDispatcher;
   final bool enabled;
+  final bool imageCardEligible;
   final UserMessageClock? now;
   final CriticalOverlayCheck? criticalOverlayVisible;
   final Duration retryInterval;
@@ -70,7 +83,14 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
       oldWidget.routeObserver.changes.removeListener(_scheduleAttempt);
       widget.routeObserver.changes.addListener(_scheduleAttempt);
     }
-    if (oldWidget.enabled != widget.enabled) {
+    if (oldWidget.imageCardEligible != widget.imageCardEligible &&
+        widget.enabled &&
+        _lifecycleState == AppLifecycleState.resumed) {
+      // Radiance may now choose a different message from its local snapshot.
+      unawaited(Future.microtask(_controller.loadCurrent));
+    }
+    if (oldWidget.enabled != widget.enabled ||
+        oldWidget.imageCardEligible != widget.imageCardEligible) {
       _scheduleAttempt();
     }
   }
@@ -102,7 +122,8 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
       fit: StackFit.expand,
       children: [
         widget.child,
-        if (presentation != null) _messageSurface(presentation),
+        if (presentation?.message.surface == UserMessageSurface.snackbar)
+          _snackbar(presentation!),
       ],
     );
   }
@@ -115,12 +136,18 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
       if (!mounted || !_active) return;
       final presentation = _presentation;
       if (presentation != null) {
-        if (!_isSafeToPresent()) _dismissForUnsafeState();
+        if (!_isSafeToPresent() || !_eligible(presentation.message)) {
+          _dismissForUnsafeState();
+        }
         return;
       }
       _attemptPresentation();
     });
   }
+
+  bool _eligible(UserMessage message) =>
+      message.surface != UserMessageSurface.imageCard ||
+      widget.imageCardEligible;
 
   bool _isSafeToPresent() {
     if (!_active ||
@@ -128,7 +155,9 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
         _lifecycleState != AppLifecycleState.resumed) {
       return false;
     }
-    if (!widget.routeObserver.isReadyForMessages) return false;
+    if (!widget.routeObserver.canPresentUnder(_presentation?.sheet)) {
+      return false;
+    }
     final overlayVisible =
         widget.criticalOverlayVisible?.call(context) ??
         context.loaderOverlay.visible;
@@ -144,6 +173,7 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
       _retryTimer = null;
       return;
     }
+    if (!_eligible(state.pending!)) return;
     if (!_isSafeToPresent()) {
       if (widget.enabled &&
           _lifecycleState == AppLifecycleState.resumed &&
@@ -168,6 +198,8 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
       _scheduleAttempt();
       return;
     }
+    final pending = ref.read(userMessageControllerProvider).pending;
+    if (pending == null || !_eligible(pending)) return;
     final message = _controller.claimForPresentation(_now);
     if (message == null) return;
     final presentation = _UserMessagePresentation(message);
@@ -182,24 +214,64 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
       untilExpiration,
       () => _closePresentation(presentation),
     );
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _onVisible(presentation),
+    if (message.surface == UserMessageSurface.imageCard) {
+      _showImageCard(presentation);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _onVisible(presentation),
+      );
+    }
+  }
+
+  Widget _snackbar(_UserMessagePresentation presentation) =>
+      UserMessageSnackbar(
+        message: presentation.message,
+        onAction: (action) => _takeAction(presentation, action),
+        onDismiss: () => _closePresentation(presentation),
+      );
+
+  void _showImageCard(_UserMessagePresentation presentation) {
+    final navigator = widget.routeObserver.navigator!;
+    final sheet = ModalBottomSheetRoute<void>(
+      isScrollControlled: false,
+      scrollControlDisabledMaxHeightRatio: .9,
+      useSafeArea: true,
+      clipBehavior: Clip.antiAlias,
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      builder: (context) {
+        if (!presentation.visible) {
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _onVisible(presentation),
+          );
+        }
+        return UserMessageImageCard(
+          message: presentation.message,
+          onDismiss: () {
+            if (presentation.sheet?.isCurrent == true) {
+              Navigator.of(context).pop();
+            }
+          },
+          onAction: (action) => _takeAction(presentation, action),
+        );
+      },
+    );
+    presentation.sheet = sheet;
+    unawaited(
+      navigator.push(sheet).then((_) => _closePresentation(presentation)),
     );
   }
 
-  Widget _messageSurface(_UserMessagePresentation presentation) {
-    final message = presentation.message;
-    return switch (message.surface) {
-      UserMessageSurface.snackbar => UserMessageSnackbar(
-        message: message,
-        onAction: (action) {
-          if (!identical(_presentation, presentation)) return;
-          _closePresentation(presentation);
-          unawaited(_dispatchAction(action));
-        },
-        onDismiss: () => _closePresentation(presentation),
-      ),
-    };
+  void _takeAction(
+    _UserMessagePresentation presentation,
+    UserMessageAction action,
+  ) {
+    if (!identical(_presentation, presentation) ||
+        !_eligible(presentation.message) ||
+        !_isSafeToPresent()) {
+      return;
+    }
+    _closePresentation(presentation);
+    unawaited(_dispatchAction(action));
   }
 
   Future<void> _dispatchAction(UserMessageAction action) async {
@@ -212,8 +284,10 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
   }
 
   void _onVisible(_UserMessagePresentation presentation) {
+    if (presentation.visible) return;
     if (!mounted ||
         !identical(_presentation, presentation) ||
+        !_eligible(presentation.message) ||
         !_isSafeToPresent() ||
         presentation.message.isExpiredAt(_now)) {
       _closePresentation(presentation);
@@ -226,7 +300,11 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
 
   void _updateDismissalTimer() {
     final presentation = _presentation;
-    if (presentation == null || !presentation.visible) return;
+    if (presentation == null ||
+        !presentation.visible ||
+        presentation.sheet != null) {
+      return;
+    }
     presentation.dismissalTimer?.cancel();
     if (!MediaQuery.accessibleNavigationOf(context)) {
       presentation.dismissalTimer = Timer(
@@ -242,6 +320,7 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
     presentation.dismissalTimer?.cancel();
     final shouldReleaseClaim = !presentation.visible;
     setState(() => _presentation = null);
+    presentation.removeSheet();
     if (shouldReleaseClaim) {
       _controller.releaseClaim(presentation.message.displayId, _now);
     }
@@ -266,6 +345,11 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
     if (presentation != null) {
       presentation.expirationTimer?.cancel();
       presentation.dismissalTimer?.cancel();
+      if (presentation.sheet != null) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => presentation.removeSheet(),
+        );
+      }
       final shouldReleaseClaim = !presentation.visible;
       final releaseAt = _now;
       Future.microtask(() {
@@ -302,4 +386,10 @@ class _UserMessagePresentation {
   Timer? expirationTimer;
   Timer? dismissalTimer;
   bool visible = false;
+  ModalBottomSheetRoute<void>? sheet;
+
+  void removeSheet() {
+    final route = sheet;
+    if (route != null && route.isActive) route.navigator?.removeRoute(route);
+  }
 }

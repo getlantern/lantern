@@ -5,6 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/models/user_message.dart';
+import 'package:lantern/core/common/app_eum.dart';
+import 'package:lantern/core/models/share_state.dart';
+import 'package:lantern/features/action_mode/provider/share_notifier.dart';
+import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
+import 'package:lantern/features/user_message/user_message_image_card.dart';
 import 'package:lantern/features/user_message/user_message_action_dispatcher.dart';
 import 'package:lantern/features/user_message/user_message_host.dart';
 import 'package:lantern/lantern/lantern_service_notifier.dart';
@@ -34,6 +39,7 @@ Widget _harness({
   bool accessibleNavigation = false,
   bool Function(BuildContext)? criticalOverlayVisible,
   DateTime Function()? now,
+  ValueListenable<bool>? imageCardEligible,
   ValueListenable<bool>? enabledListenable,
   ValueListenable<bool>? hostMountedListenable,
   GlobalKey<ScaffoldMessengerState>? scaffoldMessengerKey,
@@ -56,17 +62,28 @@ Widget _harness({
           child: content,
         );
 
-        Widget buildHost(bool hostEnabled) => withMediaQuery(
+        Widget host(bool hostEnabled, bool cardEligible) => withMediaQuery(
           UserMessageHost(
             routeObserver: observer,
             actionDispatcher: dispatcher,
             enabled: hostEnabled,
+            imageCardEligible: cardEligible,
             retryInterval: const Duration(milliseconds: 20),
             criticalOverlayVisible: criticalOverlayVisible ?? (_) => false,
             now: now,
             child: appChild,
           ),
         );
+
+        Widget buildHost(bool hostEnabled) {
+          if (imageCardEligible case final listenable?) {
+            return ValueListenableBuilder<bool>(
+              valueListenable: listenable,
+              builder: (_, value, _) => host(hostEnabled, value),
+            );
+          }
+          return host(hostEnabled, false);
+        }
 
         Widget buildMountedHost(bool hostEnabled) {
           if (hostMountedListenable case final listenable?) {
@@ -100,6 +117,179 @@ Future<void> _pumpToSnackbar(WidgetTester tester) async {
 }
 
 void main() {
+  test(
+    'only connected Action Mode participants are eligible for image cards',
+    () {
+      for (final status in VPNStatus.values) {
+        for (final sharing in [false, true]) {
+          final container = ProviderContainer(
+            overrides: [
+              vpnProvider.overrideWithValue(status),
+              shareProvider.overrideWithValue(ShareState(active: sharing)),
+            ],
+          );
+          addTearDown(container.dispose);
+          expect(
+            container.read(imageCardEligibleProvider),
+            sharing && status == VPNStatus.connected,
+          );
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'waits for eligibility and dismisses the displayed card when it is lost',
+    (tester) async {
+      final eligible = ValueNotifier(false);
+      addTearDown(eligible.dispose);
+      final service = FakeUserMessageService()
+        ..currentMessage = testUserMessage(card: testImageCard());
+      addTearDown(service.dispose);
+      await tester.pumpWidget(
+        _harness(
+          service: service,
+          observer: UserMessageRouteObserver(),
+          dispatcher: _Actions().dispatcher,
+          imageCardEligible: eligible,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(UserMessageImageCard), findsNothing);
+      expect(service.acknowledged, isEmpty);
+      eligible.value = true;
+      await tester.pumpAndSettle();
+      expect(find.text('Weekly impact', findRichText: true), findsOneWidget);
+      expect(find.byType(UserMessageSnackbar), findsNothing);
+      expect(service.acknowledged, ['campaign-1:generation-1']);
+      await tester.pump(const Duration(seconds: 15));
+      expect(find.byType(UserMessageImageCard), findsOneWidget);
+      eligible.value = false;
+      await tester.pumpAndSettle();
+      expect(find.byType(UserMessageImageCard), findsNothing);
+      eligible.value = true;
+      await tester.pumpAndSettle();
+      expect(find.byType(UserMessageImageCard), findsNothing);
+      expect(service.acknowledged, hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'caps and crops the image, keeps the CTA visible, and dispatches it once',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 420);
+      addTearDown(tester.view.reset);
+      final actions = _Actions();
+      final eligible = ValueNotifier(true);
+      addTearDown(eligible.dispose);
+      final service = FakeUserMessageService()
+        ..currentMessage = testUserMessage(
+          body: List.filled(45, 'Weekly update').join(' '),
+          card: testImageCard(),
+          buttonLabel: 'Learn more',
+          action: const UserMessageAction(
+            type: UserMessageActionType.openPlans,
+          ),
+        );
+      addTearDown(service.dispose);
+      await tester.pumpWidget(
+        _harness(
+          service: service,
+          observer: UserMessageRouteObserver(),
+          dispatcher: actions.dispatcher,
+          imageCardEligible: eligible,
+          textScaler: const TextScaler.linear(1.6),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final sheet = find.byType(UserMessageImageCard);
+      final image = find.descendant(of: sheet, matching: find.byType(Image));
+      expect(tester.getSize(sheet).height, lessThanOrEqualTo(420 * .9));
+      expect(tester.getSize(image), const Size(320, 168));
+      expect(tester.widget<Image>(image).fit, BoxFit.cover);
+      final cta = find.text('Learn more');
+      final position = tester.getCenter(cta);
+      await tester.drag(
+        find.descendant(
+          of: sheet,
+          matching: find.byType(SingleChildScrollView),
+        ),
+        const Offset(0, -100),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getCenter(cta), position);
+      await tester.tap(cta);
+      await tester.pumpAndSettle();
+      expect(actions.plans, 1);
+      expect(find.byType(UserMessageImageCard), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('the localized close button dismisses an actionless card', (
+    tester,
+  ) async {
+    final eligible = ValueNotifier(true);
+    addTearDown(eligible.dispose);
+    final service = FakeUserMessageService()
+      ..currentMessage = testUserMessage(card: testImageCard());
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      _harness(
+        service: service,
+        observer: UserMessageRouteObserver(),
+        dispatcher: _Actions().dispatcher,
+        locale: const Locale('ar'),
+        imageCardEligible: eligible,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final sheet = find.byType(UserMessageImageCard);
+    final close = MaterialLocalizations.of(tester.element(sheet))
+        .closeButtonTooltip;
+    expect(
+      find.descendant(of: sheet, matching: find.byType(FilledButton)),
+      findsNothing,
+    );
+    await tester.tap(find.byTooltip(close));
+    await tester.pumpAndSettle();
+    expect(sheet, findsNothing);
+    expect(service.acknowledged, hasLength(1));
+  });
+
+  testWidgets('closing the image card preserves a dialog opened above it', (
+    tester,
+  ) async {
+    final eligible = ValueNotifier(true);
+    addTearDown(eligible.dispose);
+    final observer = UserMessageRouteObserver();
+    final service = FakeUserMessageService()
+      ..currentMessage = testUserMessage(card: testImageCard());
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      _harness(
+        service: service,
+        observer: observer,
+        dispatcher: _Actions().dispatcher,
+        imageCardEligible: eligible,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final context = tester.element(find.byType(UserMessageImageCard));
+    showDialog<void>(
+      context: context,
+      builder: (_) => const AlertDialog(title: Text('Account dialog')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Account dialog'), findsOneWidget);
+    expect(
+      find.byType(UserMessageImageCard, skipOffstage: false),
+      findsNothing,
+    );
+    expect(service.acknowledged, hasLength(1));
+  });
+
   testWidgets(
     'presents plain text, dismiss action, and acknowledges on visible',
     (tester) async {

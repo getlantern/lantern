@@ -1,6 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
-enum UserMessageSurface { snackbar }
+enum UserMessageSurface { snackbar, imageCard }
 
 enum UserMessageActionType { openHttpsUrl, openPlans }
 
@@ -41,6 +42,55 @@ class UserMessageAction {
   }
 }
 
+class UserMessageCard {
+  const UserMessageCard({
+    required this.title,
+    this.overline,
+    required this.image,
+    required this.width,
+    required this.height,
+  });
+
+  static const _maxImageBytes = 128 * 1024;
+  final String title;
+  final String? overline;
+  final Uint8List image;
+  final int width;
+  final int height;
+
+  static UserMessageCard? fromJson(Object? value) {
+    if (value is! Map<String, dynamic>) return null;
+    final title = value['title'];
+    final overline = value['overline'];
+    final image = value['image'];
+    final width = value['width'];
+    final height = value['height'];
+    if (title is! String ||
+        title.trim().isEmpty ||
+        overline != null && overline is! String ||
+        image is! String ||
+        image.isEmpty ||
+        image.length > ((_maxImageBytes + 2) ~/ 3) * 4 ||
+        width is! int ||
+        height is! int ||
+        height <= 0 ||
+        width > 1600 ||
+        width < height ||
+        9 * width > 16 * height) {
+      return null;
+    }
+    final bytes = base64Decode(image);
+    if (bytes.isEmpty || bytes.length > _maxImageBytes) return null;
+    return UserMessageCard(
+      title: title,
+      overline: overline as String?,
+      image: bytes,
+      width: width,
+      height: height,
+    );
+  }
+}
+
 /// A message Lantern can display. Campaign targeting and authoring stay in
 /// Lantern Cloud.
 class UserMessage {
@@ -51,6 +101,7 @@ class UserMessage {
   final String revisionId;
   final String deliveryId;
   final UserMessageSurface surface;
+  final UserMessageCard? card;
   final String locale;
   final String body;
   final String? buttonLabel;
@@ -69,6 +120,7 @@ class UserMessage {
     required this.expiresAt,
     this.buttonLabel,
     this.action,
+    this.card,
   });
 
   bool get isExpired => isExpiredAt(DateTime.now().toUtc());
@@ -82,7 +134,16 @@ class UserMessage {
     try {
       final value = jsonDecode(encoded);
       if (value is! Map<String, dynamic>) return null;
-      if (value['surface'] != 'snackbar') return null;
+      final surface = switch (value['surface']) {
+        'snackbar' => UserMessageSurface.snackbar,
+        'image_card' => UserMessageSurface.imageCard,
+        _ => null,
+      };
+      if (surface == null) return null;
+      final card = surface == UserMessageSurface.imageCard
+          ? UserMessageCard.fromJson(value['card'])
+          : null;
+      if (surface == UserMessageSurface.imageCard && card == null) return null;
 
       final message = UserMessage(
         accountId: _requiredString(value, 'account_id'),
@@ -90,7 +151,8 @@ class UserMessage {
         campaignId: _requiredString(value, 'campaign_id'),
         revisionId: _requiredString(value, 'revision_id'),
         deliveryId: _requiredString(value, 'delivery_id'),
-        surface: UserMessageSurface.snackbar,
+        surface: surface,
+        card: card,
         locale: _requiredString(value, 'locale'),
         body: _requiredString(value, 'body'),
         buttonLabel: _optionalString(value, 'button_label'),

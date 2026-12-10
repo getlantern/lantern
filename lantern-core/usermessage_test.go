@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -101,7 +102,7 @@ func TestUserMessageCapabilities(t *testing.T) {
 	if err := capabilities.Validate(); err != nil {
 		t.Fatalf("invalid user-message capabilities: %v", err)
 	}
-	if len(capabilities.Surfaces) != 1 || capabilities.Surfaces[0] != wire.SurfaceSnackbar {
+	if !slices.Equal(capabilities.Surfaces, []wire.Surface{wire.SurfaceSnackbar, wire.SurfaceImageCard}) {
 		t.Fatalf("unexpected user-message surfaces: %v", capabilities.Surfaces)
 	}
 }

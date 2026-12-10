@@ -3,6 +3,9 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lantern/core/models/user_message.dart';
 
+import '../../features/user_message/user_message_test_fakes.dart'
+    show testCardPng;
+
 void main() {
   Map<String, Object?> message({
     String surface = 'snackbar',
@@ -26,6 +29,35 @@ void main() {
         .add(const Duration(hours: 1))
         .toIso8601String(),
   };
+
+  test('image cards require bounded raster data, a valid aspect ratio, and a title', () {
+    final card = <String, Object?>{
+      'title': 'Weekly impact',
+      'image': testCardPng,
+      'width': 16,
+      'height': 9,
+    };
+    UserMessage? parse(Object? payload) => UserMessage.tryParse(
+      jsonEncode({...message(surface: 'image_card'), 'card': payload}),
+    );
+    final parsed = parse(card)!;
+    expect(parsed.surface, UserMessageSurface.imageCard);
+    expect(parsed.card!.image, base64Decode(testCardPng));
+    expect(parsed.action!.type, UserMessageActionType.openHttpsUrl);
+    for (final invalid in [
+      null,
+      {...card, 'image': '!'},
+      {...card, 'width': 17},
+      {...card, 'height': 17},
+      {...card, 'height': 0},
+      {...card, 'title': ' '},
+      {...card, 'overline': 42},
+      {...card, 'width': 1601, 'height': 1601},
+      {...card, 'image': 'A' * 180000},
+    ]) {
+      expect(parse(invalid), isNull);
+    }
+  });
 
   test('parses common v1 content with its local account scope', () {
     final parsed = UserMessage.tryParse(jsonEncode(message()));
