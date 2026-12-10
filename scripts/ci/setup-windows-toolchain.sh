@@ -6,9 +6,11 @@ set -euo pipefail
 # The Windows ARM64 image has no ARM64 MinGW; use a pinned llvm-mingw for cgo.
 if [[ "${RUNNER_ARCH:-}" == ARM64 ]]; then
   version=20261202
+  sha256=cd0f47fbc4ce22b9b584fc57e0b9a0107fca4230c462c26302415834fa880d0a
   name=llvm-mingw-$version-ucrt-aarch64
   curl -fsSL --retry 3 -o "$RUNNER_TEMP/$name.zip" \
     "https://github.com/mstorsjo/llvm-mingw/releases/download/$version/$name.zip"
+  echo "$sha256  $RUNNER_TEMP/$name.zip" | sha256sum -c -
   unzip -q "$RUNNER_TEMP/$name.zip" -d "$RUNNER_TEMP"
   cygpath -w "$RUNNER_TEMP/$name/bin" >> "$GITHUB_PATH"
   echo "CC=aarch64-w64-mingw32-gcc" >> "$GITHUB_ENV"
