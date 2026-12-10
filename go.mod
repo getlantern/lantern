@@ -70,11 +70,11 @@ replace github.com/refraction-networking/water => github.com/getlantern/water v0
 
 require (
 	github.com/alecthomas/assert/v2 v2.3.0
-	github.com/getlantern/broflake v0.0.0-20261120001200-65a56bdcb295
+	github.com/getlantern/broflake v0.0.0-20261210155825-5fddb767f31c
 	github.com/getlantern/common v1.2.1-0.20261125180934-59abaebf5feb
-	github.com/getlantern/lantern-box v0.0.263
+	github.com/getlantern/lantern-box v0.0.264-0.20261210160015-2f3fb4230360
 	github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9
-	github.com/getlantern/radiance v0.0.0-20261207101943-d9f0bc91a378
+	github.com/getlantern/radiance v0.0.0-20261210160300-63cd9867018d
 	github.com/sagernet/gvisor v0.0.0-20250325023245-7a9c0f5725fb
 	github.com/sagernet/sing-box v1.14.2
 	github.com/sagernet/sing-tun v0.9.6-0.20260924001923-ddaa4ca25e3b
@@ -226,15 +226,15 @@ require (
 	github.com/gaukas/wazerofs v0.1.0 // indirect
 	github.com/getlantern/algeneva v0.0.0-20260731172949-952f13725b7b // indirect
 	github.com/getlantern/amp v0.0.0-20260606002220-a8629924577c // indirect
-	github.com/getlantern/domainfront v0.0.0-20261026202828-9727b2f2a34a // indirect
+	github.com/getlantern/domainfront v0.0.0-20261207001523-ec3b1b0cd00b // indirect
 	github.com/getlantern/keepcurrent v0.0.0-20261009194109-22f33eaeac6e // indirect
-	github.com/getlantern/kindling v0.0.0-20261201172636-e032f50cc7f5 // indirect
+	github.com/getlantern/kindling v0.0.0-20261207231303-881a12cf5a9c // indirect
 	github.com/getlantern/lantern-water v0.0.0-20260520145825-958775d51395 // indirect
 	github.com/getlantern/osversion v0.0.0-20240418205916-2e84a4a4e175 // indirect
 	github.com/getlantern/pluriconfig v0.0.0-20251126214241-8cc8bc561535 // indirect
 	github.com/getlantern/publicip v0.0.0-20260328175246-2c460fe80c6b // indirect
 	github.com/getlantern/samizdat v0.0.3-0.20261205185717-24ab243eb2d0 // indirect
-	github.com/getlantern/semconv v0.0.0-20261103162524-c0c2ac0e0a3e // indirect
+	github.com/getlantern/semconv v0.0.0-20261210021434-8d9232d928cd // indirect
 	github.com/getlantern/soar v0.2.6 // indirect
 	github.com/getlantern/twiddle v0.0.0-20261209015903-5ae3a73f64d0 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
