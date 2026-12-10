@@ -191,11 +191,13 @@ class _PlansState extends ConsumerState<Plans>
                 SizedBox(height: 8),
                 Padding(
                   padding: const EdgeInsets.only(left: 8.0),
-                  child: ValueListenableBuilder<bool>(
-                    valueListenable: ref
-                        .read(plansProvider.notifier)
-                        .commitmentPicked,
-                    builder: (context, _, _) => Text(
+                  child: ListenableBuilder(
+                    // A late catalog can drop the picked commitment.
+                    listenable: Listenable.merge([
+                      ref.read(plansProvider.notifier).commitmentPicked,
+                      sl<AppPurchase>().storePricesVersion,
+                    ]),
+                    builder: (context, _) => Text(
                       switch (ref
                           .read(plansProvider.notifier)
                           .selectedCommitment) {
