@@ -951,6 +951,7 @@ class LanternFFIService implements LanternCoreService {
     required String planId,
     required PaymentSuccessCallback onSuccess,
     required PaymentErrorCallback onError,
+    void Function()? onReceiptConfirmed,
     String couponCode = '',
   }) {
     throw UnimplementedError("This not supported on desktop");

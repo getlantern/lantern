@@ -931,6 +931,7 @@ class LanternPlatformService implements LanternCoreService {
     required String planId,
     required PaymentSuccessCallback onSuccess,
     required PaymentErrorCallback onError,
+    void Function()? onReceiptConfirmed,
     String couponCode = '',
   }) async {
     try {
@@ -938,6 +939,7 @@ class LanternPlatformService implements LanternCoreService {
         plan: planId,
         onSuccess: onSuccess,
         onError: onError,
+        onReceiptConfirmed: onReceiptConfirmed,
         couponCode: couponCode,
       );
       return Right(unit);

@@ -7,6 +7,7 @@ import 'package:lantern/core/services/injection_container.dart';
 import 'package:lantern/core/telemetry/telemetry.dart';
 import 'package:lantern/features/auth/device_limit_flow.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
+import 'package:lantern/features/plans/checkout_funnel.dart';
 import 'package:lantern/features/plans/provider/payment_notifier.dart';
 
 /// Shared restore-purchase flow used by Settings and Plans. Drives the
@@ -14,6 +15,8 @@ import 'package:lantern/features/plans/provider/payment_notifier.dart';
 /// / error dialogs in a single place.
 mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
     on ConsumerState<T> {
+  CheckoutVisit? get restoreCheckoutVisit => null;
+
   Future<void> restorePurchaseFlow() async {
     if (!mounted) return;
     context.showLoadingDialog();
@@ -21,12 +24,13 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
       await sl<AppPurchase>().restorePurchases(
         onSuccess: _onRestoredPurchase,
         onError: (error) {
-          if (!mounted) return;
-          context.hideLoadingDialog();
-          sl<AppPurchase>().clearCallbacks();
+          if (mounted) {
+            context.hideLoadingDialog();
+            sl<AppPurchase>().clearCallbacks();
+          }
           if (error.contains('No previous purchases found')) {
             _trackRestoreFinished('nothing_found');
-            AppDialog.noPurchaseFoundDialog(context: context);
+            if (mounted) AppDialog.noPurchaseFoundDialog(context: context);
             return;
           }
           _showRestoreError(error);
@@ -34,14 +38,16 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
       );
     } catch (e, st) {
       appLogger.error('Error initiating restore purchase flow: $e', st);
-      if (mounted) context.hideLoadingDialog();
-      sl<AppPurchase>().clearCallbacks();
+      if (mounted) {
+        context.hideLoadingDialog();
+        sl<AppPurchase>().clearCallbacks();
+      }
       _showRestoreError(e.localizedDescription);
     }
   }
 
   Future<void> _onRestoredPurchase(PurchaseDetails purchaseDetails) async {
-    sl<AppPurchase>().clearCallbacks();
+    if (mounted) sl<AppPurchase>().clearCallbacks();
     final purchaseToken =
         purchaseDetails.verificationData.serverVerificationData;
     if (purchaseToken.isEmpty) {
@@ -68,13 +74,13 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
         _showRestoreError(failure.localizedErrorMessage, 'server_error');
       },
       (restorePurchase) async {
+        _trackRestoreFinished('restored');
         if (!mounted) return;
 
         /// Once the purchase is successfully restored, we need to fetch the
         /// latest user data to get the updated subscription status and linked
         /// devices.
         await ref.read(homeProvider.notifier).fetchUserData();
-        _trackRestoreFinished('restored');
         if (!mounted) return;
         context.hideLoadingDialog();
         if (restorePurchase.status == 'ok' &&
@@ -105,10 +111,10 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
   }
 
   void _trackRestoreFinished(String outcome, [String? reason]) =>
-      Telemetry.track(CheckoutEvent.restoreFinished, {
-        'outcome': outcome,
-        'reason': reason,
-      });
+      (restoreCheckoutVisit?.track ?? Telemetry.track)(
+        CheckoutEvent.restoreFinished,
+        {'outcome': outcome, 'reason': reason},
+      );
 
   void _showRestoreError(String message, [String reason = 'store_error']) {
     _trackRestoreFinished('failed', reason);

@@ -70,15 +70,17 @@ void main() {
       });
     });
 
-    test('resolves by product key when no transaction id was assigned',
-        () async {
-      // Remembered at initiation (product key only)...
-      await store.rememberForProduct('1y_sub', planId: '1y-usd-10');
-      // ...then delivered with a transaction id.
-      final delivered = _purchase(purchaseID: 'txn-1');
+    test(
+      'resolves by product key when no transaction id was assigned',
+      () async {
+        // Remembered at initiation (product key only)...
+        await store.rememberForProduct('1y_sub', planId: '1y-usd-10');
+        // ...then delivered with a transaction id.
+        final delivered = _purchase(purchaseID: 'txn-1');
 
-      expect(await store.planFor(delivered), '1y-usd-10');
-    });
+        expect(await store.planFor(delivered), '1y-usd-10');
+      },
+    );
 
     test('returns null when nothing was stored', () async {
       final purchase = _purchase(purchaseID: 'txn-1');
@@ -96,7 +98,10 @@ void main() {
 
       expect(await store.planFor(purchase), '1y-usd-10');
       expect(await store.couponFor(purchase), isNull);
-      expect(storage.maps.containsKey('pending_purchase_coupons_json'), isFalse);
+      expect(
+        storage.maps.containsKey('pending_purchase_coupons_json'),
+        isFalse,
+      );
     });
   });
 
@@ -128,6 +133,56 @@ void main() {
       expect(await store.planFor(b), '1m-usd-10');
     });
   });
+
+  test('tracks the original plan across restart, concurrent callbacks and a later checkout', () async {
+    final old = _purchase(purchaseID: 'previously unsolicited');
+    final first = _purchase(purchaseID: 'first');
+    final next = _purchase(purchaseID: 'next');
+    expect(await store.storePurchase(old), isNull);
+    await store.rememberForProduct(first.productID, planId: 'original');
+    expect(await store.storePurchase(old), isNull);
+    expect(await store.cancelCheckout(old), isFalse);
+    expect(
+      await Future.wait([
+        store.storePurchase(first),
+        store.storePurchase(first),
+      ]),
+      ['original', null],
+    );
+    final restarted = PendingPurchaseStore(() => storage);
+    await restarted.rememberForProduct(next.productID, planId: 'next-plan');
+    expect(
+      await restarted.finishCheckout(first, receiptAccepted: true),
+      'original',
+    );
+    expect(await restarted.storePurchase(first), isNull);
+    expect(
+      await restarted.finishCheckout(first, receiptAccepted: true),
+      isNull,
+    );
+    expect(await restarted.storePurchase(next), 'next-plan');
+    expect(
+      await restarted.finishCheckout(next, receiptAccepted: true),
+      'next-plan',
+    );
+  });
+
+  test(
+    'keeps a bounded local receipt history without retaining transaction IDs',
+    () async {
+      for (var i = 0; i < 40; i++) {
+        final purchase = _purchase(purchaseID: 'private-store-order-$i');
+        await store.rememberForProduct(purchase.productID, planId: 'plan');
+        expect(await store.storePurchase(purchase), 'plan');
+      }
+      final events = storage.maps['store_checkout_events']!;
+      expect(events, hasLength(32));
+      expect(
+        events.keys,
+        everyElement(matches(RegExp(r'^receipt:[0-9a-f]{64}$'))),
+      );
+    },
+  );
 
   group('retryKeyFor', () {
     test('prefers the transaction id', () {

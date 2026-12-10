@@ -268,6 +268,7 @@ class LanternService implements LanternCoreService {
     required String planId,
     required PaymentSuccessCallback onSuccess,
     required PaymentErrorCallback onError,
+    void Function()? onReceiptConfirmed,
     String couponCode = '',
   }) {
     if (PlatformUtils.isFFISupported) {
@@ -277,6 +278,7 @@ class LanternService implements LanternCoreService {
       planId: planId,
       onSuccess: onSuccess,
       onError: onError,
+      onReceiptConfirmed: onReceiptConfirmed,
       couponCode: couponCode,
     );
   }

@@ -21,7 +21,7 @@ abstract interface class AppFunnelEvent implements TelemetryEvent {
 abstract final class Telemetry {
   static LanternService? _service;
 
-  /// Sends [AppFunnelEvent]s to radiance; earlier ones are only logged.
+  /// Sets the service that receives subsequent [AppFunnelEvent]s.
   static void init(LanternService service) {
     if (_service != null) {
       appLogger.warning('[Telemetry] init called again; replacing the service');
@@ -30,13 +30,9 @@ abstract final class Telemetry {
     appLogger.info('[Telemetry] Initialized; funnel events go to radiance');
   }
 
-  /// Added to every [AppFunnelEvent] until replaced.
-  static Map<String, Object?> commonProperties = const {};
-
   @visibleForTesting
   static void reset() {
     _service = null;
-    commonProperties = const {};
   }
 
   /// Records [event]. Never throws into the flow it is reporting on.
@@ -45,17 +41,10 @@ abstract final class Telemetry {
     Map<String, Object?> properties = const {},
   ]) {
     try {
-      if (event is AppFunnelEvent) {
-        properties = {
-          ...commonProperties,
-          // A null must not erase a value the visit already knows.
-          for (final entry in properties.entries)
-            if (entry.value != null) entry.key: entry.value,
-        };
+      if (event is! AppFunnelEvent) {
+        appLogger.info(_telemetryLine(event.tag, properties));
+        return;
       }
-      // The log line stays on the device and travels with issue reports.
-      appLogger.info(_telemetryLine(event.tag, properties));
-      if (event is! AppFunnelEvent) return;
       final service = _service;
       if (service == null) {
         appLogger.debug(
@@ -64,9 +53,6 @@ abstract final class Telemetry {
         return;
       }
       final attributes = appEventAttributes(properties);
-      appLogger.debug(
-        '[Telemetry] Sending ${event.appEventName} $attributes to radiance',
-      );
       // The service logs a failed send itself.
       service.recordAppEvent(event.appEventName, attributes).ignore();
     } catch (e) {

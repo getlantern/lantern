@@ -9,11 +9,13 @@ import 'package:lantern/core/services/app_purchase.dart';
 import 'package:lantern/core/services/injection_container.dart' show sl;
 import 'package:lantern/core/services/local_storage_service.dart';
 import 'package:lantern/core/services/purchase/pending_purchase_store.dart';
+import 'package:lantern/core/telemetry/telemetry.dart';
 import 'package:lantern/core/utils/country_code.dart';
 import 'package:lantern/core/utils/failure.dart';
 import 'package:lantern/core/utils/store_utils.dart';
 import 'package:lantern/features/home/provider/country_code_notifier.dart';
 import 'package:lantern/lantern/lantern_platform_service.dart';
+import 'package:lantern/lantern/lantern_service.dart';
 
 final _product = ProductDetails(
   id: '1m_sub',
@@ -24,9 +26,9 @@ final _product = ProductDetails(
   currencyCode: 'USD',
 );
 
-PurchaseDetails _receipt(PurchaseStatus status) =>
+PurchaseDetails _receipt(PurchaseStatus status, {String id = 'purchase-1'}) =>
     PurchaseDetails(
-        purchaseID: 'purchase-1',
+        purchaseID: id,
         productID: _product.id,
         transactionDate: '1000',
         status: status,
@@ -94,12 +96,32 @@ class _Storage extends LocalStorageService {
   }
 }
 
+class _Events extends Fake implements LanternService {
+  final sent = <(String, Map<String, String>)>[];
+
+  @override
+  Future<Either<Failure, Unit>> recordAppEvent(
+    String name,
+    Map<String, String> attributes,
+  ) async {
+    sent.add((name, attributes));
+    return right(unit);
+  }
+}
+
 class _Backend extends Fake implements LanternPlatformService {
+  bool failReceipt = false;
+  Completer<void>? acknowledgment;
+  int accountReads = 0;
+  int? activeFromRead;
   final receipts = <String>[];
 
   @override
   Future<Either<Failure, UserResponseModel>> fetchUserData() async => right(
-    const UserResponseModel(
+    UserResponseModel(
+      legacyUserData: UserDataModel(
+        userLevel: ++accountReads == activeFromRead ? 'pro' : 'free',
+      ),
       legacyID: 1,
       legacyToken: 'token',
       emailConfirmed: true,
@@ -114,6 +136,10 @@ class _Backend extends Fake implements LanternPlatformService {
     String couponCode = '',
   }) async {
     receipts.add('$purchaseToken:$planId:$couponCode');
+    await acknowledgment?.future;
+    if (failReceipt) {
+      return left(Failure(error: 'offline', localizedErrorMessage: 'offline'));
+    }
     return right('ok');
   }
 }
@@ -123,6 +149,7 @@ void main() {
   late _Storage storage;
   late PendingPurchaseStore pending;
   late _Backend backend;
+  late _Events events;
   late AppPurchase purchases;
   late ProviderContainer container;
   late List<String> errors;
@@ -134,6 +161,8 @@ void main() {
     storage = _Storage();
     pending = PendingPurchaseStore(() => storage);
     backend = _Backend();
+    events = _Events();
+    Telemetry.init(events);
     purchases = AppPurchase(
       inAppPurchase: store,
       pendingStore: pending,
@@ -148,6 +177,7 @@ void main() {
   });
 
   tearDown(() async {
+    Telemetry.reset();
     container.dispose();
     await store.updates.close();
     await sl.reset();
@@ -158,12 +188,127 @@ void main() {
     container.read(countryCodeProvider.notifier).update(country);
   }
 
-  Future<void> checkout() => purchases.startSubscription(
-    plan: '1m-usd-10',
-    couponCode: 'AFF20',
-    onSuccess: successes.add,
-    onError: errors.add,
+  Future<void> checkout({void Function()? onReceiptConfirmed}) =>
+      purchases.startSubscription(
+        plan: '1m-usd-10',
+        couponCode: 'AFF20',
+        onSuccess: successes.add,
+        onError: errors.add,
+        onReceiptConfirmed: onReceiptConfirmed,
+      );
+
+  testWidgets(
+    'a deferred receipt and its background confirmation each emit once',
+    (tester) async {
+      final receipt = _receipt(PurchaseStatus.purchased);
+      var confirmed = 0;
+      await checkout(onReceiptConfirmed: () => confirmed++);
+      backend.failReceipt = true;
+      store.updates.add([receipt]);
+      await tester.pump();
+      expect(events.sent.map((e) => e.$1), [
+        'checkout.store_purchase_completed',
+      ]);
+      expect(errors, hasLength(1));
+
+      backend.failReceipt = false;
+      await tester.pump(const Duration(seconds: 5));
+      expect(backend.receipts, hasLength(2));
+      expect(successes, isEmpty); // The original UI already handled the error.
+      expect(store.completions, [receipt]);
+      expect(confirmed, 1);
+      store.updates.add([receipt]);
+      await tester.pump();
+      expect(events.sent.map((e) => e.$1), [
+        'checkout.store_purchase_completed',
+        'checkout.completed',
+      ]);
+      expect(confirmed, 1);
+      for (final (_, attributes) in events.sent) {
+        expect(attributes, {
+          'payment.plan': '1m-usd-10',
+          'payment.provider': 'app_store',
+        });
+      }
+    },
   );
+
+  testWidgets(
+    'an unsolicited receipt cannot complete or cancel the next checkout of the same SKU',
+    (tester) async {
+      final old = _receipt(PurchaseStatus.purchased, id: 'old');
+      await pending.rememberForPurchase(old, planId: 'previous-plan');
+      purchases.init();
+      store.updates.add([old]);
+      await tester.pump();
+      expect(backend.receipts, hasLength(1));
+      expect(events.sent, isEmpty);
+
+      var confirmed = 0;
+      await checkout(onReceiptConfirmed: () => confirmed++);
+      store.updates.add([old, _receipt(PurchaseStatus.canceled, id: 'old')]);
+      await tester.pump();
+      expect(successes, isEmpty);
+      expect(errors, isEmpty);
+      expect(events.sent, isEmpty);
+
+      final current = _receipt(PurchaseStatus.purchased, id: 'current');
+      store.updates.add([current]);
+      await tester.pump();
+      expect(successes, [current]);
+      expect(confirmed, 1);
+      expect(events.sent.map((e) => e.$1), [
+        'checkout.store_purchase_completed',
+        'checkout.completed',
+      ]);
+    },
+  );
+
+  testWidgets(
+    'an entitlement update during a duplicate delivery keeps the original receipt confirmation',
+    (tester) async {
+      var confirmed = 0;
+      await checkout(onReceiptConfirmed: () => confirmed++);
+      backend.acknowledgment = Completer<void>();
+      backend.activeFromRead = 2;
+      final receipt = _receipt(PurchaseStatus.purchased);
+      store.updates.add([receipt]);
+      await tester.pump();
+      store.updates.add([receipt]);
+      await tester.pump();
+      expect(errors, isEmpty);
+      backend.acknowledgment!.complete();
+      await tester.pump();
+      expect(confirmed, 1);
+      expect(store.completions, [receipt]);
+      expect(events.sent.map((e) => e.$1), [
+        'checkout.store_purchase_completed',
+        'checkout.completed',
+      ]);
+    },
+  );
+
+  for (final activeFromRead in [1, 2]) {
+    testWidgets(
+      'existing entitlement on check $activeFromRead does not confirm a new receipt',
+      (tester) async {
+        var confirmed = false;
+        await checkout(onReceiptConfirmed: () => confirmed = true);
+        backend.activeFromRead = activeFromRead;
+        backend.failReceipt = true;
+        final receipt = _receipt(PurchaseStatus.purchased);
+        store.updates.add([receipt]);
+        await tester.pump();
+        expect(store.completions, [receipt]);
+        expect(confirmed, isFalse);
+        expect(backend.receipts, hasLength(activeFromRead - 1));
+        expect(
+          events.sent.map((e) => e.$1),
+          activeFromRead == 1 ? isEmpty : ['checkout.store_purchase_completed'],
+        );
+      },
+    );
+  }
 
   for (final country in ['CN', 'RU', 'IR']) {
     testWidgets('$country update preserves an active checkout', (tester) async {
@@ -267,6 +412,7 @@ void main() {
     expect(store.completions, [receipt]);
     expect(successes, [receipt]);
     expect(errors, isEmpty);
+    expect(events.sent, isEmpty);
   });
 
   for (final phase in ['product loading', 'metadata storage']) {

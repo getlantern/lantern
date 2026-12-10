@@ -710,15 +710,28 @@ func (lc *LanternCore) UpdateTelemetryConsent(consent bool) error {
 	return lc.client.EnableTelemetry(lc.ctx, consent)
 }
 
-// RecordAppEvent reports an anonymous UI funnel event. attributesJSON is a JSON object of strings.
+type appEventClient interface {
+	Settings(context.Context) (settings.Settings, error)
+	RecordAppEvent(context.Context, telemetry.AppEvent) error
+}
+
+// RecordAppEvent reports a UI funnel event when the user allows anonymous usage data.
 func (lc *LanternCore) RecordAppEvent(name, attributesJSON string) error {
+	return recordAppEvent(lc.ctx, lc.client, name, attributesJSON)
+}
+
+func recordAppEvent(ctx context.Context, client appEventClient, name, attributesJSON string) error {
+	prefs, err := client.Settings(ctx)
+	if err != nil || prefs[settings.TelemetryKey] != true {
+		return nil
+	}
 	var attributes map[string]string
 	if attributesJSON != "" {
 		if err := json.Unmarshal([]byte(attributesJSON), &attributes); err != nil {
 			return fmt.Errorf("decoding app event attributes: %w", err)
 		}
 	}
-	return lc.client.RecordAppEvent(lc.ctx, telemetry.AppEvent{Name: name, Attributes: attributes})
+	return client.RecordAppEvent(ctx, telemetry.AppEvent{Name: name, Attributes: attributes})
 }
 
 func (lc *LanternCore) SetBlockAdsEnabled(enabled bool) error {

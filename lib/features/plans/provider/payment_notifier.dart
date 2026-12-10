@@ -27,6 +27,7 @@ class PaymentNotifier extends _$PaymentNotifier {
     required String planId,
     required PaymentSuccessCallback onSuccess,
     required PaymentErrorCallback onError,
+    void Function()? onReceiptConfirmed,
     String couponCode = '',
   }) async {
     return ref
@@ -35,6 +36,7 @@ class PaymentNotifier extends _$PaymentNotifier {
           planId: planId,
           onSuccess: onSuccess,
           onError: onError,
+          onReceiptConfirmed: onReceiptConfirmed,
           couponCode: couponCode,
         );
   }

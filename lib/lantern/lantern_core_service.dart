@@ -213,6 +213,7 @@ abstract class LanternCoreService {
     required String planId,
     required PaymentSuccessCallback onSuccess,
     required PaymentErrorCallback onError,
+    void Function()? onReceiptConfirmed,
     String couponCode = '',
   });
 

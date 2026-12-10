@@ -1088,10 +1088,15 @@ class Plans extends _i49.PageRouteInfo<PlansArgs> {
   Plans({
     _i50.Key? key,
     String? referralCode,
+    String checkoutSource = 'unknown',
     List<_i49.PageRouteInfo>? children,
   }) : super(
          Plans.name,
-         args: PlansArgs(key: key, referralCode: referralCode),
+         args: PlansArgs(
+           key: key,
+           referralCode: referralCode,
+           checkoutSource: checkoutSource,
+         ),
          initialChildren: children,
        );
 
@@ -1101,32 +1106,45 @@ class Plans extends _i49.PageRouteInfo<PlansArgs> {
     name,
     builder: (data) {
       final args = data.argsAs<PlansArgs>(orElse: () => const PlansArgs());
-      return _i28.Plans(key: args.key, referralCode: args.referralCode);
+      return _i28.Plans(
+        key: args.key,
+        referralCode: args.referralCode,
+        checkoutSource: args.checkoutSource,
+      );
     },
   );
 }
 
 class PlansArgs {
-  const PlansArgs({this.key, this.referralCode});
+  const PlansArgs({
+    this.key,
+    this.referralCode,
+    this.checkoutSource = 'unknown',
+  });
 
   final _i50.Key? key;
 
   final String? referralCode;
 
+  final String checkoutSource;
+
   @override
   String toString() {
-    return 'PlansArgs{key: $key, referralCode: $referralCode}';
+    return 'PlansArgs{key: $key, referralCode: $referralCode, checkoutSource: $checkoutSource}';
   }
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     if (other is! PlansArgs) return false;
-    return key == other.key && referralCode == other.referralCode;
+    return key == other.key &&
+        referralCode == other.referralCode &&
+        checkoutSource == other.checkoutSource;
   }
 
   @override
-  int get hashCode => key.hashCode ^ referralCode.hashCode;
+  int get hashCode =>
+      key.hashCode ^ referralCode.hashCode ^ checkoutSource.hashCode;
 }
 
 /// generated route for

@@ -50,7 +50,7 @@ void main() {
     resolveCouponCode: (_) async => '',
     retryKeyFor: (p) => p.purchaseID ?? p.productID,
     isAlreadyActive: isAlreadyActive ?? () async => false,
-    onAcknowledged: (_) async => rec.acknowledged++,
+    onAcknowledged: (_, {required receiptAccepted}) async => rec.acknowledged++,
     retryDelays: retryDelays ?? const [Duration(milliseconds: 5)],
     maxRetries: maxRetries,
   );

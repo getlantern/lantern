@@ -151,6 +151,7 @@ dependencies:
   desktop_drop: ^0.8.4
   cross_file: ^0.3.5+2
   image_picker: ^1.2.2
+  crypto: ^3.0.8
   http: ^1.2.0
   pub_semver: ^2.1.4
   flutter_secure_storage: ^11.2.0

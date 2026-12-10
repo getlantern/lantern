@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart' show AppTheme, AuthFlow;
 import 'package:lantern/core/models/user.dart';
+import 'package:lantern/core/telemetry/telemetry_events.dart';
 import 'package:lantern/features/auth/choose_payment_method.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
 
@@ -19,6 +20,62 @@ class _PendingHomeNotifier extends HomeNotifier {
 }
 
 void main() {
+  group('web checkout confirmation', () {
+    for (final observesClose in [true, false]) {
+      for (final noRedirect in [true, false]) {
+        test(
+          'a confirmed purchase wins (close=$observesClose, no redirect=$noRedirect)',
+          () {
+            expect(
+              checkoutConfirmationEvent(
+                confirmed: true,
+                unconfirmedClose: noRedirect,
+                observesWindowClose: observesClose,
+              ),
+              CheckoutEvent.completed,
+            );
+          },
+        );
+      }
+    }
+
+    test(
+      'closing without a redirect counts as a cancellation after polling',
+      () {
+        expect(
+          checkoutConfirmationEvent(
+            confirmed: false,
+            unconfirmedClose: true,
+            observesWindowClose: true,
+          ),
+          CheckoutEvent.paymentCancelled,
+        );
+      },
+    );
+
+    test('launching an external checkout produces no terminal event', () {
+      expect(
+        checkoutConfirmationEvent(
+          confirmed: false,
+          unconfirmedClose: true,
+          observesWindowClose: false,
+        ),
+        isNull,
+      );
+    });
+
+    test('a success callback without an account change times out', () {
+      expect(
+        checkoutConfirmationEvent(
+          confirmed: false,
+          unconfirmedClose: false,
+          observesWindowClose: true,
+        ),
+        CheckoutEvent.confirmationTimedOut,
+      );
+    });
+  });
+
   // Create each completer inside testWidgets so pump() can flush its callbacks.
   late Completer<UserResponseModel> account;
   late ProviderContainer container;

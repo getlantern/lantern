@@ -3,10 +3,14 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fpdart/fpdart.dart' show Either, Unit, right, unit;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/models/plan_data.dart';
+import 'package:lantern/core/telemetry/telemetry.dart';
+import 'package:lantern/features/plans/checkout_funnel.dart';
+import 'package:lantern/lantern/lantern_service.dart';
 import 'package:lantern/core/models/referral_attach_response.dart';
 import 'package:lantern/core/services/app_purchase.dart';
 import 'package:lantern/core/services/injection_container.dart' show sl;
@@ -16,14 +20,42 @@ import 'package:lantern/features/plans/plan_item.dart';
 import 'package:lantern/features/plans/plans.dart' as plans_screen;
 import 'package:lantern/features/plans/provider/plans_notifier.dart';
 import 'package:lantern/features/plans/provider/referral_notifier.dart';
+import 'package:lantern/features/plans/restore_purchase_mixin.dart';
 import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
 import 'package:loader_overlay/loader_overlay.dart';
 import 'package:material_ui/material_ui.dart';
+
+class _Events extends Fake implements LanternService {
+  final sent = <(String, Map<String, String>)>[];
+
+  @override
+  Future<Either<Failure, Unit>> recordAppEvent(
+    String name,
+    Map<String, String> properties,
+  ) async {
+    sent.add((name, properties));
+    return right(unit);
+  }
+}
 
 /// A store with nothing to sell; the screen never asks it for a restore.
 class _Store extends Fake implements InAppPurchase {
   @override
   Future<bool> isAvailable() async => true;
+}
+
+class _DelayedRestore extends AppPurchase {
+  _DelayedRestore() : super(inAppPurchase: _Store(), canUseBilling: () => true);
+
+  late PaymentErrorCallback reportError;
+
+  @override
+  Future<void> restorePurchases({
+    required PaymentSuccessCallback onSuccess,
+    required PaymentErrorCallback onError,
+  }) async {
+    reportError = onError;
+  }
 }
 
 class _Plans extends PlansNotifier {
@@ -33,6 +65,9 @@ class _Plans extends PlansNotifier {
 
   @override
   Future<PlansData> build() async => data;
+
+  @override
+  Future<PlansData> fetchPlans({bool fromBackground = false}) async => data;
 }
 
 class _PlansDown extends PlansNotifier {
@@ -42,12 +77,13 @@ class _PlansDown extends PlansNotifier {
 
 /// A referral code applied from the test, as the dialog's flow would.
 class _Referral extends ReferralNotifier {
-  void apply() => state = ReferralAttachV2Response(
-    plansData: null,
-    code: 'TEST',
-    discountPct: 10,
-    type: ReferralType.values.first,
-  );
+  void apply([ReferralType type = ReferralType.referral]) =>
+      state = ReferralAttachV2Response(
+        plansData: null,
+        code: 'TEST',
+        discountPct: 10,
+        type: type,
+      );
 }
 
 /// Plans that load at once; a retry publishes the states the real fetch
@@ -127,6 +163,8 @@ void main() {
     bool rtl = false,
     bool oneToOne = false,
     bool pushed = false,
+    String source = 'unknown',
+    VPNStatus vpn = VPNStatus.disconnected,
     Size physicalSize = const Size(1920, 1080),
     double devicePixelRatio = 2,
   }) async {
@@ -156,7 +194,7 @@ void main() {
             plansProvider.overrideWith(() => plans),
           countryCodeProvider.overrideWith(_Country.new),
           referralProvider.overrideWith(_Referral.new),
-          vpnProvider.overrideWithValue(VPNStatus.disconnected),
+          vpnProvider.overrideWithValue(vpn),
         ],
         child: ScreenUtilInit(
           // A TV lays out 1:1 (designSizeFor); the reference size scales
@@ -177,7 +215,7 @@ void main() {
             ),
             home: pushed
                 ? const Scaffold(body: SizedBox())
-                : const plans_screen.Plans(),
+                : plans_screen.Plans(checkoutSource: source),
           ),
         ),
       ),
@@ -186,7 +224,9 @@ void main() {
       tester
           .state<NavigatorState>(find.byType(Navigator))
           .push(
-            MaterialPageRoute<void>(builder: (_) => const plans_screen.Plans()),
+            MaterialPageRoute<void>(
+              builder: (_) => plans_screen.Plans(checkoutSource: source),
+            ),
           );
     }
     // While the plans are still to come the spinner never settles.
@@ -216,6 +256,174 @@ void main() {
         ),
       )
       .groupValue!;
+
+  testWidgets(
+    'nested Plans own their context and restore the outer visit when popped',
+    (tester) async {
+      final events = _Events();
+      Telemetry.init(events);
+      addTearDown(Telemetry.reset);
+      await pumpPlans(
+        tester,
+        pushed: true,
+        source: 'go_pro',
+        vpn: VPNStatus.connected,
+      );
+      final outer = CheckoutFunnel.current!;
+      expect(events.sent.first.$1, 'checkout.opened');
+      expect(events.sent.first.$2['vpn.state'], 'connected');
+      expect(events.sent.first.$2['checkout.source'], 'go_pro');
+      outer.remember({'plan': 'outer-plan'});
+
+      final nav = tester.state<NavigatorState>(find.byType(Navigator));
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              const plans_screen.Plans(checkoutSource: 'referral_link'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final inner = CheckoutFunnel.current!;
+      expect(inner, isNot(same(outer)));
+      expect(events.sent.last.$2['checkout.source'], 'referral_link');
+      expect(events.sent.last.$2, isNot(contains('payment.plan')));
+      outer.track(CheckoutEvent.paymentStarted, {'plan': null});
+      expect(events.sent.last.$2['checkout.source'], 'go_pro');
+      expect(events.sent.last.$2['payment.plan'], 'outer-plan');
+
+      // Store delivery can arrive independently while a different checkout is open.
+      Telemetry.track(CheckoutEvent.storePurchaseCompleted, {
+        'provider': 'play_store',
+      });
+      expect(events.sent.last.$2, {'payment.provider': 'play_store'});
+      nav.pop();
+      await tester.pumpAndSettle();
+      expect(CheckoutFunnel.current, same(outer));
+      expect(events.sent.last.$1, 'checkout.exited');
+      expect(events.sent.last.$2['checkout.source'], 'referral_link');
+      expect(
+        events.sent.last.$2['time_in_flow'],
+        isIn(['<10s', '10-59s', '1-4m', '5m+']),
+      );
+      // A pending payment may settle after its route exits. The visit is frozen.
+      inner.remember({'plan': 'late-plan'});
+      inner.track(CheckoutEvent.paymentFailed, {'reason': 'store_error'});
+      expect(events.sent.last.$1, 'checkout.payment_failed');
+      expect(events.sent.last.$2['checkout.source'], 'referral_link');
+      expect(events.sent.last.$2['error.type'], 'store_error');
+      expect(events.sent.last.$2, isNot(contains('payment.plan')));
+      final before = events.sent.length;
+      inner.closed();
+      outer.finished();
+      nav.pop();
+      await tester.pumpAndSettle();
+      expect(events.sent, hasLength(before));
+      expect(CheckoutFunnel.current, isNull);
+    },
+  );
+
+  testWidgets(
+    'removing an affiliate clears the visit promo and an older route can close first',
+    (tester) async {
+      final events = _Events();
+      Telemetry.init(events);
+      addTearDown(Telemetry.reset);
+      await pumpPlans(tester, pushed: true, source: 'settings');
+      final ctx = tester.element(find.byType(plans_screen.Plans));
+      final outerRoute = ModalRoute.of(ctx)!;
+      final outer = CheckoutFunnel.current!;
+      final referral = ProviderScope.containerOf(
+        ctx,
+      ).read(referralProvider.notifier) as _Referral;
+      referral.apply(ReferralType.affiliate);
+      await tester.pumpAndSettle();
+      outer.track(CheckoutEvent.planSelected);
+      expect(events.sent.last.$2['checkout.promo'], 'affiliate');
+      tester.widget<Chip>(find.byType(Chip)).onDeleted!();
+      outer.track(CheckoutEvent.paymentStarted);
+      expect(events.sent.last.$2['checkout.promo'], 'none');
+
+      final nav = tester.state<NavigatorState>(find.byType(Navigator));
+      nav.push(
+        MaterialPageRoute<void>(
+          builder: (_) => const plans_screen.Plans(checkoutSource: 'inner'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final inner = CheckoutFunnel.current!;
+      nav.removeRoute(outerRoute);
+      await tester.pumpAndSettle();
+      expect(events.sent.last.$1, 'checkout.exited');
+      expect(events.sent.last.$2['checkout.source'], 'settings');
+      expect(CheckoutFunnel.current, same(inner));
+      nav.pop();
+      await tester.pumpAndSettle();
+      expect(events.sent.last.$2['checkout.source'], 'inner');
+      expect(CheckoutFunnel.current, isNull);
+    },
+  );
+
+  testWidgets('a late restore outcome belongs to the popped Plans route', (
+    tester,
+  ) async {
+    final events = _Events();
+    Telemetry.init(events);
+    addTearDown(Telemetry.reset);
+    final store = _DelayedRestore();
+    await sl.unregister<AppPurchase>();
+    sl.registerSingleton<AppPurchase>(store);
+    await pumpPlans(tester, pushed: true, source: 'go_pro');
+
+    final plans = find.byType(plans_screen.Plans);
+    final state = tester.state<RestorePurchaseMixin<plans_screen.Plans>>(plans);
+    await state.restorePurchaseFlow();
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(state.mounted, isFalse);
+    expect(events.sent.last.$1, 'checkout.exited');
+
+    final nav = tester.state<NavigatorState>(find.byType(Navigator));
+    nav.push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            const plans_screen.Plans(checkoutSource: 'referral_link'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final current = CheckoutFunnel.current;
+    expect(events.sent.last.$2['checkout.source'], 'referral_link');
+
+    store.reportError('No previous purchases found to restore.');
+    await tester.pump();
+    expect(events.sent.last.$1, 'checkout.restore_finished');
+    expect(events.sent.last.$2['outcome'], 'nothing_found');
+    expect(events.sent.last.$2['checkout.source'], 'go_pro');
+    expect(CheckoutFunnel.current, same(current));
+    expect(tester.takeException(), isNull);
+    nav.pop();
+    await tester.pumpAndSettle();
+    expect(events.sent.last.$1, 'checkout.exited');
+    expect(events.sent.last.$2['checkout.source'], 'referral_link');
+  });
+
+  test('checkout durations use bounded intervals', () {
+    expect(
+      [
+        0,
+        9,
+        10,
+        59,
+        60,
+        299,
+        300,
+        3600,
+      ].map((s) => checkoutDurationBucket(Duration(seconds: s))),
+      ['<10s', '<10s', '10-59s', '10-59s', '1-4m', '1-4m', '5m+', '5m+'],
+    );
+  });
 
   testWidgets('fills the TV screen with the close, plans, button and links', (
     tester,
