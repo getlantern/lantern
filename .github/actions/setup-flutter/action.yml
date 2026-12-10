@@ -3,12 +3,6 @@ description: Install the pinned SDK and maintain one pub cache per host architec
 runs:
   using: composite
   steps:
-    # Git package overrides check out monorepos whose paths exceed MAX_PATH.
-    - name: Allow long git paths on Windows
-      if: runner.os == 'Windows'
-      shell: bash
-      run: git config --global core.longpaths true
-
     - name: Read pinned Flutter version
       id: version
       shell: bash

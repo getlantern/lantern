@@ -1046,9 +1046,9 @@ packages:
   in_app_purchase_storekit:
     dependency: "direct main"
     description:
-      path: "packages/in_app_purchase/in_app_purchase_storekit"
-      ref: "888994684046058e31ce8606b055fc45e85b0c3e"
-      resolved-ref: "888994684046058e31ce8606b055fc45e85b0c3e"
+      path: "."
+      ref: "6ef1d41456b9fe080cedf9d4b014b3bea92c6cf1"
+      resolved-ref: "6ef1d41456b9fe080cedf9d4b014b3bea92c6cf1"
       url: "https://github.com/getlantern/packages.git"
     source: git
     version: "0.4.18"
