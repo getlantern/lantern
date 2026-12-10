@@ -8,9 +8,22 @@ go 1.26.11
 
 // replace github.com/sagernet/sing => github.com/getlantern/sing v0.7.18-lantern
 
-replace github.com/sagernet/sing-box => github.com/getlantern/sing-box-minimal v1.14.2-lantern.3
+replace github.com/sagernet/sing-box => github.com/getlantern/sing-box-minimal v1.14.2-lantern.5
 
-// lantern-box v0.0.252 needs this fork to build (N.WritePacketBatchProgress), and its
+// v1.8.7 plus Config.ECHOuterServerName, which sing-box-minimal's uTLS client
+// sets for ech.outer_server_name; lantern.5 above does not build without it.
+replace github.com/metacubex/utls => github.com/getlantern/utls-metacubex v1.8.7-lantern.1
+
+// v0.7.1 plus a server-side hysteria2 session idle timeout. lantern.5 above
+// sets ServiceOptions.SessionIdleTimeout and does not build without it.
+replace github.com/sagernet/sing-quic => github.com/getlantern/sing-quic v0.7.1-lantern
+
+// v0.1.2 plus pooled stream buffers, which bound the memory twiddle's
+// streams hold. Repeated from lantern-box, as replaces aren't inherited. Drop
+// once an upstream release includes it.
+replace github.com/hashicorp/yamux => github.com/getlantern/yamux v0.1.3-0.20261209132750-fc6505c7aee1
+
+// lantern-box needs this fork to build (N.WritePacketBatchProgress), and its
 // UDP batching (recvmmsg, UoT, canceler, udpnat2) applies to all of sing-box.
 // Replaces aren't inherited, so lantern repeats lantern-box's (lantern-box#476).
 replace github.com/sagernet/sing => github.com/getlantern/sing v0.9.7-lantern.7
@@ -59,9 +72,9 @@ require (
 	github.com/alecthomas/assert/v2 v2.3.0
 	github.com/getlantern/broflake v0.0.0-20261120001200-65a56bdcb295
 	github.com/getlantern/common v1.2.1-0.20261125180934-59abaebf5feb
-	github.com/getlantern/lantern-box v0.0.252
+	github.com/getlantern/lantern-box v0.0.263
 	github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9
-	github.com/getlantern/radiance v0.0.0-20261208113131-f71e1613e2d2
+	github.com/getlantern/radiance v0.0.0-20261209180806-292a2ae779bf
 	github.com/sagernet/gvisor v0.0.0-20250325023245-7a9c0f5725fb
 	github.com/sagernet/sing-box v1.14.2
 	github.com/sagernet/sing-tun v0.9.6-0.20260924001923-ddaa4ca25e3b
@@ -220,10 +233,10 @@ require (
 	github.com/getlantern/osversion v0.0.0-20240418205916-2e84a4a4e175 // indirect
 	github.com/getlantern/pluriconfig v0.0.0-20251126214241-8cc8bc561535 // indirect
 	github.com/getlantern/publicip v0.0.0-20260328175246-2c460fe80c6b // indirect
-	github.com/getlantern/samizdat v0.0.3-0.20261204112307-f5fc133e6364 // indirect
+	github.com/getlantern/samizdat v0.0.3-0.20261205185717-24ab243eb2d0 // indirect
 	github.com/getlantern/semconv v0.0.0-20261103162524-c0c2ac0e0a3e // indirect
 	github.com/getlantern/soar v0.2.6 // indirect
-	github.com/getlantern/twiddle v0.0.0-20260914204124-f698a0d67d2f // indirect
+	github.com/getlantern/twiddle v0.0.0-20261209015903-5ae3a73f64d0 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
 	github.com/go-llsqlite/adapter v0.0.0-20230927005056-7f5ce7f0c916 // indirect
 	github.com/go-llsqlite/crawshaw v0.5.6-0.20250312230104-194977a03421 // indirect
