@@ -1,0 +1,17 @@
+--------- beginning of main
+12-31 23:59:57.000 42 54 I GoLog : time="2026-01-01 03:29:57.000 UTC" level=INFO msg="background probing started" pkg=com.example.lantern
+--------- beginning of system
+12-31 23:59:58.000 99 99 I System : Synthetic GoLog text, different tag
+01-01 00:00:01.000 42 54 I GoLog : time="2026-01-01 03:30:00.999 UTC" level=INFO msg="outbound connection to [probe.example]:443" tag=outbound/test[edge.example]
+01-01 00:00:01.000 42 54 I GoLog : time="2026-01-01 03:30:00.999 UTC" level=INFO msg="outbound connection to [probe.example]:443" tag=outbound/test[edge.example]
+01-01 00:00:02.000 42 54 I GoLog : time="2026-01-01 03:30:02.000 UTC" level=INFO msg="inbound connection from 192.0.2.11:1234" tag=inbound/tun[demo] id=17
+01-01 00:00:02.001 42 54 I GoLog : time="2026-01-01 03:30:02.001 UTC" level=INFO msg="outbound connection to 192.0.2.20:443" tag=outbound/test[edge.example] id=17
+01-01 00:00:02.002 42 54 I GoLog : time="2026-01-01 03:30:02.002 UTC" level=INFO msg="outbound connection to 192.0.2.20:443" tag=outbound/test[fallback.example] id=17
+01-01 00:00:03.000 42 54 I GoLog : time="2026-01-01 03:30:03.000 UTC" level=INFO msg="inbound packet connection to 192.0.2.21:53" tag=inbound/tun[demo] id=18
+01-01 00:00:03.010 42 54 I GoLog : time="2026-01-01 03:30:03.010 UTC" level=INFO tag="outbound/test[edge.example]" id=18 msg="outbound UoT packet connection to 192.0.2.21:53"
+01-01 00:00:04.000 42 54 I GoLog : time="2026-01-01 03:30:04.000 UTC" level=INFO msg="outbound connection to 192.0.2.31:443" tag=outbound/test[edge.example] id=19
+01-01 00:00:04.100 42 54 I GoLog : time="2026-01-01 03:30:04.100 UTC" level=INFO msg="Fetching config"
+01-01 00:00:05.000 42 54 I GoLog : time="2026-01-01 03:30:05.000 UTC" level=INFO msg="background probing stopped: test ended"
+01-01 00:00:06.000 42 54 I GoLog : time="2026-01-01 03:30:06.000 UTC" level=INFO msg="test transport created"
+01-01 00:00:07.000 42 54 I GoLog : time="2026-01-01 03:30:07.000 UTC" level=INFO msg="test transport closed reason=idle"
+01-01 00:00:24.000 42 54 I Other : End marker
