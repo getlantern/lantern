@@ -1006,6 +1006,23 @@ func removeDevice(deviceId *C.char) *C.char {
 	})
 }
 
+// removeDeviceForLogin removes a device as part of a device-limited sign-in.
+//
+//export removeDeviceForLogin
+func removeDeviceForLogin(deviceID, authorizationJSON *C.char) *C.char {
+	id, auth := C.GoString(deviceID), C.GoString(authorizationJSON)
+	return runOnGoStack(func() *C.char {
+		c, errStr := requireCore()
+		if errStr != nil {
+			return errStr
+		}
+		if err := c.RemoveDeviceForLogin(id, auth); err != nil {
+			return SendError(err)
+		}
+		return C.CString("ok")
+	})
+}
+
 // referralAttachment attaches a referral code to the user's account.
 //
 //export referralAttachment

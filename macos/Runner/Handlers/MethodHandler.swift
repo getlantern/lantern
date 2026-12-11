@@ -198,6 +198,13 @@ class MethodHandler {
         let deviceId = data?["deviceId"] as? String ?? ""
         self.deviceRemove(result: result, deviceId: deviceId)
 
+      case "removeDeviceForLogin":
+        guard let data = self.decodeDict(from: call.arguments, result: result),
+          let deviceID: String = self.decodeValue(from: data["deviceId"], result: result),
+          let authorization: String = self.decodeValue(from: data["authorization"], result: result)
+        else { return }
+        self.removeDeviceForLogin(result: result, deviceID: deviceID, authorization: authorization)
+
       case "appIconBytes":
         let args = (call.arguments as? [String: Any]) ?? [:]
         let iconPath = args["iconPath"] as? String ?? ""
@@ -1087,6 +1094,20 @@ class MethodHandler {
         appLogger.info("Device removed successfully.")
         result("ok")
       }
+    }
+  }
+
+  private func removeDeviceForLogin(
+    result: @escaping FlutterResult, deviceID: String, authorization: String
+  ) {
+    Task {
+      var error: NSError?
+      MobileRemoveDeviceForLogin(deviceID, authorization, &error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "REMOVE_DEVICE_FOR_LOGIN_FAILED")
+        return
+      }
+      await self.replyOK(result)
     }
   }
 
