@@ -94,6 +94,7 @@ enum class Methods(val method: String) {
 
     //Device
     RemoveDevice("removeDevice"),
+    RemoveDeviceForLogin("removeDeviceForLogin"),
     AttachReferralCode("attachReferralCode"),
     AttachReferralCodeV2("attachReferralCodeV2"),
 
@@ -912,6 +913,16 @@ class MethodHandler : FlutterPlugin,
                             e
                         )
                     }
+                }
+            }
+
+            Methods.RemoveDeviceForLogin.method -> {
+                scope.handleResult(result, "RemoveDeviceForLogin") {
+                    val deviceId = requireNotNull(call.argument<String>("deviceId")) { "Missing device ID" }
+                    val authorization = requireNotNull(call.argument<String>("authorization")) {
+                        "Missing device-limit authorization"
+                    }
+                    Mobile.removeDeviceForLogin(deviceId, authorization)
                 }
             }
 

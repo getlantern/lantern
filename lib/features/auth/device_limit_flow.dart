@@ -1,5 +1,7 @@
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/models/user.dart';
+import 'package:lantern/features/auth/device_limit_reached.dart'
+    show RemoveDevice;
 
 /// Shows the device-removal screen for an account that hit its device limit.
 ///
@@ -8,9 +10,12 @@ import 'package:lantern/core/models/user.dart';
 /// invokes [onRemoved].
 Future<void> startDeviceLimitFlow(
   List<DeviceModel> devices,
-  Future<void> Function() onRemoved,
-) async {
-  final removed = await appRouter.push(DeviceLimitReached(devices: devices));
+  Future<void> Function() onRemoved, {
+  required RemoveDevice removeDevice,
+}) async {
+  final removed = await appRouter.push<bool>(
+    DeviceLimitReached(devices: devices, removeDevice: removeDevice),
+  );
   if (removed != true) return;
   await Future.delayed(const Duration(seconds: 1));
   await onRemoved();
