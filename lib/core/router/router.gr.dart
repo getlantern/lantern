@@ -566,10 +566,15 @@ class DeviceLimitReached extends _i49.PageRouteInfo<DeviceLimitReachedArgs> {
   DeviceLimitReached({
     _i50.Key? key,
     required List<_i52.DeviceModel> devices,
+    required _i12.RemoveDevice removeDevice,
     List<_i49.PageRouteInfo>? children,
   }) : super(
          DeviceLimitReached.name,
-         args: DeviceLimitReachedArgs(key: key, devices: devices),
+         args: DeviceLimitReachedArgs(
+           key: key,
+           devices: devices,
+           removeDevice: removeDevice,
+         ),
          initialChildren: children,
        );
 
@@ -579,21 +584,31 @@ class DeviceLimitReached extends _i49.PageRouteInfo<DeviceLimitReachedArgs> {
     name,
     builder: (data) {
       final args = data.argsAs<DeviceLimitReachedArgs>();
-      return _i12.DeviceLimitReached(key: args.key, devices: args.devices);
+      return _i12.DeviceLimitReached(
+        key: args.key,
+        devices: args.devices,
+        removeDevice: args.removeDevice,
+      );
     },
   );
 }
 
 class DeviceLimitReachedArgs {
-  const DeviceLimitReachedArgs({this.key, required this.devices});
+  const DeviceLimitReachedArgs({
+    this.key,
+    required this.devices,
+    required this.removeDevice,
+  });
 
   final _i50.Key? key;
 
   final List<_i52.DeviceModel> devices;
 
+  final _i12.RemoveDevice removeDevice;
+
   @override
   String toString() {
-    return 'DeviceLimitReachedArgs{key: $key, devices: $devices}';
+    return 'DeviceLimitReachedArgs{key: $key, devices: $devices, removeDevice: $removeDevice}';
   }
 
   @override
@@ -604,12 +619,15 @@ class DeviceLimitReachedArgs {
         const _i53.ListEquality<_i52.DeviceModel>().equals(
           devices,
           other.devices,
-        );
+        ) &&
+        removeDevice == other.removeDevice;
   }
 
   @override
   int get hashCode =>
-      key.hashCode ^ const _i53.ListEquality<_i52.DeviceModel>().hash(devices);
+      key.hashCode ^
+      const _i53.ListEquality<_i52.DeviceModel>().hash(devices) ^
+      removeDevice.hashCode;
 }
 
 /// generated route for

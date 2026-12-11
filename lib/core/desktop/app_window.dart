@@ -56,8 +56,9 @@ class AppWindow {
   static Window? _current() {
     try {
       return WindowManager.instance.getCurrent();
-    } on ArgumentError {
+    } on ArgumentError catch (e) {
       // No native library, as in a plain Dart VM.
+      debugPrint('AppWindow: window lookup failed: $e');
       return null;
     }
   }

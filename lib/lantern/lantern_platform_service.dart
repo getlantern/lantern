@@ -20,6 +20,7 @@ import 'package:lantern/core/models/restore_subscription_response.dart';
 import 'package:lantern/core/models/server_location.dart';
 import 'package:lantern/core/models/split_tunnel_state.dart';
 import 'package:lantern/core/models/user.dart';
+import 'package:lantern/core/models/device_limit_authorization.dart';
 import 'package:lantern/core/models/user_message.dart';
 import 'package:lantern/core/services/app_purchase.dart';
 import 'package:lantern/core/services/injection_container.dart';
@@ -1317,6 +1318,22 @@ class LanternPlatformService implements LanternCoreService {
       return Right(result!);
     } catch (e, stackTrace) {
       appLogger.error('Error removing device', e, stackTrace);
+      return Left(e.toFailure());
+    }
+  }
+
+  @override
+  Future<Either<Failure, String>> removeDeviceForLogin({
+    required String deviceId,
+    required DeviceLimitAuthorization authorization,
+  }) async {
+    try {
+      final result = await _methodChannel.invokeMethod<String>(
+        'removeDeviceForLogin',
+        {'deviceId': deviceId, 'authorization': jsonEncode(authorization)},
+      );
+      return Right(result!);
+    } catch (e) {
       return Left(e.toFailure());
     }
   }

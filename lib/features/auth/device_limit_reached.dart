@@ -1,20 +1,27 @@
 import 'package:auto_route/annotations.dart';
+import 'package:fpdart/fpdart.dart' show Either;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
-import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
-import 'package:lantern/features/auth/provider/auth_notifier.dart';
-
 import 'package:lantern/core/models/user.dart';
 
-@RoutePage(name: 'DeviceLimitReached')
-class DeviceLimitReached extends HookConsumerWidget {
-  final List<DeviceModel> devices;
+typedef RemoveDevice = Future<Either<Failure, String>> Function(
+  String deviceId,
+);
 
-  const DeviceLimitReached({super.key, required this.devices});
+@RoutePage(name: 'DeviceLimitReached')
+class DeviceLimitReached extends HookWidget {
+  final List<DeviceModel> devices;
+  final RemoveDevice removeDevice;
+
+  const DeviceLimitReached({
+    super.key,
+    required this.devices,
+    required this.removeDevice,
+  });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final selectedDevice = useState<DeviceModel?>(null);
     return BaseScreen(
@@ -72,11 +79,8 @@ class DeviceLimitReached extends HookConsumerWidget {
             label: 'remove_device_and_sign_in'.i18n,
             isTaller: true,
             enabled: selectedDevice.value != null,
-            onPressed: () => removeDeviceAndLogin(
-              ref,
-              selectedDevice.value!.deviceId,
-              context,
-            ),
+            onPressed: () =>
+                _removeSelectedDevice(context, selectedDevice.value!.deviceId),
           ),
           SizedBox(height: 30.0),
           Center(
@@ -93,13 +97,13 @@ class DeviceLimitReached extends HookConsumerWidget {
     );
   }
 
-  Future<void> removeDeviceAndLogin(
-    WidgetRef ref,
-    String deviceId,
+  Future<void> _removeSelectedDevice(
     BuildContext context,
+    String deviceId,
   ) async {
     context.showLoadingDialog();
-    final result = await ref.read(authProvider.notifier).deviceRemove(deviceId);
+    final result = await removeDevice(deviceId);
+    if (!context.mounted) return;
     result.fold(
       (failure) {
         context.hideLoadingDialog();

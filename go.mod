@@ -8,9 +8,22 @@ go 1.26.11
 
 // replace github.com/sagernet/sing => github.com/getlantern/sing v0.7.18-lantern
 
-replace github.com/sagernet/sing-box => github.com/getlantern/sing-box-minimal v1.14.2-lantern.3
+replace github.com/sagernet/sing-box => github.com/getlantern/sing-box-minimal v1.14.2-lantern.5
 
-// lantern-box v0.0.252 needs this fork to build (N.WritePacketBatchProgress), and its
+// v1.8.7 plus Config.ECHOuterServerName, which sing-box-minimal's uTLS client
+// sets for ech.outer_server_name; lantern.5 above does not build without it.
+replace github.com/metacubex/utls => github.com/getlantern/utls-metacubex v1.8.7-lantern.1
+
+// v0.7.1 plus a server-side hysteria2 session idle timeout. lantern.5 above
+// sets ServiceOptions.SessionIdleTimeout and does not build without it.
+replace github.com/sagernet/sing-quic => github.com/getlantern/sing-quic v0.7.1-lantern
+
+// v0.1.2 plus pooled stream buffers, which bound the memory twiddle's
+// streams hold. Repeated from lantern-box, as replaces aren't inherited. Drop
+// once an upstream release includes it.
+replace github.com/hashicorp/yamux => github.com/getlantern/yamux v0.1.3-0.20261209132750-fc6505c7aee1
+
+// lantern-box needs this fork to build (N.WritePacketBatchProgress), and its
 // UDP batching (recvmmsg, UoT, canceler, udpnat2) applies to all of sing-box.
 // Replaces aren't inherited, so lantern repeats lantern-box's (lantern-box#476).
 replace github.com/sagernet/sing => github.com/getlantern/sing v0.9.7-lantern.7

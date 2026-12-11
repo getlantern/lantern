@@ -26,6 +26,7 @@ import 'package:lantern/lantern/lantern_core_service.dart';
 import 'package:lantern/lantern/lantern_generated_bindings.dart';
 import 'package:lantern/lantern/lantern_service.dart';
 import 'package:lantern/core/models/user.dart';
+import 'package:lantern/core/models/device_limit_authorization.dart';
 import 'package:lantern/core/models/user_message.dart';
 import 'package:path/path.dart' as p;
 
@@ -1644,6 +1645,32 @@ class LanternFFIService implements LanternCoreService {
       return Right('ok');
     } catch (e, stackTrace) {
       appLogger.error('Error removing device', e, stackTrace);
+      return Left(e.toFailure());
+    }
+  }
+
+  @override
+  Future<Either<Failure, String>> removeDeviceForLogin({
+    required String deviceId,
+    required DeviceLimitAuthorization authorization,
+  }) async {
+    try {
+      final result = await runInBackground<String>(() async {
+        return using((arena) {
+          final response = _ffiService.removeDeviceForLogin(
+            deviceId.toNativeUtf8(allocator: arena).cast(),
+            jsonEncode(authorization).toNativeUtf8(allocator: arena).cast(),
+          );
+          try {
+            return response.toDartString();
+          } finally {
+            _ffiService.freeCString(response);
+          }
+        });
+      });
+      checkAPIError(result);
+      return Right(result);
+    } catch (e) {
       return Left(e.toFailure());
     }
   }

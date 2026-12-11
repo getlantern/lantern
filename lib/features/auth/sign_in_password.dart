@@ -5,7 +5,7 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/keys/app_keys.dart';
-import 'package:lantern/core/models/user.dart';
+import 'package:lantern/core/models/device_limit_authorization.dart';
 import 'package:lantern/core/widgets/email_tag.dart';
 import 'package:lantern/features/auth/device_limit_flow.dart';
 import 'package:lantern/features/auth/provider/auth_notifier.dart';
@@ -91,9 +91,8 @@ class _SignInPasswordState extends ConsumerState<SignInPassword> {
                 if (widget.fromChangeEmail)
                   Text(
                     'confirm_password_to_continue'.i18n,
-                    style: Theme.of(context).textTheme.bodyMedium!.copyWith(
-                      color: context.textSecondary,
-                    ),
+                    style: Theme.of(context).textTheme.bodyMedium!
+                        .copyWith(color: context.textSecondary),
                   ),
                 SizedBox(height: 32),
                 PrimaryButton(
@@ -155,12 +154,18 @@ class _SignInPasswordState extends ConsumerState<SignInPassword> {
       (user) {
         context.hideLoadingDialog();
         if (!user.success) {
-          /// Login has failed reason being user has reached device limit
-          /// start device flow
-          appLogger.warning(
-            "Login failed, starting device flow",
+          final authorization = DeviceLimitAuthorization.password(
+            legacyID: user.legacyID,
+            legacyToken: user.legacyToken,
           );
-          startDeviceFlow(user.devices.toList(), password, context);
+          final auth = ref.read(authProvider.notifier);
+          startDeviceLimitFlow(
+            user.devices,
+            () async {
+              if (mounted) await signInWithPassword(password);
+            },
+            removeDevice: (id) => auth.removeDeviceForLogin(id, authorization),
+          );
           return;
         }
 
@@ -203,16 +208,5 @@ class _SignInPasswordState extends ConsumerState<SignInPassword> {
         );
       },
     );
-  }
-
-  void startDeviceFlow(
-    List<DeviceModel> devices,
-    String password,
-    BuildContext context,
-  ) {
-    startDeviceLimitFlow(devices, () async {
-      if (!mounted) return;
-      signInWithPassword(password);
-    });
   }
 }
