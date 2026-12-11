@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
+import 'package:lantern/features/plans/checkout_funnel.dart';
 
 bool _shownThisSession = false;
 
@@ -43,7 +44,7 @@ Future<void> checkAndShowProRenewalPopup(
         label: 'renew_now'.i18n,
         onPressed: () {
           appRouter.pop();
-          appRouter.push(Plans());
+          openPlans('renewal_popup');
         },
       ),
       SecondaryButton(

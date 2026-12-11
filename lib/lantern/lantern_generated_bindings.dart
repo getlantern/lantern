@@ -883,6 +883,30 @@ class LanternBindings {
   );
   late final _probeUPnP = _probeUPnPPtr.asFunction<int Function()>();
 
+  ffi.Pointer<ffi.Char> recordAppEvent(
+    ffi.Pointer<ffi.Char> _name,
+    ffi.Pointer<ffi.Char> _attributesJSON,
+  ) {
+    return _recordAppEvent(_name, _attributesJSON);
+  }
+
+  late final _recordAppEventPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+          )
+        >
+      >('recordAppEvent');
+  late final _recordAppEvent = _recordAppEventPtr
+      .asFunction<
+        ffi.Pointer<ffi.Char> Function(
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Char>,
+        )
+      >();
+
   ffi.Pointer<ffi.Char> referralAttachment(
     ffi.Pointer<ffi.Char> _referralCode,
   ) {

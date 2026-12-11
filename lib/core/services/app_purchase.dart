@@ -76,6 +76,12 @@ typedef _StoreCatalog = ({
 });
 
 class AppPurchase {
+  /// The error reported when the store sheet is dismissed.
+  static const purchaseCanceled = 'Purchase canceled';
+
+  /// True when the last purchase error was our server not accepting the receipt.
+  bool acknowledgeFailed = false;
+
   /// Tests can supply their own store, storage, and billing policy.
   AppPurchase({
     InAppPurchase? inAppPurchase,
@@ -563,6 +569,7 @@ class AppPurchase {
     required void Function(String error) onError,
     String couponCode = '',
   }) async {
+    acknowledgeFailed = false;
     if (!_preparePurchaseStream()) {
       onError(
         "Unable to access in-app purchases. Check your network and try again.",
@@ -823,7 +830,7 @@ class AppPurchase {
     );
     await _pendingStore.forgetPurchase(purchase);
     _session.pendingPlanId = null;
-    _session.onError?.call('Purchase canceled');
+    _session.onError?.call(purchaseCanceled);
   }
 
   void _handlePurchasePending(PurchaseDetails purchase) {
@@ -886,6 +893,7 @@ class AppPurchase {
   /// in-memory session, so a later background retry resolves the plan from
   /// persisted metadata and a stray success can't fire the now-stale callback.
   void _onAckError(String message) {
+    acknowledgeFailed = true;
     final onError = _session.onError;
     _session.onSuccess = null;
     _session.onError = null;

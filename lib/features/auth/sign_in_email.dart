@@ -8,6 +8,7 @@ import 'package:lantern/core/widgets/oauth_login.dart';
 import 'package:lantern/features/auth/provider/auth_notifier.dart';
 import 'package:lantern/features/home/provider/app_setting_notifier.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
+import 'package:lantern/features/plans/checkout_funnel.dart';
 
 import '../../core/common/common.dart';
 import '../../core/utils/deeplink_utils.dart';
@@ -107,7 +108,7 @@ class SignInEmail extends HookConsumerWidget {
                 boldTexts: 'create_an_account'.i18n,
                 boldUnderline: true,
                 boldOnPressed: () {
-                  appRouter.push(Plans());
+                  openPlans('sign_in');
                 },
               ),
             ],

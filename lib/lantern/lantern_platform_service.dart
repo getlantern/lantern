@@ -232,6 +232,23 @@ class LanternPlatformService implements LanternCoreService {
   }
 
   @override
+  Future<Either<Failure, Unit>> recordAppEvent(
+    String name,
+    Map<String, String> attributes,
+  ) async {
+    try {
+      await _methodChannel.invokeMethod('recordAppEvent', {
+        'name': name,
+        'attributes': jsonEncode(attributes),
+      });
+      return Right(unit);
+    } catch (e) {
+      appLogger.warning('Error recording app event $name: $e');
+      return Left(e.toFailure());
+    }
+  }
+
+  @override
   Future<Either<Failure, Unit>> setRoutingMode(bool mode) async {
     try {
       final _ = await _methodChannel.invokeMethod('setRoutingMode', mode);
