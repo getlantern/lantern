@@ -666,5 +666,19 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
         self.assertIn("needs.verify-update-service.result == 'success'", notify["if"])
 
 
+    def test_gitlab_upload_runs_for_verified_production_and_beta(self) -> None:
+        # A skipped job fails silently. Beta and partial builds skip ancestors,
+        # so without always() the upload would never run for them.
+        job = self.jobs["upload-gitlab"]
+        self.assertIn("release-finalize", job["needs"])
+        for condition in (
+            "always() && !cancelled()",
+            "needs.release-finalize.result == 'success'",
+            "needs.release-finalize.outputs.published == 'true'",
+            "needs.set-metadata.outputs.build_type == 'production'",
+            "needs.set-metadata.outputs.build_type == 'beta'",
+        ):
+            self.assertIn(condition, job["if"])
+
 if __name__ == "__main__":
     unittest.main()
