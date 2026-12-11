@@ -70,9 +70,19 @@ typedef StorePrice = ({
   List<StorePricingPhase> offerPhases,
 });
 
+/// A plan paid in [payments] monthly installments over a commitment. Apple
+/// sells it per storefront, on iOS 26.4+.
+typedef StoreCommitment = ({
+  String monthly,
+  double monthlyAmount,
+  String total,
+  int payments,
+});
+
 typedef _StoreCatalog = ({
   List<ProductDetails> products,
   Map<String, StorePrice> prices,
+  Map<String, StoreCommitment> commitments,
 });
 
 class AppPurchase {
@@ -127,6 +137,10 @@ class AppPurchase {
 
   /// Charge price per plan family ("1y", "1m"), resolved once per SKU fetch.
   final Map<String, StorePrice> _storePrices = <String, StorePrice>{};
+
+  /// Commitment billing per plan family, only where the storefront sells it.
+  final Map<String, StoreCommitment> _storeCommitments =
+      <String, StoreCommitment>{};
 
   /// Bumped whenever [storePriceFor] results change, so price labels rebuild
   /// even when the fetch outlives the caller's timeout.
@@ -276,6 +290,9 @@ class AppPurchase {
       _storePrices
         ..clear()
         ..addAll(catalog.prices);
+      _storeCommitments
+        ..clear()
+        ..addAll(catalog.commitments);
       _productsLoaded.value = true;
       _storePricesVersion.value++;
       completer.complete();
@@ -337,7 +354,14 @@ class AppPurchase {
           if (includeOffers && !needed.every((f) => _isDiscounted(prices[f]))) {
             throw StateError('Store did not confirm a discount on every plan');
           }
-          return (products: products, prices: prices);
+          return (
+            products: products,
+            prices: prices,
+            // Affiliate SKUs are separate products without a commitment plan.
+            commitments: includeOffers
+                ? const <String, StoreCommitment>{}
+                : _commitmentsFor(products),
+          );
         }
       } on StateError {
         rethrow;
@@ -389,9 +413,39 @@ class AppPurchase {
       (price.offerPhases.isNotEmpty || price.amount < price.regularAmount);
 
   void _clearStorePrices() {
-    if (_storePrices.isEmpty) return;
+    if (_storePrices.isEmpty && _storeCommitments.isEmpty) return;
     _storePrices.clear();
+    _storeCommitments.clear();
     _storePricesVersion.value++;
+  }
+
+  /// Reads each SKU's monthly commitment billing plan, keyed by plan family.
+  /// Skips terms that don't divide into whole monthly payments.
+  static Map<String, StoreCommitment> _commitmentsFor(
+    List<ProductDetails> products,
+  ) {
+    final commitments = <String, StoreCommitment>{};
+    for (final product in products) {
+      if (product is! AppStoreProduct2Details) continue;
+      final terms = product.sk2Product.subscription?.pricingTerms
+          ?.where((t) => t.billingPlanType == SK2BillingPlanType.monthly)
+          .firstOrNull;
+      final commitment = terms?.commitmentInfo;
+      if (terms == null || commitment == null) continue;
+      final billing = storePeriodMonths(_storeKitPeriod(terms.billingPeriod));
+      final total = storePeriodMonths(_storeKitPeriod(commitment.period));
+      if (billing != 1 || total == null || total <= 1) continue;
+      commitments.putIfAbsent(
+        _planPrefix(product.id),
+        () => (
+          monthly: terms.billingDisplayPrice,
+          monthlyAmount: terms.billingPrice,
+          total: commitment.displayPrice,
+          payments: total,
+        ),
+      );
+    }
+    return commitments;
   }
 
   /// Months a plan family's regular price covers, from its id ("1y_sub" → 12).
@@ -533,6 +587,11 @@ class AppPurchase {
     );
   }
 
+  /// The commitment billing plan for [planId]'s plan family, or null where
+  /// this storefront or OS doesn't sell one.
+  StoreCommitment? storeCommitmentFor(String planId) =>
+      _storeCommitments[_planPrefix(planId)];
+
   /// The charge price for [planId]'s plan family, or null if not loaded.
   StorePrice? storePriceFor(String planId) => _storePrices[_planPrefix(planId)];
 
@@ -562,6 +621,7 @@ class AppPurchase {
     required PaymentSuccessCallback onSuccess,
     required void Function(String error) onError,
     String couponCode = '',
+    bool commitment = false,
   }) async {
     if (!_preparePurchaseStream()) {
       onError(
@@ -599,6 +659,16 @@ class AppPurchase {
       purchaseParam = GooglePlayPurchaseParam(
         productDetails: product,
         offerToken: product.offerToken,
+      );
+    } else if (commitment) {
+      // The catalog can change between showing the card and the tap.
+      if (storeCommitmentFor(plan) == null) {
+        _session.onError?.call("This plan is no longer available.");
+        return;
+      }
+      purchaseParam = Sk2PurchaseParam(
+        productDetails: product,
+        billingPlanType: SK2BillingPlanType.monthly,
       );
     } else {
       purchaseParam = PurchaseParam(productDetails: product);

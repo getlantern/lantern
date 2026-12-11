@@ -28,6 +28,7 @@ class PaymentNotifier extends _$PaymentNotifier {
     required PaymentSuccessCallback onSuccess,
     required PaymentErrorCallback onError,
     String couponCode = '',
+    bool commitment = false,
   }) async {
     return ref
         .read(lanternServiceProvider)
@@ -36,6 +37,7 @@ class PaymentNotifier extends _$PaymentNotifier {
           onSuccess: onSuccess,
           onError: onError,
           couponCode: couponCode,
+          commitment: commitment,
         );
   }
 

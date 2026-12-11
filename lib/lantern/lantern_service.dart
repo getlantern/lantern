@@ -259,6 +259,7 @@ class LanternService implements LanternCoreService {
     required PaymentSuccessCallback onSuccess,
     required PaymentErrorCallback onError,
     String couponCode = '',
+    bool commitment = false,
   }) {
     if (PlatformUtils.isFFISupported) {
       throw UnimplementedError();
@@ -268,6 +269,7 @@ class LanternService implements LanternCoreService {
       onSuccess: onSuccess,
       onError: onError,
       couponCode: couponCode,
+      commitment: commitment,
     );
   }
 
