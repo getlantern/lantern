@@ -25,6 +25,7 @@ Censorship circumvention tool available for free download on any operating syste
    - [Integration Tests](#72-integration-tests)
    - [Linux VPN Smoke Test](#73-linux-vpn-smoke-test)
    - [macOS App Split-Tunneling Smoke Test](#74-macos-app-split-tunneling-smoke-test)
+   - [Android Battery Assessment](#75-android-battery-assessment)
 8. [Release & Publishing](#8-release--publishing)
    - [Tag format](#tag-format)
    - [How to release](#how-to-release)
@@ -538,6 +539,28 @@ stay on the VPN while `/usr/bin/curl` is excluded. Settings are restored and the
 VPN is stopped afterward.
 
 It requires access to `api.ipify.org`.
+
+### 7.5 Android Battery Assessment
+
+`tools/androidbatt` measures what the Android app costs in battery while it
+sits connected and idle on LTE, on a physical phone over USB. It builds the
+APK from this checkout, optionally with a local radiance checkout, installs
+it, runs one screen-off window (60 minutes by default) and analyses the
+result.
+
+With the phone connected, Wi-Fi off, on LTE and signed in to Lantern, from the
+repo root:
+
+```bash
+make androidbatt                       # radiance as pinned in go.mod
+make androidbatt radiance=../radiance  # a local radiance checkout
+make androidbatt minutes=30            # a shorter window
+```
+
+A full build needs `app.env` (see [Getting Started](#3-getting-started)).
+Results go to `bin/androidbatt-runs/`. See
+[tools/androidbatt/README.md](tools/androidbatt/README.md) for setup, the other
+options, what each metric means and how to compare runs.
 
 ---
 

@@ -1,0 +1,7 @@
+--------- beginning of main
+01-01 00:00:01.000 42 54 I GoLog : time="2026-01-01 03:30:01.000 UTC" level=INFO msg="Synthetic"
+01-01 00:00:02.000 99 99 I chatty : identical 3 lines
+01-01 00:00:03.000 42 54 I chatty : identical 7 lines
+01-01 00:00:04.000 10 10 W logd : dropped 5 lines from pid 42
+--------- beginning of main
+01-01 00:00:05.000 42 54 I Other : Synthetic

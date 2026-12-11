@@ -1,0 +1,13 @@
+12-31 23:59:20.000 42 54 I GoLog : time="2026-01-01 03:29:20.000 UTC" msg="outbound connection to [before.example]:443"
+12-31 23:59:30.000 42 54 I GoLog : time="2026-01-01 03:29:30.000 UTC" msg="Fetching config"
+12-31 23:59:59.000 42 54 I GoLog : time="2026-01-01 03:29:59.000 UTC" msg="outbound connection to [carry.example]:443"
+01-01 00:00:00.000 42 54 I GoLog : time="2026-01-01 03:30:00.000 UTC" msg="Fetching config"
+01-01 00:00:02.000 43 54 I GoLog : time="2026-01-01 03:30:02.000 UTC" msg="outbound connection to [during.example]:443"
+01-01 00:00:03.000 99 54 I GoLog : time="2026-01-01 03:30:03.000 UTC" msg="outbound connection to api.iantem.io:80"
+01-01 00:00:04.000 99 54 I GoLog : time="2026-01-01 03:30:04.000 UTC" msg="Fetching config"
+01-01 00:00:05.000 99 54 I GoLog : time="2026-01-01 03:30:05.000 UTC" msg="inbound connection to 192.0.2.1:443" tag=inbound/tun[test] id=1
+01-01 00:00:06.000 99 54 I GoLog : time="2026-01-01 03:30:06.000 UTC" msg="outbound connection to 192.0.2.1:443" tag=outbound/test[foreign.example] id=1
+01-01 00:00:07.000 99 54 I GoLog : time="2026-01-01 03:30:07.000 UTC" msg="test transport created"
+01-01 00:00:08.000 43 54 I GoLog : time="2026-01-01 03:30:08.000 UTC" msg="test transport created"
+01-01 00:00:20.000 42 54 I GoLog : time="2026-01-01 03:30:20.000 UTC" msg="Fetching config"
+01-01 00:00:43.000 42 54 I GoLog : time="2026-01-01 03:30:43.000 UTC" msg="outbound connection to [after.example]:443"
