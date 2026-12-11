@@ -405,40 +405,15 @@ class ChoosePaymentMethod extends HookConsumerWidget {
           // Let the loading dialog finish dismissing before opening the webview.
           await Future.delayed(const Duration(milliseconds: 300));
           if (!context.mounted) return;
-          ref.read(paymentSessionProvider.notifier).markRedirectInitiated();
-          var opened = false;
-          try {
-            final openedAt = DateTime.now();
-            final purchaseResult = await UrlUtils.openWebview<bool>(
-              normalizedStripeUrl,
-              title: 'stripe_payment'.i18n,
-              observer: checkoutObserver,
-              throwOnError: true,
-            );
-            opened = true;
-            final timeOpen = PlatformUtils.isLinux
-                ? null
-                : checkoutDurationBucket(DateTime.now().difference(openedAt));
-            if (!context.mounted) return;
-            // A closed webview can still have a completed payment behind it.
-            await _onPurchaseResult(
-              purchaseResult,
-              context,
-              ref,
-              checkout: checkout,
-              expirationBefore: userBefore.expiration,
-              subscriptionBefore: userBefore.subscriptionData.subscriptionID,
-              timeOpen: timeOpen,
-            );
-          } catch (_) {
-            checkout.failed(
-              opened ? 'confirmation_error' : 'webview_error',
-              stage: 'redirect',
-            );
-            if (!context.mounted) return;
-            ref.read(paymentSessionProvider.notifier).clearRedirect();
-            rethrow;
-          }
+          await _openPaymentRedirect(
+            context,
+            ref,
+            normalizedStripeUrl,
+            checkout: checkout,
+            expirationBefore: userBefore.expiration,
+            subscriptionBefore: userBefore.subscriptionData.subscriptionID,
+            title: 'stripe_payment'.i18n,
+          );
         },
       );
     } catch (e) {
@@ -497,36 +472,16 @@ class ChoosePaymentMethod extends HookConsumerWidget {
             return;
           }
 
-          ref.read(paymentSessionProvider.notifier).markRedirectInitiated();
-          var opened = false;
           try {
-            final openedAt = DateTime.now();
-            final purchaseResult = await UrlUtils.openWebview<bool>(
-              normalizedUrl,
-              observer: checkoutObserver,
-              throwOnError: true,
-            );
-            opened = true;
-            final timeOpen = PlatformUtils.isLinux
-                ? null
-                : checkoutDurationBucket(DateTime.now().difference(openedAt));
-            if (!context.mounted) return;
-            // Alipay/WeChat may finish in their own app, without a webview redirect.
-            await _onPurchaseResult(
-              purchaseResult,
+            await _openPaymentRedirect(
               context,
               ref,
+              normalizedUrl,
               checkout: checkout,
               expirationBefore: userBefore.expiration,
-              timeOpen: timeOpen,
             );
           } catch (e) {
-            checkout.failed(
-              opened ? 'confirmation_error' : 'webview_error',
-              stage: 'redirect',
-            );
             if (!context.mounted) return;
-            ref.read(paymentSessionProvider.notifier).clearRedirect();
             appLogger.error('Error opening payment redirect URL: $e');
             context.showSnackBar('it_looks_like_something_went_wrong'.i18n);
           }
@@ -534,6 +489,50 @@ class ChoosePaymentMethod extends HookConsumerWidget {
       );
     } finally {
       if (context.mounted) finishPaymentRedirect(paymentRedirectInFlight);
+    }
+  }
+
+  Future<void> _openPaymentRedirect(
+    BuildContext context,
+    WidgetRef ref,
+    String url, {
+    required _PaymentAttempt checkout,
+    required int expirationBefore,
+    String? subscriptionBefore,
+    String? title,
+  }) async {
+    ref.read(paymentSessionProvider.notifier).markRedirectInitiated();
+    final elapsed = Stopwatch()..start();
+    var opened = false;
+    try {
+      final result = await UrlUtils.openWebview<bool>(
+        url,
+        title: title,
+        observer: checkoutObserver,
+        throwOnError: true,
+      );
+      opened = true;
+      if (!context.mounted) return;
+      // Closing the webview can still leave a completed payment to confirm.
+      await _onPurchaseResult(
+        result,
+        context,
+        ref,
+        checkout: checkout,
+        expirationBefore: expirationBefore,
+        subscriptionBefore: subscriptionBefore,
+        timeOpen: PlatformUtils.isLinux
+            ? null
+            : checkoutDurationBucket(elapsed.elapsed),
+      );
+    } catch (_) {
+      checkout.failed(
+        opened ? 'confirmation_error' : 'webview_error',
+        stage: 'redirect',
+      );
+      if (!context.mounted) return;
+      ref.read(paymentSessionProvider.notifier).clearRedirect();
+      rethrow;
     }
   }
 
