@@ -30,23 +30,20 @@ class LogsPath extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      mainAxisAlignment: MainAxisAlignment.center,
+    return Wrap(
+      spacing: 4,
+      runSpacing: 4,
       children: [
         ...logoPaths.map<Widget>((p) {
           final asset = bundledPaymentIcon(p);
-          return Padding(
-            padding: const EdgeInsets.only(right: 4),
-            child: asset != null
-                ? SvgPicture.asset(asset, height: 30)
-                : SvgPicture.network(
-                    p,
-                    height: 30,
-                    placeholderBuilder: (_) => _iconSpace,
-                    errorBuilder: (_, _, _) => _iconSpace,
-                  ),
-          );
+          return asset != null
+              ? SvgPicture.asset(asset, height: 30)
+              : SvgPicture.network(
+                  p,
+                  height: 30,
+                  placeholderBuilder: (_) => _iconSpace,
+                  errorBuilder: (_, _, _) => _iconSpace,
+                );
         }),
       ],
     );

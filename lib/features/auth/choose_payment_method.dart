@@ -774,11 +774,14 @@ class PaymentCheckoutMethods extends HookConsumerWidget {
               horizontal: defaultSize,
               vertical: defaultSize,
             ),
-            title: Row(
+            title: Wrap(
+              spacing: defaultSize,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(method.label, style: theme.titleMedium),
-                SizedBox(width: defaultSize),
-                LogsPath(logoPaths: method.providers.icons),
+                if (method.providers.icons.isNotEmpty)
+                  LogsPath(logoPaths: method.providers.icons),
               ],
             ),
             children: [
