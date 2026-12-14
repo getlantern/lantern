@@ -7,7 +7,6 @@ import 'package:lantern/core/models/referral_attach_response.dart';
 import 'package:lantern/core/services/app_purchase.dart';
 import 'package:lantern/core/services/injection_container.dart' show sl;
 import 'package:lantern/core/utils/screen_utils.dart';
-import 'package:lantern/core/telemetry/telemetry.dart';
 import 'package:lantern/features/plans/plan_item.dart';
 import 'package:lantern/features/plans/provider/plans_notifier.dart';
 import 'package:lantern/features/plans/provider/referral_notifier.dart';
@@ -54,14 +53,6 @@ class PlansListView extends HookConsumerWidget {
       ref.read(plansProvider.notifier).setSelectedPlan(selectedPlan);
       return null;
     }, [data, selectedId.value]);
-    useEffect(() {
-      final currencies = defaultPlan.price.keys;
-      trackEvent(CheckoutEvent.plansViewed, {
-        'plans': data.plans.length,
-        'currency': currencies.isEmpty ? null : currencies.first,
-      });
-      return null;
-    }, [data.plans.map((p) => '${p.id}:${p.price.keys.join('+')}').join(',')]);
     // With a commitment card, every card says how it bills.
     final sellsCommitment = data.plans.any(
       (plan) => purchases.storeCommitmentFor(plan.id) != null,

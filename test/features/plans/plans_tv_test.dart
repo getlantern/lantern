@@ -16,6 +16,7 @@ import 'package:lantern/features/plans/plan_item.dart';
 import 'package:lantern/features/plans/plans.dart' as plans_screen;
 import 'package:lantern/features/plans/provider/plans_notifier.dart';
 import 'package:lantern/features/plans/provider/referral_notifier.dart';
+import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
 import 'package:loader_overlay/loader_overlay.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -155,6 +156,7 @@ void main() {
             plansProvider.overrideWith(() => plans),
           countryCodeProvider.overrideWith(_Country.new),
           referralProvider.overrideWith(_Referral.new),
+          vpnProvider.overrideWithValue(VPNStatus.disconnected),
         ],
         child: ScreenUtilInit(
           // A TV lays out 1:1 (designSizeFor); the reference size scales

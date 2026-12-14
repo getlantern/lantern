@@ -1,6 +1,6 @@
-import 'package:lantern/core/common/common.dart' show UrlUtils, appRouter;
+import 'package:lantern/core/common/common.dart' show UrlUtils;
 import 'package:lantern/core/models/user_message.dart';
-import 'package:lantern/core/router/router.gr.dart';
+import 'package:lantern/features/plans/checkout_funnel.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 typedef OpenUserMessageURL = Future<void> Function(Uri uri);
@@ -20,7 +20,7 @@ class UserMessageActionDispatcher {
         await launchUrl(uri, mode: LaunchMode.externalApplication);
       },
       openPlans: () async {
-        await appRouter.push(Plans());
+        await openPlans('user_message');
       },
     );
   }

@@ -20,6 +20,7 @@ import 'package:lantern/lantern/lantern_ffi_service.dart';
 import 'package:lantern/lantern/lantern_platform_service.dart';
 import 'package:lantern/features/report_issue/models/report_issue_attachment.dart';
 import 'package:lantern/core/models/user.dart';
+import 'package:lantern/core/models/device_limit_authorization.dart';
 import 'package:lantern/core/models/user_message.dart';
 
 import '../core/common/common.dart' hide DeveloperMode;
@@ -218,6 +219,17 @@ class LanternService implements LanternCoreService {
       return _ffiService.updateTelemetryEvents(consent);
     }
     return _platformService.updateTelemetryEvents(consent);
+  }
+
+  @override
+  Future<Either<Failure, Unit>> recordAppEvent(
+    String name,
+    Map<String, String> attributes,
+  ) {
+    if (PlatformUtils.isFFISupported) {
+      return _ffiService.recordAppEvent(name, attributes);
+    }
+    return _platformService.recordAppEvent(name, attributes);
   }
 
   @override
@@ -832,6 +844,15 @@ class LanternService implements LanternCoreService {
     }
     return _platformService.deviceRemove(deviceId: deviceId);
   }
+
+  @override
+  Future<Either<Failure, String>> removeDeviceForLogin({
+    required String deviceId,
+    required DeviceLimitAuthorization authorization,
+  }) => _core.removeDeviceForLogin(
+    deviceId: deviceId,
+    authorization: authorization,
+  );
 
   @override
   Future<Either<Failure, String>> completeChangeEmail({

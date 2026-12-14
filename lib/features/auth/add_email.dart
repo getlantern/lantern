@@ -10,6 +10,8 @@ import 'package:lantern/core/widgets/oauth_login.dart';
 import 'package:lantern/features/auth/provider/auth_notifier.dart';
 import 'package:lantern/features/home/provider/app_setting_notifier.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
+import 'package:lantern/core/telemetry/telemetry.dart';
+import 'package:lantern/features/plans/checkout_funnel.dart';
 
 @RoutePage(name: 'AddEmail')
 class AddEmail extends StatefulHookConsumerWidget {
@@ -36,6 +38,18 @@ class AddEmail extends StatefulHookConsumerWidget {
 class _AddEmailState extends ConsumerState<AddEmail> {
   final _formKey = GlobalKey<FormState>();
   TextTheme? textTheme;
+
+  @override
+  void initState() {
+    super.initState();
+    CheckoutFunnel.reached('email');
+  }
+
+  /// Reports the email step, only while a checkout is open.
+  void _trackEmailSubmitted([String? reason]) {
+    if (!CheckoutFunnel.active) return;
+    Telemetry.track(CheckoutEvent.emailSubmitted, {'reason': reason});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -286,6 +300,7 @@ class _AddEmailState extends ConsumerState<AddEmail> {
       (failure) {
         context.hideLoadingDialog();
         if (failure.localizedErrorMessage == 'signup_error_user_exists'.i18n) {
+          _trackEmailSubmitted('user_exists');
           AppDialog.customDialog(
             context: context,
             content: Column(
@@ -324,6 +339,7 @@ class _AddEmailState extends ConsumerState<AddEmail> {
           );
           return;
         }
+        _trackEmailSubmitted('signup_error');
         AppDialog.errorDialog(
           context: context,
           title: 'error'.i18n,
@@ -349,10 +365,12 @@ class _AddEmailState extends ConsumerState<AddEmail> {
         .startRecoveryByEmail(email);
     result.fold(
       (failure) {
+        _trackEmailSubmitted('send_code_error');
         context.hideLoadingDialog();
         context.showSnackBar(failure.localizedErrorMessage);
       },
       (_) {
+        _trackEmailSubmitted();
         context.hideLoadingDialog();
         navigateRoute(SignUpMethodType.email, email, tempPassword);
       },
