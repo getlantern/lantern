@@ -778,7 +778,14 @@ class PaymentCheckoutMethods extends HookConsumerWidget {
               children: [
                 Text(method.label, style: theme.titleMedium),
                 SizedBox(width: defaultSize),
-                LogsPath(logoPaths: method.providers.icons),
+                // Scale logos down on narrow tiles instead of overflowing.
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: LogsPath(logoPaths: method.providers.icons),
+                  ),
+                ),
               ],
             ),
             children: [
