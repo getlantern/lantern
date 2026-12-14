@@ -222,6 +222,17 @@ class LanternService implements LanternCoreService {
   }
 
   @override
+  Future<Either<Failure, Unit>> recordAppEvent(
+    String name,
+    Map<String, String> attributes,
+  ) {
+    if (PlatformUtils.isFFISupported) {
+      return _ffiService.recordAppEvent(name, attributes);
+    }
+    return _platformService.recordAppEvent(name, attributes);
+  }
+
+  @override
   Future<Either<Failure, Unit>> setRoutingMode(bool mode) {
     if (PlatformUtils.isFFISupported) {
       return _ffiService.setRoutingMode(mode);

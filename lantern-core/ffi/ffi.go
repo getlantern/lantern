@@ -168,6 +168,24 @@ func updateTelemetryConsent(consent C.int) *C.char {
 	})
 }
 
+// recordAppEvent reports an anonymous UI funnel event.
+//
+//export recordAppEvent
+func recordAppEvent(_name, _attributesJSON *C.char) *C.char {
+	name := C.GoString(_name)
+	attributesJSON := C.GoString(_attributesJSON)
+	return runOnGoStack(func() *C.char {
+		c, errStr := requireCore()
+		if errStr != nil {
+			return errStr
+		}
+		if err := c.RecordAppEvent(name, attributesJSON); err != nil {
+			return SendError(err)
+		}
+		return C.CString("ok")
+	})
+}
+
 //export isTelemetryEnabled
 func isTelemetryEnabled() C.int {
 	c, _ := requireCore()

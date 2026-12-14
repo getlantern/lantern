@@ -128,6 +128,13 @@ func UpdateTelemetryConsent(consent bool) error {
 	})
 }
 
+// RecordAppEvent reports an anonymous UI funnel event. attributesJSON is a JSON object of strings.
+func RecordAppEvent(name, attributesJSON string) error {
+	return withCore(func(c lanterncore.Core) error {
+		return c.RecordAppEvent(name, attributesJSON)
+	})
+}
+
 func IsTelemetryEnabled() bool {
 	ok, err := withCoreR(func(c lanterncore.Core) (bool, error) {
 		return c.IsTelemetryEnabled(), nil

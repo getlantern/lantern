@@ -18,12 +18,14 @@ import 'package:lantern/core/widgets/loading_indicator.dart';
 import 'package:lantern/features/home/provider/app_setting_notifier.dart';
 import 'package:lantern/features/home/provider/country_code_notifier.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
+import 'package:lantern/features/plans/checkout_funnel.dart';
 import 'package:lantern/features/plans/feature_list.dart';
 import 'package:lantern/features/plans/plans_list.dart';
 import 'package:lantern/features/plans/provider/payment_notifier.dart';
 import 'package:lantern/features/plans/provider/plans_notifier.dart';
 import 'package:lantern/features/plans/provider/referral_notifier.dart';
 import 'package:lantern/features/plans/restore_purchase_mixin.dart';
+import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
 
 import '../../core/models/plan_data.dart';
 import '../../core/models/referral_attach_response.dart';
@@ -73,12 +75,30 @@ class _PlansState extends ConsumerState<Plans>
     _tvRetryFocus.dispose();
     _tvPromoFocus.dispose();
     _tvLicenseFocus.dispose();
+    CheckoutFunnel.closed();
     super.dispose();
   }
 
   @override
   void initState() {
     super.initState();
+    CheckoutFunnel.opened(ref);
+    // Kept current, so each event says whether the VPN was on at the time.
+    ref.listenManual(
+      vpnProvider,
+      (_, status) => CheckoutFunnel.remember({'vpn.state': status.name}),
+      fireImmediately: true,
+    );
+    if (AppBuildInfo.enablePayments) {
+      ref.listenManual(plansProvider, (_, plans) {
+        if (plans.isLoading) return;
+        final reason = plans.hasError
+            ? 'fetch_error'
+            : (plans.value?.plans.isEmpty ?? false ? 'empty' : null);
+        if (reason == null) return;
+        Telemetry.track(CheckoutEvent.plansLoadFailed, {'reason': reason});
+      }, fireImmediately: true);
+    }
     final code = widget.referralCode;
     if (code != null && code.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback(
@@ -715,6 +735,15 @@ class _PlansState extends ConsumerState<Plans>
     if (!mounted) return;
 
     final failure = result.getLeft().toNullable();
+    final referral = ref.read(referralProvider);
+    if (failure == null) {
+      CheckoutFunnel.remember({'checkout.promo': referral.type.name});
+    }
+    Telemetry.track(CheckoutEvent.promoSubmitted, {
+      'accepted': failure == null,
+      if (failure == null)
+        'kind': referral.isAffiliate ? 'affiliate' : 'referral',
+    });
     if (failure != null) {
       appLogger.error('Error applying referral code: $failure');
       context.hideLoadingDialog();
@@ -744,6 +773,8 @@ class _PlansState extends ConsumerState<Plans>
     appLogger.info(
       'Get Lantern Pro button tapped with plan: ${userSelectedPlan.id}',
     );
+    CheckoutFunnel.remember({'plan': userSelectedPlan.id});
+    Telemetry.track(CheckoutEvent.planSelected, {'plan': userSelectedPlan.id});
 
     final appSetting = ref.read(appSettingProvider);
     final isPro = ref.read(isUserProProvider);
@@ -822,20 +853,34 @@ class _PlansState extends ConsumerState<Plans>
     // to the affiliate at acknowledgment. Empty when no code is applied.
     final couponCode = ref.read(referralProvider).code;
     final payments = ref.read(paymentProvider.notifier);
-    final store = Platform.isIOS ? 'app_store' : 'play_store';
-    trackEvent(CheckoutEvent.started, {'provider': store, 'plan': plan.id});
+    final store = CheckoutFunnel.storeProvider;
+    CheckoutFunnel.remember({'provider': store, 'plan': plan.id});
+    Telemetry.track(CheckoutEvent.paymentStarted, {
+      'provider': store,
+      'plan': plan.id,
+    });
     final result = await payments.startInAppPurchaseFlow(
       planId: plan.id,
       couponCode: couponCode,
       onSuccess: (purchase) {
-        trackEvent(CheckoutEvent.storePurchased, {'provider': store});
+        Telemetry.track(CheckoutEvent.storePurchaseCompleted, {
+          'provider': store,
+          'plan': plan.id,
+        });
         processPurchase(purchase, plan);
       },
       onError: (error) {
-        trackEvent(CheckoutEvent.failed, {
-          'provider': store,
-          'reason': 'store_error',
-        });
+        if (error == AppPurchase.purchaseCanceled) {
+          Telemetry.track(CheckoutEvent.paymentCancelled, {'provider': store});
+        } else {
+          Telemetry.track(CheckoutEvent.paymentFailed, {
+            'provider': store,
+            'stage': 'payment',
+            'reason': sl<AppPurchase>().acknowledgeFailed
+                ? 'acknowledge_error'
+                : 'store_error',
+          });
+        }
         ref.read(paymentSessionProvider.notifier).clearRedirect();
         if (!mounted) return;
         context.hideLoadingDialog();
@@ -844,8 +889,9 @@ class _PlansState extends ConsumerState<Plans>
       },
     );
     if (result.isLeft()) {
-      trackEvent(CheckoutEvent.failed, {
+      Telemetry.track(CheckoutEvent.paymentFailed, {
         'provider': store,
+        'stage': 'payment',
         'reason': 'start_error',
       });
     }
@@ -878,10 +924,20 @@ class _PlansState extends ConsumerState<Plans>
       /// Renewal: user is already logged in, so the back-press protection
       /// the redirect flag was guarding is no longer relevant.
       ref.read(paymentSessionProvider.notifier).clearRedirect();
-      userRenewalFlow();
+      userRenewalFlow(plan);
       return;
     }
+    // The server accepted the receipt; only the account setup is left.
+    _trackStoreCompleted(plan, confirmed: true);
     signUpFlow();
+  }
+
+  void _trackStoreCompleted(Plan plan, {required bool confirmed}) {
+    Telemetry.track(
+      confirmed ? CheckoutEvent.completed : CheckoutEvent.confirmationTimedOut,
+      {'provider': CheckoutFunnel.storeProvider, 'plan': plan.id},
+    );
+    if (confirmed) CheckoutFunnel.finished();
   }
 
   void signUpFlow() {
@@ -898,11 +954,12 @@ class _PlansState extends ConsumerState<Plans>
     appRouter.push(AddEmail(authFlow: AuthFlow.signUp));
   }
 
-  Future<void> userRenewalFlow() async {
+  Future<void> userRenewalFlow(Plan plan) async {
     appLogger.info('Purchase successful, verifying account status with server');
     context.showLoadingDialog();
     appLogger.debug("Checking user account status");
     final isPro = await checkUserAccountStatus(ref, context);
+    _trackStoreCompleted(plan, confirmed: isPro);
     context.hideLoadingDialog();
     if (isPro) {
       appLogger.debug("User is Pro, showing Lantern Pro dialog");

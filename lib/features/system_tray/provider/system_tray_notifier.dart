@@ -14,6 +14,7 @@ import 'package:lantern/features/action_mode/provider/share_notifier.dart';
 import 'package:lantern/features/home/provider/app_setting_notifier.dart';
 import 'package:lantern/features/home/provider/feature_flag_notifier.dart';
 import 'package:lantern/features/home/provider/radiance_settings_providers.dart';
+import 'package:lantern/features/plans/checkout_funnel.dart';
 import 'package:lantern/features/vpn/provider/available_servers_notifier.dart';
 import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
 import 'package:lantern/features/window/provider/window_notifier.dart';
@@ -502,7 +503,7 @@ class SystemTrayNotifier extends _$SystemTrayNotifier {
           label: 'upgrade_to_pro'.i18n,
           onClick: () {
             ref.read(windowProvider.notifier).open(focus: true);
-            appRouter.push(Plans());
+            openPlans('system_tray');
           },
         ),
       const TrayEntry.separator(),

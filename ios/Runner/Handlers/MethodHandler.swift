@@ -325,6 +325,12 @@ class MethodHandler {
           return
         }
         self.updateTelemetryEvents(consent: consent, result: result)
+      case "recordAppEvent":
+        let data = call.arguments as? [String: Any]
+        self.recordAppEvent(
+          name: data?["name"] as? String ?? "",
+          attributes: data?["attributes"] as? String ?? "",
+          result: result)
       case "setRoutingMode":
         guard let mode: Bool = self.decodeValue(from: call.arguments, result: result) else {
           return
@@ -1566,6 +1572,18 @@ class MethodHandler {
         return
       }
       await MainActor.run { result("ok") }
+    }
+  }
+
+  func recordAppEvent(name: String, attributes: String, result: @escaping FlutterResult) {
+    Task {
+      var error: NSError?
+      MobileRecordAppEvent(name, attributes, &error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "RECORD_APP_EVENT_ERROR")
+        return
+      }
+      await self.replyOK(result)
     }
   }
 

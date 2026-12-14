@@ -81,6 +81,12 @@ abstract class LanternCoreService {
 
   Future<Either<Failure, Unit>> updateTelemetryEvents(bool consent);
 
+  /// Reports an anonymous UI funnel event to radiance.
+  Future<Either<Failure, Unit>> recordAppEvent(
+    String name,
+    Map<String, String> attributes,
+  );
+
   Future<Either<Failure, Unit>> setRoutingMode(bool mode);
 
   //VPN Methods
