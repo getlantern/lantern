@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart' show AppTheme, AuthFlow;
 import 'package:lantern/core/models/user.dart';
+import 'package:lantern/core/telemetry/telemetry_events.dart';
 import 'package:lantern/features/auth/choose_payment_method.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
 
@@ -19,6 +20,24 @@ class _PendingHomeNotifier extends HomeNotifier {
 }
 
 void main() {
+  test('web checkout reports only an observed outcome', () {
+    CheckoutEvent? outcome({
+      bool paid = false,
+      bool redirect = false,
+      bool observed = true,
+    }) => checkoutConfirmationEvent(
+      confirmed: paid,
+      unconfirmedClose: !redirect,
+      observesWindowClose: observed,
+    );
+
+    expect(outcome(paid: true), CheckoutEvent.completed);
+    expect(outcome(paid: true, observed: false), CheckoutEvent.completed);
+    expect(outcome(redirect: true), CheckoutEvent.confirmationTimedOut);
+    expect(outcome(), CheckoutEvent.paymentCancelled);
+    expect(outcome(observed: false), isNull);
+  });
+
   // Create each completer inside testWidgets so pump() can flush its callbacks.
   late Completer<UserResponseModel> account;
   late ProviderContainer container;

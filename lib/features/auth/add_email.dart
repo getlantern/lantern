@@ -38,17 +38,21 @@ class AddEmail extends StatefulHookConsumerWidget {
 class _AddEmailState extends ConsumerState<AddEmail> {
   final _formKey = GlobalKey<FormState>();
   TextTheme? textTheme;
+  CheckoutVisit? _checkoutVisit;
 
   @override
   void initState() {
     super.initState();
-    CheckoutFunnel.reached('email');
+    if (widget.authFlow == AuthFlow.signUp ||
+        widget.authFlow == AuthFlow.renewSubscription) {
+      _checkoutVisit = CheckoutFunnel.current;
+      _checkoutVisit?.reached('email');
+    }
   }
 
   /// Reports the email step, only while a checkout is open.
   void _trackEmailSubmitted([String? reason]) {
-    if (!CheckoutFunnel.active) return;
-    Telemetry.track(CheckoutEvent.emailSubmitted, {'reason': reason});
+    _checkoutVisit?.track(CheckoutEvent.emailSubmitted, {'reason': reason});
   }
 
   @override

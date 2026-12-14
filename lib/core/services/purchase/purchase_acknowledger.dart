@@ -62,6 +62,9 @@ class PurchaseAcknowledger {
        // the schedule keeps the deliberate 5s→…→5min progression and no more.
        _maxRetries = maxRetries ?? retryDelays.length;
 
+  static const retryMessage =
+      'Purchase verification failed. We will retry in the background.';
+
   static const List<Duration> defaultRetryDelays = <Duration>[
     Duration(seconds: 5),
     Duration(seconds: 15),
@@ -224,9 +227,7 @@ class PurchaseAcknowledger {
     }
 
     if (!isRetry) {
-      onError?.call(
-        'Purchase verification failed. We will retry in the background.',
-      );
+      onError?.call(retryMessage);
     }
     _scheduleRetry(purchase);
   }

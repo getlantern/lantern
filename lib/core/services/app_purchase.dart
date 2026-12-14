@@ -78,9 +78,9 @@ typedef _StoreCatalog = ({
 class AppPurchase {
   /// The error reported when the store sheet is dismissed.
   static const purchaseCanceled = 'Purchase canceled';
-
-  /// True when the last purchase error was our server not accepting the receipt.
-  bool acknowledgeFailed = false;
+  static const purchasePending =
+      'Purchase is pending. You will be notified when it completes.';
+  static const verificationPending = PurchaseAcknowledger.retryMessage;
 
   /// Tests can supply their own store, storage, and billing policy.
   AppPurchase({
@@ -569,7 +569,6 @@ class AppPurchase {
     required void Function(String error) onError,
     String couponCode = '',
   }) async {
-    acknowledgeFailed = false;
     if (!_preparePurchaseStream()) {
       onError(
         "Unable to access in-app purchases. Check your network and try again.",
@@ -837,9 +836,7 @@ class AppPurchase {
     // Deferred payment method (e.g. on Android): the purchase completes
     // asynchronously when the payment is confirmed; just inform the user.
     appLogger.info('[AppPurchase] Purchase is pending: ${purchase.productID}');
-    _session.onError?.call(
-      'Purchase is pending. You will be notified when it completes.',
-    );
+    _session.onError?.call(purchasePending);
   }
 
   /// Handles a `purchased`/`restored` receipt: during an explicit restore just
@@ -893,7 +890,6 @@ class AppPurchase {
   /// in-memory session, so a later background retry resolves the plan from
   /// persisted metadata and a stray success can't fire the now-stale callback.
   void _onAckError(String message) {
-    acknowledgeFailed = true;
     final onError = _session.onError;
     _session.onSuccess = null;
     _session.onError = null;

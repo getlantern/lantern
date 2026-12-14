@@ -36,10 +36,13 @@ class ConfirmEmail extends HookConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
     final isPinCodeValid = useState(false);
     final codeController = useTextEditingController();
-    useEffect(() {
-      CheckoutFunnel.reached('email_code');
-      return null;
-    }, const []);
+    final visit = useMemoized(() {
+      if (authFlow != AuthFlow.signUp &&
+          authFlow != AuthFlow.renewSubscription) {
+        return null;
+      }
+      return CheckoutFunnel.current?..reached('email_code');
+    });
 
     return PopScope(
       canPop: false,
@@ -76,7 +79,7 @@ class ConfirmEmail extends HookConsumerWidget {
               onCompleted: (String value) {
                 isPinCodeValid.value = value.length == 6;
                 appLogger.info('PIN code completed');
-                onContinueTap(context, ref, codeController.text);
+                onContinueTap(context, ref, codeController.text, visit);
               },
             ),
             SizedBox(height: defaultSize),
@@ -108,7 +111,8 @@ class ConfirmEmail extends HookConsumerWidget {
               label: 'continue'.i18n,
               enabled: isPinCodeValid.value,
               isTaller: true,
-              onPressed: () => onContinueTap(context, ref, codeController.text),
+              onPressed: () =>
+                  onContinueTap(context, ref, codeController.text, visit),
             ),
             SizedBox(height: 24),
             Center(
@@ -129,23 +133,22 @@ class ConfirmEmail extends HookConsumerWidget {
     appRouter.pop();
   }
 
-  void onContinueTap(BuildContext context, WidgetRef ref, String code) {
+  void onContinueTap(
+    BuildContext context,
+    WidgetRef ref,
+    String code,
+    CheckoutVisit? visit,
+  ) {
     switch (authFlow) {
       case AuthFlow.signUp:
-        validateCode(context, ref, code);
-        break;
       case AuthFlow.resetPassword:
-        validateCode(context, ref, code);
-        break;
       case AuthFlow.lanternProLicense:
-        validateCode(context, ref, code);
-        break;
+      case AuthFlow.renewSubscription:
+        validateCode(context, ref, code, visit);
       case AuthFlow.oauth:
         throw Exception('OAuth flow should not reach this point');
       case AuthFlow.changeEmail:
         completeChangeEmail(context, ref, code);
-      case AuthFlow.renewSubscription:
-        validateCode(context, ref, code);
     }
   }
 
@@ -185,21 +188,20 @@ class ConfirmEmail extends HookConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     String code,
+    CheckoutVisit? visit,
   ) async {
     context.showLoadingDialog();
     final result = await ref
         .read(authProvider.notifier)
         .validateRecoveryCode(email, code);
-    if (CheckoutFunnel.active) {
-      Telemetry.track(CheckoutEvent.emailVerified, {
-        'reason': result.fold(
-          (failure) => failure.localizedErrorMessage == 'invalid_code'.i18n
-              ? 'invalid_code'
-              : 'verify_error',
-          (_) => null,
-        ),
-      });
-    }
+    visit?.track(CheckoutEvent.emailVerified, {
+      'reason': result.fold(
+        (failure) => failure.localizedErrorMessage == 'invalid_code'.i18n
+            ? 'invalid_code'
+            : 'verify_error',
+        (_) => null,
+      ),
+    });
 
     result.fold(
       (failure) {
