@@ -24,10 +24,23 @@ final _product = ProductDetails(
   currencyCode: 'USD',
 );
 
-PurchaseDetails _receipt(PurchaseStatus status) =>
+final _annual = ProductDetails(
+  id: '1y_sub',
+  title: 'Annual',
+  description: '',
+  price: r'$10.00',
+  rawPrice: 10,
+  currencyCode: 'USD',
+);
+
+PurchaseDetails _receipt(
+  PurchaseStatus status, {
+  String id = 'purchase-1',
+  String? product,
+}) =>
     PurchaseDetails(
-        purchaseID: 'purchase-1',
-        productID: _product.id,
+        purchaseID: id,
+        productID: product ?? _product.id,
         transactionDate: '1000',
         status: status,
         verificationData: PurchaseVerificationData(
@@ -58,7 +71,10 @@ class _Store extends Fake implements InAppPurchase {
   @override
   Future<ProductDetailsResponse> queryProductDetails(Set<String> ids) async {
     await loadingProducts;
-    return ProductDetailsResponse(productDetails: [_product], notFoundIDs: []);
+    return ProductDetailsResponse(
+      productDetails: [_product, _annual],
+      notFoundIDs: [],
+    );
   }
 
   @override
@@ -96,6 +112,7 @@ class _Storage extends LocalStorageService {
 
 class _Backend extends Fake implements LanternPlatformService {
   final receipts = <String>[];
+  Future<Either<Failure, String>>? next;
 
   @override
   Future<Either<Failure, UserResponseModel>> fetchUserData() async => right(
@@ -114,7 +131,9 @@ class _Backend extends Fake implements LanternPlatformService {
     String couponCode = '',
   }) async {
     receipts.add('$purchaseToken:$planId:$couponCode');
-    return right('ok');
+    final response = next;
+    next = null;
+    return response ?? right('ok');
   }
 }
 
@@ -248,6 +267,129 @@ void main() {
     expect(await pending.planFor(receipt), isNull);
     expect(await pending.couponFor(receipt), isNull);
   });
+
+  testWidgets(
+    'a Play cancellation without a product ID releases the active checkout',
+    (tester) async {
+      await checkout();
+      store.updates.add([
+        _receipt(PurchaseStatus.canceled, id: '', product: ''),
+      ]);
+      await tester.pump();
+      expect(errors, [AppPurchase.purchaseCanceled]);
+      expect(await pending.planFor(_receipt(PurchaseStatus.purchased)), isNull);
+      await checkout();
+      expect(store.checkouts, 2);
+    },
+  );
+
+  testWidgets('a second start cannot displace a pending store payment', (
+    tester,
+  ) async {
+    await checkout();
+    store.updates.add([_receipt(PurchaseStatus.pending)]);
+    await tester.pump();
+    final rejected = <String>[];
+    await purchases.startSubscription(
+      plan: '1m-usd-20',
+      onSuccess: (_) => fail('wrong checkout'),
+      onError: rejected.add,
+    );
+    expect(rejected, hasLength(1));
+    expect(store.checkouts, 1);
+    final receipt = _receipt(PurchaseStatus.purchased);
+    store.updates.add([receipt]);
+    await tester.pump();
+    expect(successes, [receipt]);
+    expect(backend.receipts, ['receipt:1m-usd-10:AFF20']);
+  });
+
+  testWidgets('an unnamed Play cancellation only closes the visible sheet', (
+    tester,
+  ) async {
+    await checkout();
+    store.updates.add([_receipt(PurchaseStatus.pending)]);
+    await tester.pump();
+    final annualErrors = <String>[];
+    await purchases.startSubscription(
+      plan: '1y-usd-10',
+      onSuccess: (_) => fail('Annual checkout was cancelled'),
+      onError: annualErrors.add,
+    );
+    store.updates.add([_receipt(PurchaseStatus.canceled, id: '', product: '')]);
+    await tester.pump();
+    expect(annualErrors, [AppPurchase.purchaseCanceled]);
+
+    final receipt = _receipt(PurchaseStatus.purchased);
+    store.updates.add([receipt]);
+    await tester.pump();
+    expect(successes, [receipt]);
+    expect(errors, [AppPurchase.purchasePending]);
+    expect(backend.receipts, ['receipt:1m-usd-10:AFF20']);
+  });
+
+  test('a closed store stream releases the waiting checkout', () async {
+    await checkout();
+    await store.updates.close();
+    expect(errors, hasLength(1));
+    expect(
+      await pending.planFor(_receipt(PurchaseStatus.purchased)),
+      '1m-usd-10',
+    );
+  });
+
+  for (final retry in [false, true]) {
+    testWidgets(
+      'a late ${retry ? "retry" : "ack"} belongs to its original checkout',
+      (tester) async {
+        final first = Completer<Either<Failure, String>>();
+        backend.next = first.future;
+        await checkout();
+        final a = _receipt(PurchaseStatus.purchased);
+        store.updates.add([a]);
+        await tester.pump();
+        expect(backend.receipts, ['receipt:1m-usd-10:AFF20']);
+
+        if (retry) {
+          first.complete(
+            left(Failure(error: 'offline', localizedErrorMessage: 'offline')),
+          );
+          await tester.pump();
+          expect(errors, [AppPurchase.verificationPending]);
+        }
+
+        final second = <PurchaseDetails>[];
+        final coupon = retry ? '' : 'SECOND';
+        await purchases.startSubscription(
+          plan: '1m-usd-20',
+          couponCode: coupon,
+          onSuccess: second.add,
+          onError: fail,
+        );
+        final b = _receipt(PurchaseStatus.purchased, id: 'purchase-2');
+        store.updates.add([a]);
+        await tester.pump();
+        expect(backend.receipts, hasLength(1));
+        if (retry) {
+          await tester.pump(const Duration(seconds: 5));
+          expect(backend.receipts.last, 'receipt:1m-usd-10:AFF20');
+        } else {
+          first.complete(right('ok'));
+          await tester.pump();
+        }
+        expect(successes, [a]);
+        expect(second, isEmpty);
+        expect(await pending.planFor(b), '1m-usd-20');
+        expect(await pending.couponFor(b), retry ? null : coupon);
+        store.updates.add([b]);
+        await tester.pump();
+        expect(successes, [a]);
+        expect(second, [b]);
+        expect(backend.receipts.last, 'receipt:1m-usd-20:$coupon');
+        expect(store.completions, [a, b]);
+      },
+    );
+  }
 
   testWidgets('country update preserves an in-flight restore', (tester) async {
     final restoring = Completer<void>();

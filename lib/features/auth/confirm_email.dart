@@ -19,6 +19,7 @@ class ConfirmEmail extends HookConsumerWidget {
   /// Optional parameter for new password, used in change email flow
   final String? password;
   final AuthFlow authFlow;
+  final CheckoutVisit? checkoutVisit;
 
   /// Web-licensing key to pre-fill on the license screen.
   final String licenseKey;
@@ -28,6 +29,7 @@ class ConfirmEmail extends HookConsumerWidget {
     required this.email,
     this.password,
     this.authFlow = AuthFlow.signUp,
+    this.checkoutVisit,
     this.licenseKey = '',
   });
 
@@ -36,13 +38,10 @@ class ConfirmEmail extends HookConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
     final isPinCodeValid = useState(false);
     final codeController = useTextEditingController();
-    final visit = useMemoized(() {
-      if (authFlow != AuthFlow.signUp &&
-          authFlow != AuthFlow.renewSubscription) {
-        return null;
-      }
-      return CheckoutFunnel.current?..reached('email_code');
-    });
+    useEffect(() {
+      checkoutVisit?.reached('email_code');
+      return null;
+    }, [checkoutVisit]);
 
     return PopScope(
       canPop: false,
@@ -79,7 +78,7 @@ class ConfirmEmail extends HookConsumerWidget {
               onCompleted: (String value) {
                 isPinCodeValid.value = value.length == 6;
                 appLogger.info('PIN code completed');
-                onContinueTap(context, ref, codeController.text, visit);
+                onContinueTap(context, ref, codeController.text);
               },
             ),
             SizedBox(height: defaultSize),
@@ -111,8 +110,7 @@ class ConfirmEmail extends HookConsumerWidget {
               label: 'continue'.i18n,
               enabled: isPinCodeValid.value,
               isTaller: true,
-              onPressed: () =>
-                  onContinueTap(context, ref, codeController.text, visit),
+              onPressed: () => onContinueTap(context, ref, codeController.text),
             ),
             SizedBox(height: 24),
             Center(
@@ -133,18 +131,13 @@ class ConfirmEmail extends HookConsumerWidget {
     appRouter.pop();
   }
 
-  void onContinueTap(
-    BuildContext context,
-    WidgetRef ref,
-    String code,
-    CheckoutVisit? visit,
-  ) {
+  void onContinueTap(BuildContext context, WidgetRef ref, String code) {
     switch (authFlow) {
       case AuthFlow.signUp:
       case AuthFlow.resetPassword:
       case AuthFlow.lanternProLicense:
       case AuthFlow.renewSubscription:
-        validateCode(context, ref, code, visit);
+        validateCode(context, ref, code);
       case AuthFlow.oauth:
         throw Exception('OAuth flow should not reach this point');
       case AuthFlow.changeEmail:
@@ -188,13 +181,12 @@ class ConfirmEmail extends HookConsumerWidget {
     BuildContext context,
     WidgetRef ref,
     String code,
-    CheckoutVisit? visit,
   ) async {
     context.showLoadingDialog();
     final result = await ref
         .read(authProvider.notifier)
         .validateRecoveryCode(email, code);
-    visit?.track(CheckoutEvent.emailVerified, {
+    checkoutVisit?.track(CheckoutEvent.emailVerified, {
       'reason': result.fold(
         (failure) => failure.localizedErrorMessage == 'invalid_code'.i18n
             ? 'invalid_code'
@@ -233,7 +225,12 @@ class ConfirmEmail extends HookConsumerWidget {
         }
 
         appRouter.push(
-          ChoosePaymentMethod(email: email, authFlow: authFlow, code: code),
+          ChoosePaymentMethod(
+            email: email,
+            authFlow: authFlow,
+            code: code,
+            checkoutVisit: checkoutVisit,
+          ),
         );
         break;
       case AuthFlow.lanternProLicense:
@@ -250,7 +247,12 @@ class ConfirmEmail extends HookConsumerWidget {
       case AuthFlow.renewSubscription:
         // Set the password first, then CreatePassword reopens checkout.
         appRouter.push(
-          CreatePassword(email: email, authFlow: authFlow, code: code),
+          CreatePassword(
+            email: email,
+            authFlow: authFlow,
+            code: code,
+            checkoutVisit: checkoutVisit,
+          ),
         );
     }
   }

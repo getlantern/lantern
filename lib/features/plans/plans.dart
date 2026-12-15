@@ -25,6 +25,7 @@ import 'package:lantern/features/plans/provider/payment_notifier.dart';
 import 'package:lantern/features/plans/provider/plans_notifier.dart';
 import 'package:lantern/features/plans/provider/referral_notifier.dart';
 import 'package:lantern/features/plans/restore_purchase_mixin.dart';
+import 'package:lantern/lantern/lantern_service_notifier.dart';
 
 import '../../core/models/plan_data.dart';
 import '../../core/models/referral_attach_response.dart';
@@ -50,6 +51,7 @@ class _PlansState extends ConsumerState<Plans>
     with RestorePurchaseMixin<Plans> {
   late TextTheme textTheme;
   late final CheckoutVisit _checkoutVisit;
+  CheckoutPayment? _storePayment;
 
   @override
   CheckoutVisit get restoreCheckoutVisit => _checkoutVisit;
@@ -829,11 +831,20 @@ class _PlansState extends ConsumerState<Plans>
     // Sometime pro user can have empty email, (ex v7 or v8 users)
     // if email is empty then ask user for email-
     if (email.isEmpty) {
-      appRouter.push(AddEmail(authFlow: AuthFlow.renewSubscription));
+      appRouter.push(
+        AddEmail(
+          authFlow: AuthFlow.renewSubscription,
+          checkoutVisit: _checkoutVisit,
+        ),
+      );
       return;
     }
     appRouter.push(
-      ChoosePaymentMethod(email: email, authFlow: AuthFlow.renewSubscription),
+      ChoosePaymentMethod(
+        email: email,
+        authFlow: AuthFlow.renewSubscription,
+        checkoutVisit: _checkoutVisit,
+      ),
     );
   }
 
@@ -853,19 +864,59 @@ class _PlansState extends ConsumerState<Plans>
       provider: CheckoutFunnel.storeProvider,
       plan: plan.id,
     );
+    _storePayment = checkout;
+    final service = ref.read(lanternServiceProvider);
+    final renewal = ref.read(appSettingProvider).userLoggedIn;
+    final route = ModalRoute.of(context);
+    var retrying = false;
+
+    bool active() =>
+        mounted &&
+        !retrying &&
+        route?.isCurrent == true &&
+        _storePayment == checkout &&
+        CheckoutFunnel.current == _checkoutVisit;
+
+    Future<bool> confirm() => pollForPurchase(
+      service,
+      onConfirmed: (user) {
+        if (active()) ref.read(homeProvider.notifier).updateUserData(user);
+      },
+    );
+
     final result = await payments.startInAppPurchaseFlow(
       planId: plan.id,
       couponCode: couponCode,
-      onSuccess: (purchase) {
-        // Release this callback before an asynchronous refresh can outlive Plans.
-        sl<AppPurchase>().clearCallbacks();
+      onSuccess: (purchase) async {
         final purchased = purchase.status == PurchaseStatus.purchased;
-        if (purchased) checkout.storePurchased();
-        if (mounted) processPurchase(plan, purchased ? checkout : null);
+        if (renewal) {
+          if (active()) {
+            ref.read(paymentSessionProvider.notifier).clearRedirect();
+            context.showLoadingDialog();
+          }
+          final confirmed = purchased
+              ? await checkout.storePurchased(confirm: confirm)
+              : await confirm();
+          if (active()) _showRenewalResult(confirmed);
+          return;
+        }
+
+        if (purchased) await checkout.storePurchased();
+        if (!mounted || !active()) return;
+        context.hideLoadingDialog();
+        _tvFinishingPurchase = true;
+        try {
+          await ref.read(homeProvider.notifier).refreshUser();
+        } finally {
+          _tvFinishingPurchase = false;
+        }
+        if (active()) signUpFlow();
       },
       onError: (error) {
         checkout.storeError(error);
-        if (!mounted) return;
+        final showError = active();
+        retrying = error == AppPurchase.verificationPending;
+        if (!showError) return;
         ref.read(paymentSessionProvider.notifier).clearRedirect();
         context.hideLoadingDialog();
         context.showSnackBar(error);
@@ -873,7 +924,7 @@ class _PlansState extends ConsumerState<Plans>
       },
     );
     if (result.isLeft()) checkout.failed('start_error');
-    if (!mounted) return;
+    if (!active()) return;
     result.fold((error) {
       ref.read(paymentSessionProvider.notifier).clearRedirect();
       context.hideLoadingDialog();
@@ -882,56 +933,27 @@ class _PlansState extends ConsumerState<Plans>
     }, (_) {});
   }
 
-  Future<void> processPurchase(Plan plan, CheckoutPayment? checkout) async {
-    context.hideLoadingDialog();
-    appLogger.info('Subscription successful for plan: ${plan.id}');
-
-    /// Refresh user data from core to update UI immediately after purchase acknowledgment.
-    _tvFinishingPurchase = true;
-    try {
-      await ref.read(homeProvider.notifier).refreshUser();
-    } finally {
-      _tvFinishingPurchase = false;
-    }
-
-    if (!mounted) return;
-    final appSetting = ref.read(appSettingProvider);
-    if (appSetting.userLoggedIn) {
-      /// Renewal: user is already logged in, so the back-press protection
-      /// the redirect flag was guarding is no longer relevant.
-      ref.read(paymentSessionProvider.notifier).clearRedirect();
-      userRenewalFlow(checkout);
-      return;
-    }
-    checkout?.finish(CheckoutEvent.completed);
-    signUpFlow();
-  }
-
   void signUpFlow() {
     final appSetting = ref.read(appSettingProvider);
     final email = ref.read(userEmailProvider);
     if (appSetting.userLoggedIn && email.isNotEmpty) {
       /// User is logged in but not pro — account created but purchase not completed or plan expired
       appRouter.push(
-        ChoosePaymentMethod(email: email, authFlow: AuthFlow.renewSubscription),
+        ChoosePaymentMethod(
+          email: email,
+          authFlow: AuthFlow.renewSubscription,
+          checkoutVisit: _checkoutVisit,
+        ),
       );
       return;
     }
     appLogger.debug('Sending user to AddEmail screen for sign up');
-    appRouter.push(AddEmail(authFlow: AuthFlow.signUp));
+    appRouter.push(
+      AddEmail(authFlow: AuthFlow.signUp, checkoutVisit: _checkoutVisit),
+    );
   }
 
-  Future<void> userRenewalFlow(CheckoutPayment? checkout) async {
-    appLogger.info('Purchase successful, verifying account status with server');
-    context.showLoadingDialog();
-    appLogger.debug("Checking user account status");
-    final isPro = await checkUserAccountStatus(ref, context);
-    if (isPro || mounted) {
-      checkout?.finish(
-        isPro ? CheckoutEvent.completed : CheckoutEvent.confirmationTimedOut,
-      );
-    }
-    if (!mounted) return;
+  void _showRenewalResult(bool isPro) {
     context.hideLoadingDialog();
     if (isPro) {
       appLogger.debug("User is Pro, showing Lantern Pro dialog");

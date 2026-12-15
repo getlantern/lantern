@@ -3,12 +3,30 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fpdart/fpdart.dart' show Either, Unit, right, unit;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:lantern/core/common/common.dart' show AppTheme, AuthFlow;
+import 'package:lantern/core/common/common.dart'
+    show AppTheme, AuthFlow, Failure, VPNStatus;
 import 'package:lantern/core/models/user.dart';
-import 'package:lantern/core/telemetry/telemetry_events.dart';
+import 'package:lantern/core/telemetry/telemetry.dart';
 import 'package:lantern/features/auth/choose_payment_method.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
+import 'package:lantern/features/plans/checkout_funnel.dart';
+import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
+import 'package:lantern/lantern/lantern_service.dart';
+
+class _CheckoutEvents extends Fake implements LanternService {
+  final sources = <String, String?>{};
+
+  @override
+  Future<Either<Failure, Unit>> recordAppEvent(
+    String name,
+    Map<String, String> attributes,
+  ) async {
+    sources[name] = attributes['checkout.source'];
+    return right(unit);
+  }
+}
 
 class _PendingHomeNotifier extends HomeNotifier {
   _PendingHomeNotifier(this.account);
@@ -55,6 +73,7 @@ void main() {
       retry: (_, _) => null,
       overrides: [
         homeProvider.overrideWith(() => _PendingHomeNotifier(account.future)),
+        vpnProvider.overrideWithValue(VPNStatus.disconnected),
       ],
     );
     inFlight = ValueNotifier(false);
@@ -113,6 +132,40 @@ void main() {
     await tester.pump();
     await result;
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('payment stays with its original visit when Plans opens again', (
+    tester,
+  ) async {
+    account = Completer<UserResponseModel>();
+    await tester.pumpWidget(harness());
+    final events = _CheckoutEvents();
+    Telemetry.init(events);
+    addTearDown(Telemetry.reset);
+    final first = CheckoutFunnel.opened(screenRef, source: 'go_pro');
+    addTearDown(first.closed);
+    final payment = ChoosePaymentMethod(
+      email: checkout.email,
+      authFlow: checkout.authFlow,
+      checkoutVisit: first,
+    );
+    final second = CheckoutFunnel.opened(screenRef, source: 'referral_link');
+    addTearDown(second.closed);
+
+    final result = payment.paymentRedirectFlow(
+      'shepherd',
+      screenRef,
+      screenContext,
+      inFlight,
+    );
+    account.completeError(StateError('account unavailable'));
+    await tester.pump();
+    await result;
+
+    expect(events.sources['checkout.payment_started'], 'go_pro');
+    expect(events.sources['checkout.payment_failed'], 'go_pro');
+    expect(CheckoutFunnel.current, same(second));
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('does not open checkout when the account cannot be loaded', (

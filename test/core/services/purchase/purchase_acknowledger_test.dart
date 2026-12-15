@@ -46,8 +46,6 @@ void main() {
     int? maxRetries,
   }) => PurchaseAcknowledger(
     acknowledgeReceipt: acknowledgeReceipt,
-    resolvePlanId: (_) async => '1y-usd-10',
-    resolveCouponCode: (_) async => '',
     retryKeyFor: (p) => p.purchaseID ?? p.productID,
     isAlreadyActive: isAlreadyActive ?? () async => false,
     onAcknowledged: (_) async => rec.acknowledged++,

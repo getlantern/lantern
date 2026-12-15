@@ -9,6 +9,8 @@ import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/models/plan_data.dart';
 import 'package:lantern/core/telemetry/telemetry.dart';
+import 'package:lantern/features/auth/choose_payment_method.dart'
+    show checkoutConfirmationEvent;
 import 'package:lantern/features/plans/checkout_funnel.dart';
 import 'package:lantern/lantern/lantern_service.dart';
 import 'package:lantern/core/models/referral_attach_response.dart';
@@ -248,14 +250,8 @@ void main() {
       ?.findAncestorWidgetOfExactType<AppTextButton>()
       ?.key;
 
-  bool selected(WidgetTester tester, String id) => tester
-      .widget<Radio<bool>>(
-        find.descendant(
-          of: find.byKey(Key('plans.item.$id')),
-          matching: find.byType(Radio<bool>),
-        ),
-      )
-      .groupValue!;
+  bool selected(WidgetTester tester, String id) =>
+      tester.widget<PlanItem>(find.byKey(Key('plans.item.$id'))).planSelected;
 
   _Events captureEvents() {
     final events = _Events();
@@ -299,6 +295,98 @@ void main() {
     });
   }
 
+  testWidgets('an unobserved Linux window is still pending when Plans closes', (
+    tester,
+  ) async {
+    final events = captureEvents();
+    await pumpPlans(tester, pushed: true);
+    final payment = CheckoutPayment(CheckoutFunnel.current, provider: 'stripe');
+    final outcome = checkoutConfirmationEvent(
+      confirmed: false,
+      unconfirmedClose: true,
+      observesWindowClose: false,
+    );
+    if (outcome != null) payment.finish(outcome);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    expect(events.sent.map((event) => event.$1), [
+      'checkout.opened',
+      'checkout.payment_started',
+    ]);
+  });
+
+  testWidgets('a rejected retry leaves the earlier payment pending', (
+    tester,
+  ) async {
+    final events = captureEvents();
+    await pumpPlans(tester, pushed: true, source: 'go_pro');
+    final visit = CheckoutFunnel.current!;
+    final first = CheckoutPayment(visit, provider: 'play_store', plan: '1y');
+    first.storeError(AppPurchase.verificationPending);
+    final retry = CheckoutPayment(visit, provider: 'play_store', plan: '1m');
+    retry.failed('start_error');
+    retry.storeError(AppPurchase.purchaseCanceled);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+
+    await first.storePurchased();
+    await first.storePurchased();
+    expect(events.sent.map((event) => event.$1), [
+      'checkout.opened',
+      'checkout.payment_started',
+      'checkout.payment_started',
+      'checkout.payment_failed',
+      'checkout.store_purchase_completed',
+      'checkout.completed',
+    ]);
+    expect(events.sent.last.$2['payment.plan'], '1y');
+    expect(events.sent.last.$2['checkout.source'], 'go_pro');
+  });
+
+  testWidgets('a renewal still confirms after Plans is disposed', (
+    tester,
+  ) async {
+    final events = captureEvents();
+    await pumpPlans(tester, pushed: true);
+    final payment = CheckoutPayment(
+      CheckoutFunnel.current,
+      provider: 'app_store',
+    );
+    final entitlement = Completer<bool>();
+    final confirmed = payment.storePurchased(confirm: () => entitlement.future);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    entitlement.complete(true);
+    expect(await confirmed, isTrue);
+    expect(events.sent.map((event) => event.$1), [
+      'checkout.opened',
+      'checkout.payment_started',
+      'checkout.store_purchase_completed',
+      'checkout.completed',
+    ]);
+  });
+
+  for (final error in [AppPurchase.purchaseCanceled, 'rejected']) {
+    testWidgets('a settled store attempt allows an exit after $error', (
+      tester,
+    ) async {
+      final events = captureEvents();
+      await pumpPlans(tester, pushed: true);
+      final payment = CheckoutPayment(
+        CheckoutFunnel.current,
+        provider: 'app_store',
+      );
+      payment.storeError(error);
+      tester.state<NavigatorState>(find.byType(Navigator)).pop();
+      await tester.pumpAndSettle();
+      expect(events.sent.last.$1, 'checkout.exited');
+      expect(
+        events.sent.last.$2['time_in_flow'],
+        isIn(['<10s', '10-59s', '1-4m', '5m+']),
+      );
+    });
+  }
+
   testWidgets(
     'nested Plans own their context and restore the outer visit when popped',
     (tester) async {
@@ -328,12 +416,8 @@ void main() {
       nav.pop();
       await tester.pumpAndSettle();
       expect(CheckoutFunnel.current, same(outer));
-      expect(events.sent.last.$1, 'checkout.exited');
+      expect(events.sent.last.$1, 'checkout.payment_started');
       expect(events.sent.last.$2['checkout.source'], 'referral_link');
-      expect(
-        events.sent.last.$2['time_in_flow'],
-        isIn(['<10s', '10-59s', '1-4m', '5m+']),
-      );
       // A pending payment may settle after its route exits. The visit is frozen.
       inner.remember({'plan': 'late-plan'});
       payment.failed('store_error');

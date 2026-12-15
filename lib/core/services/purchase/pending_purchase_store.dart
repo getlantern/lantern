@@ -21,6 +21,15 @@ class PendingPurchaseStore {
   static const _productKeyPrefix = 'product:';
   static const _transactionKeyPrefix = 'transaction:';
 
+  // Serialize read-modify-write operations across overlapping receipts.
+  late Future<void> _writes = Future.value();
+
+  Future<void> _write(Future<void> Function() update) {
+    final result = _writes.then((_) => update());
+    _writes = result.catchError((Object _) {});
+    return result;
+  }
+
   // --- Public API --------------------------------------------------------
 
   /// Remembers the plan/coupon at purchase initiation, keyed by product id only
@@ -29,22 +38,26 @@ class PendingPurchaseStore {
     String productID, {
     String planId = '',
     String couponCode = '',
-  }) => _remember(
-    [_productKey(productID)],
-    planId: planId,
-    couponCode: couponCode,
-  );
+  }) => _write(() async {
+    final keys = [_productKey(productID)];
+    if (couponCode.isEmpty) await _removeAll(_couponsStorageKey, keys);
+    await _remember(keys, planId: planId, couponCode: couponCode);
+  });
 
   /// Remembers the plan/coupon for a delivered purchase, keyed by both its
-  /// transaction id (when present) and product id.
+  /// transaction id (when present) and product id. Omit the product key if
+  /// another checkout already owns it.
   Future<void> rememberForPurchase(
     PurchaseDetails purchase, {
     String planId = '',
     String couponCode = '',
-  }) => _remember(
-    _keysFor(purchase),
-    planId: planId,
-    couponCode: couponCode,
+    bool includeProduct = true,
+  }) => _write(
+    () => _remember(
+      _keysFor(purchase, includeProduct: includeProduct),
+      planId: planId,
+      couponCode: couponCode,
+    ),
   );
 
   Future<String?> planFor(PurchaseDetails purchase) =>
@@ -53,8 +66,10 @@ class PendingPurchaseStore {
   Future<String?> couponFor(PurchaseDetails purchase) =>
       _firstNonEmpty(_couponsStorageKey, _keysFor(purchase));
 
-  Future<void> forgetPurchase(PurchaseDetails purchase) =>
-      _forget(_keysFor(purchase));
+  Future<void> forgetPurchase(
+    PurchaseDetails purchase, {
+    bool includeProduct = true,
+  }) => _forget(_keysFor(purchase, includeProduct: includeProduct));
 
   Future<void> forgetProduct(String productID) =>
       _forget([_productKey(productID)]);
@@ -80,8 +95,11 @@ class PendingPurchaseStore {
   }
 
   /// Transaction key first (most specific) when present, then product key.
-  List<String> _keysFor(PurchaseDetails purchase) {
-    final keys = <String>[_productKey(purchase.productID)];
+  List<String> _keysFor(
+    PurchaseDetails purchase, {
+    bool includeProduct = true,
+  }) {
+    final keys = <String>[if (includeProduct) _productKey(purchase.productID)];
     final transactionKey = _transactionKey(purchase);
     if (transactionKey != null) {
       keys.insert(0, transactionKey);
@@ -100,10 +118,10 @@ class PendingPurchaseStore {
     await _putAll(_couponsStorageKey, keys, couponCode);
   }
 
-  Future<void> _forget(List<String> keys) async {
+  Future<void> _forget(List<String> keys) => _write(() async {
     await _removeAll(_plansStorageKey, keys);
     await _removeAll(_couponsStorageKey, keys);
-  }
+  });
 
   /// No-op when [value] is empty, so an absent plan/coupon never overwrites a
   /// previously stored one.

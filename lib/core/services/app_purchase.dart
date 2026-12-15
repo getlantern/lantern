@@ -20,24 +20,18 @@ import 'local_storage_service.dart';
 typedef PaymentSuccessCallback = void Function(PurchaseDetails purchase);
 typedef PaymentErrorCallback = void Function(String error);
 
-/// Mutable state of the in-progress purchase/restore flow, grouped so the
-/// callbacks and pending selections have a single home and reset point.
 class _PurchaseSession {
-  PaymentSuccessCallback? onSuccess;
-  PaymentErrorCallback? onError;
+  _PurchaseSession(
+    this.onSuccess,
+    this.onError, {
+    this.planId,
+    this.couponCode = '',
+  });
 
-  /// The exact plan id the user chose (e.g. "1y-usd-10").
-  String? pendingPlanId;
-
-  /// Affiliate code applied at purchase start; forwarded to the backend for
-  /// attribution. Empty when none.
-  String pendingCouponCode = '';
-
-  bool isRestoreFlow = false;
-
-  /// Set once a restored receipt arrives, so iOS can detect "nothing to
-  /// restore" (StoreKit emits no empty-stream event the way Play Billing does).
-  bool restoreReceivedAny = false;
+  final PaymentSuccessCallback onSuccess;
+  final PaymentErrorCallback onError;
+  final String? planId;
+  final String couponCode;
 }
 
 enum StorePeriodUnit { day, week, month, year }
@@ -110,8 +104,6 @@ class AppPurchase {
                 planId: planId,
                 couponCode: couponCode,
               ),
-          resolvePlanId: _resolvePlanId,
-          resolveCouponCode: _resolveCouponCode,
           retryKeyFor: (purchase) => _pendingStore.retryKeyFor(purchase),
           isAlreadyActive: _checkIfAlreadyPurchased,
           onAcknowledged: _onAcknowledged,
@@ -175,7 +167,12 @@ class AppPurchase {
   Set<String> _inFlightFamilies = const {};
   Future<void>? _catalogQueue;
 
-  final _PurchaseSession _session = _PurchaseSession();
+  // The store identifies a checkout by product until it delivers a receipt.
+  final _waiting = <String, _PurchaseSession>{};
+  // Play can omit the product on cancellation. Deferred purchases no longer own the sheet.
+  String? _openSheet;
+  final _processing = <String>{};
+  _PurchaseSession? _restore;
 
   /// Starts listening for store purchase updates without fetching product
   /// details. Product lookup stays user-initiated to keep StoreKit out of the
@@ -576,19 +573,10 @@ class AppPurchase {
       return;
     }
 
-    _session.onSuccess = onSuccess;
-    _session.onError = onError;
-    // Store the exact plan id user chose (ex: "1y-usd-10")
-    _session.pendingPlanId = plan;
-    // Capture the applied affiliate/referral code so it can be sent with the
-    // acknowledgment. Reset to '' when none so a prior purchase's code never
-    // leaks into an unrelated one.
-    _session.pendingCouponCode = couponCode;
-
     try {
       await _waitForProducts();
     } catch (_) {
-      _session.onError?.call(
+      onError(
         "Unable to load in-app purchase products. Check your network and try again.",
       );
       return;
@@ -596,7 +584,12 @@ class AppPurchase {
 
     final product = _normalizePlan(plan);
     if (product == null) {
-      _session.onError?.call("Invalid plan: $plan");
+      onError("Invalid plan: $plan");
+      return;
+    }
+
+    if (_openSheet != null || _waiting.containsKey(product.id)) {
+      onError('A purchase is already in progress.');
       return;
     }
 
@@ -610,29 +603,42 @@ class AppPurchase {
       purchaseParam = PurchaseParam(productDetails: product);
     }
 
+    final session = _PurchaseSession(
+      onSuccess,
+      onError,
+      planId: plan,
+      couponCode: couponCode,
+    );
+    _waiting[product.id] = session;
+    _openSheet = product.id;
+
+    Future<void> reject(String message) async {
+      if (_waiting[product.id] != session) return;
+      _waiting.remove(product.id);
+      if (_openSheet == product.id) _openSheet = null;
+      try {
+        await _pendingStore.forgetProduct(product.id);
+      } catch (error, stackTrace) {
+        appLogger.error(
+          '[AppPurchase] Unable to clear pending purchase metadata',
+          error,
+          stackTrace,
+        );
+      }
+      onError(message);
+    }
+
     try {
-      appLogger.info(
-        '[AppPurchase] Initiating purchase for product: ${product.id} with pendingPlanId: ${_session.pendingPlanId}',
-      );
       await _pendingStore.rememberForProduct(
         product.id,
         planId: plan,
         couponCode: couponCode,
       );
+      if (_waiting[product.id] != session) return;
       // Billing can become unavailable while we load products or save
       // purchase details.
-      if (!_canUseBilling()) {
-        clearCallbacks();
-        try {
-          await _pendingStore.forgetProduct(product.id);
-        } catch (error, stackTrace) {
-          appLogger.error(
-            '[AppPurchase] Unable to clear pending purchase metadata',
-            error,
-            stackTrace,
-          );
-        }
-        onError(
+      if (_subscription == null || !_canUseBilling()) {
+        await reject(
           "Unable to access in-app purchases. Check your network and try again.",
         );
         return;
@@ -640,13 +646,9 @@ class AppPurchase {
       final started = await _inAppPurchase.buyNonConsumable(
         purchaseParam: purchaseParam,
       );
-      if (!started) {
-        await _pendingStore.forgetProduct(product.id);
-        _session.onError?.call("Failed to initiate purchase flow.");
-      }
+      if (!started) await reject("Failed to initiate purchase flow.");
     } catch (e) {
-      await _pendingStore.forgetProduct(product.id);
-      _session.onError?.call("Error starting subscription: $e");
+      await reject("Error starting subscription: $e");
     }
   }
 
@@ -668,12 +670,12 @@ class AppPurchase {
       return;
     }
 
-    _session.onSuccess = onSuccess;
-    _session.onError = onError;
-    _session.isRestoreFlow = true;
-    _session.restoreReceivedAny = false;
-    _session.pendingPlanId = null;
-    _session.pendingCouponCode = '';
+    if (_restore != null) {
+      onError('A restore is already in progress.');
+      return;
+    }
+    final session = _PurchaseSession(onSuccess, onError);
+    _restore = session;
 
     try {
       appLogger.info('[AppPurchase] Initiating restore purchases');
@@ -683,21 +685,19 @@ class AppPurchase {
         // purchases to restore, so the only signal "nothing to restore" is
         // the absence of a stream event within a reasonable window.
         Future.delayed(const Duration(seconds: 10), () {
-          if (_session.isRestoreFlow && !_session.restoreReceivedAny) {
+          if (_restore == session) {
             appLogger.info('[AppPurchase] iOS restore: no purchases delivered');
-            _session.isRestoreFlow = false;
-            final onError = _session.onError;
-            clearCallbacks();
-            onError?.call('No previous purchases found to restore.');
+            _restore = null;
+            onError('No previous purchases found to restore.');
           }
         });
       }
     } catch (e, st) {
       appLogger.error('[AppPurchase] Error restoring purchases', e, st);
-      _session.isRestoreFlow = false;
-      final onError = _session.onError;
-      clearCallbacks();
-      onError?.call('Error restoring purchases: $e');
+      if (_restore == session) {
+        _restore = null;
+        onError('Error restoring purchases: $e');
+      }
     }
   }
 
@@ -705,32 +705,25 @@ class AppPurchase {
     appLogger.info(
       '[AppPurchase] Received purchase updates: ${purchases.length}',
     );
-    if (_session.isRestoreFlow && purchases.isEmpty) {
-      appLogger.info(
-        '[AppPurchase] Restore flow: purchase stream emitted empty list',
-      );
-      _session.isRestoreFlow = false;
-      final onError = _session.onError;
-      clearCallbacks();
-      onError?.call('No previous purchases found to restore.');
-      return;
-    }
-
-    /// During restore, if more than one restored receipt comes back, batch
-    /// them: pick one to surface and finalize the rest. Otherwise _finalize
-    /// would clear isRestoreFlow after the first item and the second
-    /// iteration would fall into the regular acknowledge path.
-    if (_session.isRestoreFlow && purchases.length > 1) {
+    final restore = _restore;
+    if (restore != null) {
+      if (purchases.isEmpty) {
+        _restore = null;
+        restore.onError('No previous purchases found to restore.');
+        return;
+      }
       final restored = purchases
           .where(
             (p) =>
-                p.status == PurchaseStatus.purchased ||
-                p.status == PurchaseStatus.restored,
+                p.status == PurchaseStatus.restored ||
+                (p.status == PurchaseStatus.purchased &&
+                    !_waiting.containsKey(p.productID)),
           )
           .toList();
-      if (restored.length > 1) {
-        await _handleRestoreBatch(restored);
-        return;
+      if (restored.isNotEmpty) {
+        _restore = null;
+        await _handleRestoreBatch(restored, restore);
+        purchases = purchases.where((p) => !restored.contains(p)).toList();
       }
     }
 
@@ -741,8 +734,10 @@ class AppPurchase {
 
   /// Picks the latest restored receipt, finalizes every restored receipt
   /// with the store, and fires `onSuccess` once.
-  Future<void> _handleRestoreBatch(List<PurchaseDetails> restored) async {
-    ///Pick the latest purchase
+  Future<void> _handleRestoreBatch(
+    List<PurchaseDetails> restored,
+    _PurchaseSession session,
+  ) async {
     restored.sort((a, b) {
       final aDate = int.tryParse(a.transactionDate ?? '') ?? 0;
       final bDate = int.tryParse(b.transactionDate ?? '') ?? 0;
@@ -754,65 +749,58 @@ class AppPurchase {
       '[AppPurchase] Restore batch: ${restored.length} purchases, choosing ${chosen.productID}',
     );
 
-    _session.restoreReceivedAny = true;
-
-    // Complete each receipt inline (don't call _finalize — its `finally`
-    // clears isRestoreFlow, which would mis-route any re-entrant stream
-    // emissions through the regular acknowledge path mid-batch and fire
-    // a stray error before our success callback.
     for (final purchase in restored) {
-      try {
-        if (purchase.pendingCompletePurchase) {
-          await _inAppPurchase.completePurchase(purchase);
-        }
-      } catch (e) {
-        appLogger.error('[AppPurchase] Error completing restored purchase: $e');
-      }
+      await _finalize(purchase);
     }
-
-    final onSuccess = _session.onSuccess;
-    _session.isRestoreFlow = false;
-    _session.pendingPlanId = null;
-    clearCallbacks();
-    onSuccess?.call(chosen);
+    session.onSuccess(chosen);
   }
 
-  Future<void> _handlePurchase(PurchaseDetails purchaseDetails) async {
-    appLogger.info(
-      '[AppPurchase] Handling purchase: ${purchaseDetails.productID} with status: ${purchaseDetails.status}',
-    );
+  Future<void> _handlePurchase(PurchaseDetails purchase) async {
+    final key = _pendingStore.retryKeyFor(purchase);
+    if (_acknowledger.isPending(purchase) || !_processing.add(key)) return;
+    final product = purchase.productID.isEmpty
+        ? _openSheet
+        : purchase.productID;
+    if (product == _openSheet) _openSheet = null;
+    final session = _waiting[product] ?? _restore;
+    if (purchase.status != PurchaseStatus.pending && session != null) {
+      if (session == _restore) {
+        _restore = null;
+      } else {
+        _waiting.remove(product);
+      }
+    }
     try {
-      switch (purchaseDetails.status) {
+      switch (purchase.status) {
         case PurchaseStatus.error:
-          await _handlePurchaseError(purchaseDetails);
         case PurchaseStatus.canceled:
-          await _handlePurchaseCanceled(purchaseDetails);
+          final canceled = purchase.status == PurchaseStatus.canceled;
+          if (canceled) _logCanceled(purchase);
+          if (purchase.productID.isEmpty && product != null) {
+            await _pendingStore.forgetProduct(product);
+          } else {
+            await _forgetPurchase(purchase);
+          }
+          session?.onError(
+            canceled
+                ? purchaseCanceled
+                : purchase.error?.message ?? 'Unknown error',
+          );
         case PurchaseStatus.pending:
-          _handlePurchasePending(purchaseDetails);
+          session?.onError(purchasePending);
         case PurchaseStatus.purchased:
         case PurchaseStatus.restored:
-          await _handleCompletedPurchase(purchaseDetails);
+          await _handleCompletedPurchase(purchase, session);
       }
     } catch (e) {
       appLogger.error('[AppPurchase] Error handling purchase: $e', e);
-      // Capture-clear-fire: clear the session before surfacing the error so a
-      // stale onSuccess/onError can't fire again when Apple re-delivers this
-      // pending transaction on the next launch (matches the restore paths).
-      final onError = _session.onError;
-      clearCallbacks();
-      onError?.call(e.toString());
+      session?.onError(e.toString());
+    } finally {
+      _processing.remove(key);
     }
   }
 
-  Future<void> _handlePurchaseError(PurchaseDetails purchase) async {
-    appLogger.error('Purchase error: ${purchase.error}');
-    final errorMessage = purchase.error?.message ?? 'Unknown error';
-    await _pendingStore.forgetPurchase(purchase);
-    _session.pendingPlanId = null;
-    _session.onError?.call(errorMessage);
-  }
-
-  Future<void> _handlePurchaseCanceled(PurchaseDetails purchase) async {
+  void _logCanceled(PurchaseDetails purchase) {
     // `canceled` is not necessarily a real user cancel — the in_app_purchase
     // plugin also maps several silent Google Play rejections (offer
     // ineligibility, missing payment method, region mismatch, billing-service
@@ -827,32 +815,18 @@ class AppPurchase {
       ' message=${purchase.error?.message}'
       ' details=${purchase.error?.details}',
     );
-    await _pendingStore.forgetPurchase(purchase);
-    _session.pendingPlanId = null;
-    _session.onError?.call(purchaseCanceled);
   }
 
-  void _handlePurchasePending(PurchaseDetails purchase) {
-    // Deferred payment method (e.g. on Android): the purchase completes
-    // asynchronously when the payment is confirmed; just inform the user.
-    appLogger.info('[AppPurchase] Purchase is pending: ${purchase.productID}');
-    _session.onError?.call(purchasePending);
-  }
+  Future<void> _forgetPurchase(PurchaseDetails purchase) =>
+      _pendingStore.forgetPurchase(
+        purchase,
+        includeProduct: !_waiting.containsKey(purchase.productID),
+      );
 
-  /// Handles a `purchased`/`restored` receipt: during an explicit restore just
-  /// finalize and report success; otherwise verify it with the backend (unless
-  /// the account is already active) through the acknowledger.
-  Future<void> _handleCompletedPurchase(PurchaseDetails purchase) async {
-    if (_session.isRestoreFlow) {
-      appLogger.info('[AppPurchase] Found restore purchase calling success');
-      _session.restoreReceivedAny = true;
-      await _finalize(purchase);
-      final onSuccess = _session.onSuccess;
-      clearCallbacks();
-      onSuccess?.call(purchase);
-      return;
-    }
-
+  Future<void> _handleCompletedPurchase(
+    PurchaseDetails purchase,
+    _PurchaseSession? session,
+  ) async {
     // Apple re-delivers previously purchased items at launch; trust fresh
     // backend state so the same subscription isn't processed twice.
     if (await _checkIfAlreadyPurchased()) {
@@ -860,17 +834,19 @@ class AppPurchase {
         '[AppPurchase] User has already purchased the subscription. '
         'Finalizing purchase without processing.',
       );
-      await _pendingStore.forgetPurchase(purchase);
+      await _forgetPurchase(purchase);
       await _finalize(purchase);
-      _session.onError?.call('You have already purchased this subscription.');
+      session?.onError('You have already purchased this subscription.');
       return;
     }
 
     appLogger.info('[AppPurchase] Purchase successful: ${purchase.productID}');
-    final planId = await _resolvePlanId(purchase);
-    final couponCode = await _resolveCouponCode(purchase);
+    final planId = session?.planId ?? await _resolvePlanId(purchase);
+    final couponCode =
+        session?.couponCode ?? await _pendingStore.couponFor(purchase) ?? '';
     await _pendingStore.rememberForPurchase(
       purchase,
+      includeProduct: !_waiting.containsKey(purchase.productID),
       planId: planId,
       couponCode: couponCode,
     );
@@ -878,29 +854,16 @@ class AppPurchase {
       purchase,
       planId: planId,
       couponCode: couponCode,
-      onSuccess: _onAckSuccess,
-      onError: _onAckError,
+      onSuccess: (receipt) => session?.onSuccess(receipt),
+      onError: (message) => session?.onError(message),
+      onRetrySuccess: session?.onSuccess,
     );
-  }
-
-  void _onAckSuccess(PurchaseDetails purchase) =>
-      _session.onSuccess?.call(purchase);
-
-  /// Surfaces the "will retry in the background" message and clears the
-  /// in-memory session, so a later background retry resolves the plan from
-  /// persisted metadata and a stray success can't fire the now-stale callback.
-  void _onAckError(String message) {
-    final onError = _session.onError;
-    _session.onSuccess = null;
-    _session.onError = null;
-    _session.pendingPlanId = null;
-    onError?.call(message);
   }
 
   /// Runs once the backend confirms a purchase (or the account is found already
   /// active): drop its pending metadata and complete the store transaction.
   Future<void> _onAcknowledged(PurchaseDetails purchase) async {
-    await _pendingStore.forgetPurchase(purchase);
+    await _forgetPurchase(purchase);
     await _finalize(purchase);
   }
 
@@ -915,21 +878,28 @@ class AppPurchase {
       }
     } catch (e) {
       appLogger.error('[AppPurchase] Error finalizing purchase: $e', e);
-    } finally {
-      _session.pendingPlanId = null;
-      _session.pendingCouponCode = '';
-      _session.isRestoreFlow = false;
     }
   }
 
   void _updateStreamOnDone() {
     _subscription?.cancel();
     _subscription = null;
+    if (_waiting.isNotEmpty || _restore != null) {
+      _updateStreamOnError(
+        'Purchase updates stopped before the store responded.',
+      );
+    }
   }
 
   void _updateStreamOnError(Object error) {
     appLogger.error('[AppPurchase] Purchase stream error: $error');
-    _session.onError?.call(error.toString());
+    final sessions = [..._waiting.values, ?_restore];
+    _waiting.clear();
+    _openSheet = null;
+    _restore = null;
+    for (final session in sessions) {
+      session.onError(error.toString());
+    }
   }
 
   /// Keeps only the SKUs to sell for the requested mode.
@@ -1059,18 +1029,8 @@ class AppPurchase {
         'active';
   }
 
-  /// Determines the plan id to send to the backend for acknowledgment.
-  ///
-  /// Prefers the exact plan the user selected, then the value persisted for
-  /// this purchase (so background retries and post-restart re-delivery still
-  /// resolve it), then a cached plan matching the product prefix, then a
-  /// default.
+  /// Resolves a redelivered receipt after the original checkout has gone away.
   Future<String> _resolvePlanId(PurchaseDetails purchase) async {
-    final pendingPlanId = _session.pendingPlanId;
-    if (pendingPlanId != null && pendingPlanId.isNotEmpty) {
-      return pendingPlanId;
-    }
-
     final pendingPlan = await _pendingStore.planFor(purchase);
     if (pendingPlan != null) {
       appLogger.info(
@@ -1094,26 +1054,5 @@ class AppPurchase {
       '[AppPurchase] No cached plan for prefix=$prefix, using default',
     );
     return '$prefix-usd-10';
-  }
-
-  /// Resolves the affiliate/referral code to send with acknowledgment.
-  ///
-  /// Prefers the code captured for the in-flight purchase; falls back to the
-  /// value persisted for this purchase so background retries and store
-  /// re-delivery after a restart still attribute the sale. Returns '' when no
-  /// code was applied.
-  Future<String> _resolveCouponCode(PurchaseDetails purchase) async {
-    if (_session.pendingCouponCode.isNotEmpty) {
-      return _session.pendingCouponCode;
-    }
-    return await _pendingStore.couponFor(purchase) ?? '';
-  }
-
-  void clearCallbacks() {
-    _session.onSuccess = null;
-    _session.onError = null;
-    _session.pendingPlanId = null;
-    _session.pendingCouponCode = '';
-    _session.isRestoreFlow = false;
   }
 }

@@ -25,10 +25,7 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
       await sl<AppPurchase>().restorePurchases(
         onSuccess: _onRestoredPurchase,
         onError: (error) {
-          if (mounted) {
-            context.hideLoadingDialog();
-            sl<AppPurchase>().clearCallbacks();
-          }
+          if (mounted) context.hideLoadingDialog();
           if (error.contains('No previous purchases found')) {
             _trackRestoreFinished('nothing_found');
             if (mounted) AppDialog.noPurchaseFoundDialog(context: context);
@@ -39,16 +36,12 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
       );
     } catch (e, st) {
       appLogger.error('Error initiating restore purchase flow: $e', st);
-      if (mounted) {
-        context.hideLoadingDialog();
-        sl<AppPurchase>().clearCallbacks();
-      }
+      if (mounted) context.hideLoadingDialog();
       _showRestoreError(e.localizedDescription);
     }
   }
 
   Future<void> _onRestoredPurchase(PurchaseDetails purchaseDetails) async {
-    if (mounted) sl<AppPurchase>().clearCallbacks();
     final purchaseToken =
         purchaseDetails.verificationData.serverVerificationData;
     if (purchaseToken.isEmpty) {

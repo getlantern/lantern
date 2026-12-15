@@ -44,16 +44,14 @@ void main() {
     });
   });
 
-  test('a deferred store purchase reports each outcome once', () {
+  test('a deferred store purchase reports each outcome once', () async {
     final service = _Service();
     Telemetry.init(service);
     final payment = CheckoutPayment(null, provider: 'play_store', plan: '1y');
     payment.storeError(AppPurchase.purchasePending);
     payment.storeError(AppPurchase.verificationPending);
-    payment.storePurchased();
-    payment.storePurchased();
-    payment.finish(CheckoutEvent.completed);
-    payment.finish(CheckoutEvent.completed);
+    await payment.storePurchased();
+    await payment.storePurchased();
     payment.storeError('late error');
     expect(service.sent.map((event) => event.$1), [
       'checkout.payment_started',

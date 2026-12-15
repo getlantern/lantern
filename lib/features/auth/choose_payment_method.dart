@@ -27,6 +27,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
   final String email;
   final String? code;
   final AuthFlow authFlow;
+  final CheckoutVisit? checkoutVisit;
   final AppWebViewObserver? checkoutObserver;
 
   const ChoosePaymentMethod({
@@ -34,6 +35,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     required this.email,
     this.code,
     required this.authFlow,
+    this.checkoutVisit,
     this.checkoutObserver,
   });
 
@@ -100,6 +102,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
 
                 return PaymentCheckoutMethods(
                   providers: providers,
+                  checkoutVisit: checkoutVisit,
                   userPlan: userPlan,
                   isSubmitting: paymentRedirectInFlight.value,
                   onSubscribe: (provider) => onSubscribe(
@@ -199,6 +202,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
       appLogger.warning('Checkout opened without an email');
       appRouter.replace(
         AddEmail(
+          checkoutVisit: checkoutVisit,
           authFlow: authFlow == AuthFlow.renewSubscription
               ? AuthFlow.renewSubscription
               : AuthFlow.signUp,
@@ -572,7 +576,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
 
   CheckoutPayment _startCheckout(String provider, WidgetRef ref) =>
       CheckoutPayment(
-        CheckoutFunnel.current,
+        checkoutVisit,
         provider: provider,
         plan: ref.read(plansProvider.notifier).userSelectedPlan?.id,
       );
@@ -676,6 +680,7 @@ CheckoutEvent? checkoutConfirmationEvent({
 
 class PaymentCheckoutMethods extends HookConsumerWidget {
   final List<Android> providers;
+  final CheckoutVisit? checkoutVisit;
   final Plan userPlan;
   final bool isSubmitting;
   final Function(Android provider) onSubscribe;
@@ -683,6 +688,7 @@ class PaymentCheckoutMethods extends HookConsumerWidget {
   const PaymentCheckoutMethods({
     super.key,
     required this.providers,
+    this.checkoutVisit,
     required this.userPlan,
     required this.isSubmitting,
     required this.onSubscribe,
@@ -701,16 +707,15 @@ class PaymentCheckoutMethods extends HookConsumerWidget {
     final showDiscountDeduction =
         referral.isAffiliate && discountAmount.isNotEmpty;
     final methodNames = [for (final m in providers) m.providers.name];
-    final visit = useMemoized(() => CheckoutFunnel.current);
     useEffect(() {
-      visit?.reached('order_summary');
-      final record = visit?.track ?? Telemetry.track;
+      checkoutVisit?.reached('order_summary');
+      final record = checkoutVisit?.track ?? Telemetry.track;
       record(CheckoutEvent.orderSummaryViewed, {
         'methods': methodNames,
         'methods_count': methodNames.length,
       });
       return null;
-    }, [methodNames.join(',')]);
+    }, [checkoutVisit, methodNames.join(',')]);
     if (providers.isEmpty) {
       return Center(
         child: Padding(

@@ -22,7 +22,7 @@ String checkoutDurationBucket(Duration elapsed) {
 abstract final class CheckoutFunnel {
   static final _visits = <CheckoutVisit>[];
 
-  /// Captured by the checkout's child screens when they open.
+  /// The topmost Plans route, used to avoid updating a different checkout's UI.
   static CheckoutVisit? get current => _visits.lastOrNull;
 
   static CheckoutVisit opened(WidgetRef ref, {required String source}) {
@@ -87,7 +87,7 @@ final class CheckoutVisit {
   final Stopwatch _elapsed = Stopwatch()..start();
   bool _purchased = false;
   bool _closed = false;
-  bool _paymentPending = false;
+  int _pendingPayments = 0;
 
   void reached(String step) => remember({'checkout.step': step});
 
@@ -111,8 +111,8 @@ final class CheckoutVisit {
   void closed() {
     if (_closed) return;
     _elapsed.stop();
-    // A store payment may still settle after the screen closes.
-    if (!_purchased && !_paymentPending) {
+    // A store purchase or an external payment window can outlive Plans.
+    if (!_purchased && _pendingPayments == 0) {
       track(CheckoutEvent.exited, {
         'time_in_flow': checkoutDurationBucket(_elapsed.elapsed),
       });
@@ -127,7 +127,7 @@ final class CheckoutVisit {
 final class CheckoutPayment {
   CheckoutPayment(this._visit, {required String provider, String? plan})
     : _details = {'provider': provider, 'plan': ?plan} {
-    _visit?._paymentPending = false;
+    _visit?._pendingPayments++;
     _visit?.remember(_details);
     _track(CheckoutEvent.paymentStarted);
   }
@@ -147,7 +147,7 @@ final class CheckoutPayment {
     switch (message) {
       case AppPurchase.purchasePending:
       case AppPurchase.verificationPending:
-        _visit?._paymentPending = true;
+        return;
       case AppPurchase.purchaseCanceled:
         finish(CheckoutEvent.paymentCancelled);
       default:
@@ -155,11 +155,16 @@ final class CheckoutPayment {
     }
   }
 
-  void storePurchased() {
-    if (_finished || _storeReported) return;
+  /// Renewals need a fresh entitlement before reporting checkout completion.
+  Future<bool> storePurchased({Future<bool> Function()? confirm}) async {
+    if (_finished || _storeReported) return false;
     _storeReported = true;
-    _visit?._paymentPending = true;
     _track(CheckoutEvent.storePurchaseCompleted);
+    final confirmed = confirm == null || await confirm();
+    finish(
+      confirmed ? CheckoutEvent.completed : CheckoutEvent.confirmationTimedOut,
+    );
+    return confirmed;
   }
 
   void failed(String reason, {String stage = 'payment'}) =>
@@ -168,7 +173,7 @@ final class CheckoutPayment {
   void finish(CheckoutEvent event, [Map<String, Object?> details = const {}]) {
     if (_finished) return;
     _finished = true;
-    _visit?._paymentPending = false;
+    _visit?._pendingPayments--;
     if (event == CheckoutEvent.completed) _visit?.finished();
     _track(event, details);
   }
