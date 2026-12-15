@@ -17,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -32,7 +33,7 @@ import lantern.io.mobile.Mobile
 import lantern.io.utils.Opts
 import org.getlantern.lantern.BuildConfig
 import org.getlantern.lantern.MainActivity
-import org.getlantern.lantern.apps.AppFilters
+import org.getlantern.lantern.apps.AppTunnelRules
 import org.getlantern.lantern.constant.VPNStatus
 import org.getlantern.lantern.notification.NotificationHelper
 import org.getlantern.lantern.service.LanternVpnService.Companion.ACTION_STOP_VPN
@@ -44,6 +45,7 @@ import org.getlantern.lantern.utils.getRadianceEnv
 import org.getlantern.lantern.utils.initConfigDir
 import org.getlantern.lantern.utils.logDir
 import org.getlantern.lantern.utils.toIpPrefix
+import org.json.JSONObject
 
 /**
  * Service to manage VPN connection and Radiance setup, and other VPN-related tasks.
@@ -67,10 +69,18 @@ open class LanternVpnService :
         private const val LAST_RESET_APK_UPDATE_TIME = "last_reset_apk_update_time"
         private const val UPGRADE_RESET_SETTLE_MS = 250L
 
+        // Lets a burst of split tunnel edits settle into one reconnect.
+        private const val APP_RULES_SETTLE_MS = 1_500L
+
         // Limit how long the UI waits for a blocking native start.
         private const val VPN_START_TIMEOUT_MS = 60_000L
 
         private val vpnStartGate = VpnStartGate()
+        // Rules for the next openTun, refreshed before each start. Radiance keeps
+        // calling the instance it was set up with, so they can't live on the service.
+        @Volatile
+        private var appTunnelRules: AppTunnelRules = AppTunnelRules.DEFAULT
+
         // Radiance can keep a peer running across VPN service instances.
         private val peerSockets = PendingSocketProtection()
 
@@ -95,6 +105,11 @@ open class LanternVpnService :
         }
 
         lateinit var instance: LanternVpnService
+
+        /** Call after any split tunnel change; per-app VPN rules only apply to a new tunnel. */
+        fun onSplitTunnelChanged() {
+            if (::instance.isInitialized) instance.appRulesChanges.trySend(Unit)
+        }
 
         // Process-lifetime scope for teardown that must run off the main thread
         // but outlive the service instance. Mobile.stopVPN() is a blocking JNI
@@ -146,6 +161,85 @@ open class LanternVpnService :
                     )
                 },
         )
+
+    private val appRulesChanges = Channel<Unit>(Channel.CONFLATED)
+
+    init {
+        serviceScope.launch {
+            for (change in appRulesChanges) {
+                delay(APP_RULES_SETTLE_MS)
+                try {
+                    reconnectIfAppRulesChanged()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    AppLogger.e(TAG, "Failed to apply split tunnel app rules", e)
+                }
+            }
+        }
+    }
+
+    private suspend fun reconnectIfAppRulesChanged() {
+        if (!Mobile.isRadianceConnected() || !Mobile.isVPNConnected()) return
+        // Keep the current tunnel when the selection can't be read.
+        val next = loadAppTunnelRules() ?: return
+        if (next == appTunnelRules) return
+        AppLogger.i(TAG, "Split tunnel app rules changed, reconnecting to apply them")
+        launchVPN(errorCode = "restart_vpn", restart = true) { Mobile.startVPN() }
+    }
+
+    /** Reads the split tunnel selection from radiance; null when it can't be read. */
+    private fun loadAppTunnelRules(): AppTunnelRules? = try {
+        val state = JSONObject(Mobile.getSplitTunnelStateJSON())
+        val filters = state.optJSONObject("filters") ?: JSONObject()
+        val packages = filters.optJSONArray("PackageName")
+        val selected = buildSet {
+            for (i in 0 until (packages?.length() ?: 0)) {
+                packages?.optString(i)?.takeIf { it.isNotEmpty() }?.let(::add)
+            }
+        }
+        val capturesAllApps = listOf(
+            "Domain", "DomainSuffix", "DomainKeyword", "DomainRegex", "PackageNameRegex",
+        ).any { (filters.optJSONArray(it)?.length() ?: 0) > 0 }
+        AppTunnelRules.from(
+            enabled = state.optBoolean("enabled", false),
+            policy = state.optString("policy"),
+            packages = selected,
+            capturesAllApps = capturesAllApps,
+            ownPackage = packageName,
+        )
+    } catch (e: Exception) {
+        AppLogger.w(TAG, "Could not read split tunnel state for per-app VPN rules", e)
+        null
+    }
+
+    private fun applyAppTunnelRules(builder: Builder, rules: AppTunnelRules) {
+        if (rules is AppTunnelRules.AllowOnly) {
+            var allowed = 0
+            for (pkg in rules.packages) {
+                try {
+                    builder.addAllowedApplication(pkg)
+                    allowed++
+                } catch (_: PackageManager.NameNotFoundException) {
+                    AppLogger.d(TAG, "$pkg not installed; not adding it to the tunnel")
+                }
+            }
+            AppLogger.i(TAG, "Limited the tunnel to $allowed selected apps")
+            if (allowed > 0) return
+        }
+        // An allow list with nothing installed would capture every app, so fall back.
+        val disallowed = (rules as? AppTunnelRules.Disallow ?: AppTunnelRules.DEFAULT).packages
+        var excluded = 0
+        for (pkg in disallowed) {
+            try {
+                builder.addDisallowedApplication(pkg)
+                excluded++
+            } catch (_: PackageManager.NameNotFoundException) {
+                AppLogger.d(TAG, "$pkg not installed; nothing to exclude")
+            }
+        }
+        AppLogger.i(TAG, "Excluded $excluded apps from the tunnel")
+    }
 
     override fun onStartCommand(
         intent: Intent?,
@@ -407,6 +501,7 @@ open class LanternVpnService :
                 }
                 if (restart) stopVPNTunnel()
                 resetVpnAfterAppUpgradeIfNeeded()
+                appTunnelRules = loadAppTunnelRules() ?: AppTunnelRules.DEFAULT
                 DefaultNetworkMonitor.start(::updateUnderlyingNetworks)
                 attempt.connect(
                     VPN_START_TIMEOUT_MS,
@@ -629,15 +724,8 @@ open class LanternVpnService :
             builder.addAddress(address.address(), address.prefix())
         }
 
-        // Keep domestic payment apps off-tunnel so checkout handoffs don't exit from a foreign IP.
-        for (pkg in AppFilters.TUNNEL_BYPASS) {
-            try {
-                builder.addDisallowedApplication(pkg)
-                AppLogger.i(TAG, "Excluded $pkg from the tunnel")
-            } catch (_: PackageManager.NameNotFoundException) {
-                AppLogger.d(TAG, "$pkg not installed; nothing to exclude")
-            }
-        }
+        // Domestic payment apps and the user's split tunnel apps are handled by the OS.
+        applyAppTunnelRules(builder, appTunnelRules)
 
         if (options.autoRoute) {
             if (options.dnsMode.value != Libbox.DNSModeDisabled) {

@@ -120,6 +120,7 @@ internal class AppDataHandler(
                     val lastUpdate = runCatching { pm.getPackageInfoCompat(pkg).lastUpdateTime }.getOrDefault(0L)
                     AppData(pkg, label, lastUpdate, appPath = "", isBrowser = pkg in browsers)
                 }
+                    .plus(AppFilters.NO_LAUNCHER_INCLUDE.mapNotNull { buildIfInstalled(pm, it) })
                     .distinctBy { it.packageName }
                     .sortedBy { it.label.lowercase(Locale.getDefault()) }
 
@@ -224,10 +225,14 @@ internal class AppDataHandler(
 
     private fun buildIfLaunchable(pm: PackageManager, pkg: String): AppData? {
         if (AppFilters.shouldSkip(pkg, appCtx.packageName)) return null
-        val launchIntent = pm.getLaunchIntentForPackage(pkg) ?: return null
-        val label = runCatching {
-            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-        }.getOrDefault(pkg)
+        if (pkg in AppFilters.NO_LAUNCHER_INCLUDE) return buildIfInstalled(pm, pkg)
+        pm.getLaunchIntentForPackage(pkg) ?: return null
+        return buildIfInstalled(pm, pkg)
+    }
+
+    private fun buildIfInstalled(pm: PackageManager, pkg: String): AppData? {
+        val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: return null
+        val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(pkg)
         val lastUpdate = runCatching { pm.getPackageInfoCompat(pkg).lastUpdateTime }.getOrDefault(0L)
         return AppData(pkg, label, lastUpdate, appPath = "", isBrowser = pkg in browserPackages(pm))
     }
