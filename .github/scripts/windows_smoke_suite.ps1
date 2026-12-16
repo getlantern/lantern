@@ -8,6 +8,7 @@ param(
   [string]$SplitTunnelAppsTestPath = "integration_test/vpn/windows_split_tunneling_apps_smoke_test.dart",
   [string]$ConfigUrlApiTestPath = "integration_test/vpn/windows_config_url_api_smoke_test.dart",
   [string]$ConfigUrlUiTestPath = "integration_test/vpn/windows_config_url_smoke_test.dart",
+  [string]$AuthSmokeTestPath = "integration_test/auth/auth_smoke_test.dart",
   [string]$DefaultConfigServerName = "ci-config-url-smoke",
   [int]$WaitSeconds = 30,
   [int]$InstallerTimeoutSeconds = 180,
@@ -22,6 +23,7 @@ param(
   [switch]$RunSplitTunnelAppsSmoke,
   [switch]$RunConfigUrlSmoke,
   [switch]$RunPaymentSmoke,
+  [switch]$RunAuthSmoke,
   [string]$PaymentSmokeArtifactDirectory = "build/windows-payment-smoke",
   [switch]$UseInstaller
 )
@@ -536,6 +538,15 @@ try {
         -Description "Windows config URL UI smoke test" `
         -ForceFullTunnel:$ForceFullTunnel
     }
+  }
+
+  # Runs here because the auth flows need the service this suite installs.
+  if ($RunAuthSmoke) {
+    Invoke-FlutterSmokeTest `
+      -Path $AuthSmokeTestPath `
+      -Description "Windows UI auth smoke test"
+  } else {
+    Write-Step "Skipping Windows UI auth smoke test."
   }
 }
 finally {

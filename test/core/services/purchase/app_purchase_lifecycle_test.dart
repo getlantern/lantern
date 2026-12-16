@@ -4,6 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/billing_client_wrappers.dart';
+import 'package:in_app_purchase_android/in_app_purchase_android.dart';
+import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart';
+import 'package:in_app_purchase_storekit/store_kit_2_wrappers.dart';
 import 'package:lantern/core/models/user.dart';
 import 'package:lantern/core/services/app_purchase.dart';
 import 'package:lantern/core/services/injection_container.dart' show sl;
@@ -37,11 +41,12 @@ PurchaseDetails _receipt(
   PurchaseStatus status, {
   String id = 'purchase-1',
   String? product,
+  String? date = '1000',
 }) =>
     PurchaseDetails(
         purchaseID: id,
         productID: product ?? _product.id,
-        transactionDate: '1000',
+        transactionDate: date,
         status: status,
         verificationData: PurchaseVerificationData(
           localVerificationData: '',
@@ -57,6 +62,7 @@ class _Store extends Fake implements InAppPurchase {
   final updates = StreamController<List<PurchaseDetails>>.broadcast();
   Future<void>? loadingProducts;
   Future<void>? restoring;
+  Future<void>? completing;
   int listeners = 0;
   int checkouts = 0;
   int restores = 0;
@@ -92,6 +98,7 @@ class _Store extends Fake implements InAppPurchase {
   @override
   Future<void> completePurchase(PurchaseDetails purchase) async {
     completions.add(purchase);
+    await completing;
   }
 }
 
@@ -113,10 +120,12 @@ class _Storage extends LocalStorageService {
 class _Backend extends Fake implements LanternPlatformService {
   final receipts = <String>[];
   Future<Either<Failure, String>>? next;
+  UserDataModel userData = const UserDataModel();
 
   @override
   Future<Either<Failure, UserResponseModel>> fetchUserData() async => right(
-    const UserResponseModel(
+    UserResponseModel(
+      legacyUserData: userData,
       legacyID: 1,
       legacyToken: 'token',
       emailConfirmed: true,
@@ -390,6 +399,300 @@ void main() {
       },
     );
   }
+
+  Future<void> restore() =>
+      purchases.restorePurchases(onSuccess: successes.add, onError: errors.add);
+
+  testWidgets('an old receipt cannot claim another checkout for the same SKU', (
+    tester,
+  ) async {
+    await checkout();
+    final first = _receipt(PurchaseStatus.purchased);
+    store.updates.add([first]);
+    await tester.pump();
+
+    final second = <PurchaseDetails>[];
+    await purchases.startSubscription(
+      plan: '1m-usd-20',
+      onSuccess: second.add,
+      onError: fail,
+    );
+    store.updates.add([_receipt(PurchaseStatus.purchased)]);
+    await tester.pump();
+    expect(second, isEmpty);
+    expect(backend.receipts, hasLength(1));
+    final next = _receipt(PurchaseStatus.purchased, id: 'new');
+    expect(await pending.planFor(next), '1m-usd-20');
+    store.updates.add([next]);
+    await tester.pump();
+    expect(second, [next]);
+    expect(store.completions, [first, next]);
+    expect(backend.receipts.last, 'receipt:1m-usd-20:');
+  });
+
+  testWidgets('a SKU alone cannot identify a settled transaction', (
+    tester,
+  ) async {
+    for (var i = 0; i < 2; i++) {
+      await checkout();
+      store.updates.add([
+        _receipt(PurchaseStatus.purchased, id: '', date: null),
+      ]);
+      await tester.pump();
+    }
+    expect(successes, hasLength(2));
+    expect(backend.receipts, hasLength(2));
+  });
+
+  testWidgets('retrying store completion cannot take over another checkout', (
+    tester,
+  ) async {
+    await checkout();
+    final finishing = Completer<void>();
+    store.completing = finishing.future;
+    final first = _receipt(PurchaseStatus.purchased);
+    store.updates.add([first]);
+    await tester.pump();
+    finishing.completeError(StateError('store offline'));
+    await tester.pump();
+    expect(successes, [first]);
+
+    store.completing = null;
+    await checkout();
+    final next = _receipt(PurchaseStatus.purchased, id: 'new');
+    store.updates.add([first, next]);
+    await tester.pump();
+    expect(successes, [first, next]);
+    expect(backend.receipts, hasLength(2));
+    expect(store.completions, [first, first, next]);
+  });
+
+  testWidgets(
+    'a recoverable stream error keeps checkout and restore callbacks',
+    (tester) async {
+      await checkout();
+      final restores = <PurchaseDetails>[];
+      await purchases.restorePurchases(
+        onSuccess: restores.add,
+        onError: errors.add,
+      );
+      store.updates.addError(StateError('temporary store error'));
+      await tester.pump();
+      expect(errors, isEmpty);
+
+      final bought = _receipt(PurchaseStatus.purchased);
+      final old = _receipt(
+        PurchaseStatus.restored,
+        id: 'old',
+        product: _annual.id,
+      );
+      store.updates.add([bought, old]);
+      await tester.pump();
+      expect(successes, [bought]);
+      expect(restores, [old]);
+      expect(backend.receipts, ['receipt:1m-usd-10:AFF20']);
+    },
+  );
+
+  testWidgets('restore claims the whole batch before completing any receipt', (
+    tester,
+  ) async {
+    final finish = Completer<void>();
+    store.completing = finish.future;
+    await restore();
+    final first = _receipt(PurchaseStatus.restored);
+    final other = _receipt(
+      PurchaseStatus.restored,
+      id: 'other',
+      product: _annual.id,
+    );
+    store.updates.add([first, other, other]);
+    await tester.pump();
+    expect(store.completions, hasLength(1));
+
+    await checkout();
+    store.updates.add([first, other]);
+    await tester.pump();
+    expect(store.completions, hasLength(1));
+    expect(backend.receipts, isEmpty);
+    finish.complete();
+    await tester.pump();
+    expect(store.completions, unorderedEquals([first, other]));
+    expect(successes, hasLength(1));
+    final bought = _receipt(PurchaseStatus.purchased, id: 'new');
+    store.updates.add([bought]);
+    await tester.pump();
+    expect(successes.last, bought);
+    expect(backend.receipts, ['receipt:1m-usd-10:AFF20']);
+  });
+
+  testWidgets('a restore skips a purchase waiting for acknowledgment', (
+    tester,
+  ) async {
+    final ack = Completer<Either<Failure, String>>();
+    backend.next = ack.future;
+    await checkout();
+    final bought = _receipt(PurchaseStatus.purchased);
+    store.updates.add([bought]);
+    await tester.pump();
+    await restore();
+    final old = _receipt(
+      PurchaseStatus.restored,
+      id: 'old',
+      product: _annual.id,
+    );
+    store.updates.add([_receipt(PurchaseStatus.restored), old]);
+    await tester.pump();
+    expect(store.completions, [old]);
+    expect(successes, [old]);
+    ack.complete(right('ok'));
+    await tester.pump();
+    expect(store.completions, [old, bought]);
+    expect(successes, [old, bought]);
+  });
+
+  testWidgets('a pending payment cannot fail a restore or block the next one', (
+    tester,
+  ) async {
+    await restore();
+    store.updates.add([_receipt(PurchaseStatus.pending)]);
+    await tester.pump();
+    expect(errors, isEmpty);
+    final receipt = _receipt(PurchaseStatus.restored, id: 'old');
+    store.updates.add([receipt]);
+    await tester.pump();
+    expect(successes, [receipt]);
+    await tester.pump(const Duration(seconds: 10));
+    expect(errors, isEmpty);
+
+    await restore();
+    store.updates.add([_receipt(PurchaseStatus.pending)]);
+    await tester.pump(const Duration(seconds: 10));
+    expect(errors.single, contains('No previous purchases'));
+    await restore();
+    store.updates.add([receipt]);
+    await tester.pump();
+    expect(successes, [receipt, receipt]);
+    expect(errors, hasLength(1));
+  });
+
+  testWidgets('Play can label an unpaid order as restored', (tester) async {
+    final order = GooglePlayPurchaseDetails.fromPurchase(
+      const PurchaseWrapper(
+        orderId: '',
+        packageName: 'test',
+        purchaseTime: 1000,
+        purchaseToken: 'unpaid',
+        signature: '',
+        products: ['1m_sub'],
+        isAutoRenewing: false,
+        originalJson: '',
+        isAcknowledged: false,
+        purchaseState: PurchaseStateWrapper.pending,
+      ),
+    ).single..status = PurchaseStatus.restored;
+    await restore();
+    store.updates.add([order]);
+    await tester.pump();
+    expect(errors, isEmpty);
+    expect(store.completions, isEmpty);
+    expect(successes, isEmpty);
+    await tester.pump(const Duration(seconds: 10));
+    expect(errors.single, contains('No previous purchases'));
+    expect(backend.receipts, isEmpty);
+  });
+
+  testWidgets('a Pro renewal must reach the backend even after a restart', (
+    tester,
+  ) async {
+    backend.userData = const UserDataModel(userLevel: 'pro', expiration: 1000);
+    await pending.rememberForProduct(_product.id, planId: '1m-usd-20');
+    purchases.init();
+    final receipt = _receipt(PurchaseStatus.purchased);
+    store.updates.add([receipt]);
+    await tester.pump();
+    expect(backend.receipts, ['receipt:1m-usd-20:']);
+    expect(store.completions, [receipt]);
+  });
+
+  testWidgets('unchanged Pro access cannot confirm a failed renewal', (
+    tester,
+  ) async {
+    backend.userData = const UserDataModel(userLevel: 'pro', expiration: 1000);
+    backend.next = Future.value(
+      left(Failure(error: 'offline', localizedErrorMessage: 'offline')),
+    );
+    await checkout();
+    final receipt = _receipt(PurchaseStatus.purchased);
+    store.updates.add([receipt]);
+    await tester.pump();
+    expect(backend.receipts, ['receipt:1m-usd-10:AFF20']);
+    expect(errors, [AppPurchase.verificationPending]);
+    expect(store.completions, isEmpty);
+    expect(successes, isEmpty);
+    await tester.pump(const Duration(seconds: 5));
+    expect(backend.receipts, hasLength(2));
+    expect(store.completions, [receipt]);
+    expect(successes, [receipt]);
+  });
+
+  group('StoreKit renewal after a failed acknowledgment', () {
+    const previousEnd = 2000000000;
+    const newEnd = previousEnd + 30 * 86400;
+    for (final (description, id, endAt, retry) in [
+      ('accepts the matching renewal', '1001', newEnd, false),
+      ('retries an unchanged subscription', '1001', previousEnd, true),
+      ('retries a different subscription', '1002', newEnd, true),
+    ]) {
+      testWidgets(description, (tester) async {
+        backend.userData = UserDataModel(
+          userLevel: 'pro',
+          expiration: endAt,
+          subscriptionData: SubscriptionDataModel(
+            provider: 'apple',
+            status: 'active',
+            subscriptionID: id,
+            endAt: endAt,
+          ),
+        );
+        backend.next = Future.value(
+          left(Failure(error: 'offline', localizedErrorMessage: 'offline')),
+        );
+        await checkout();
+        final transaction = SK2Transaction(
+          id: '1002',
+          originalId: '1001',
+          productId: _product.id,
+          purchaseDate: (previousEnd * 1000).toString(),
+          expirationDate: (newEnd * 1000).toString(),
+          appAccountToken: null,
+        );
+        final receipt = SK2PurchaseDetails(
+          productID: transaction.productId,
+          purchaseID: transaction.id,
+          transactionDate: transaction.purchaseDate,
+          expirationDate: transaction.expirationDate,
+          sk2Transaction: transaction,
+          status: PurchaseStatus.purchased,
+          verificationData: _receipt(PurchaseStatus.purchased).verificationData,
+        );
+        store.updates.add([receipt]);
+        await tester.pump();
+        expect(backend.receipts, ['receipt:1m-usd-10:AFF20']);
+        if (retry) {
+          expect(errors, [AppPurchase.verificationPending]);
+          expect(successes, isEmpty);
+          expect(store.completions, isEmpty);
+          await tester.pump(const Duration(seconds: 5));
+          expect(backend.receipts, hasLength(2));
+        } else {
+          expect(errors, isEmpty);
+        }
+        expect(successes, [receipt]);
+        expect(store.completions, [receipt]);
+      });
+    }
+  });
 
   testWidgets('country update preserves an in-flight restore', (tester) async {
     final restoring = Completer<void>();

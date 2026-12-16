@@ -849,7 +849,26 @@ class _PlansState extends ConsumerState<Plans>
   }
 
   Future<void> startInAppPurchaseFlow(Plan plan) async {
+    final renewal = ref.read(appSettingProvider).userLoggedIn;
+    final checkout = CheckoutPayment(
+      _checkoutVisit,
+      provider: CheckoutFunnel.storeProvider,
+      plan: plan.id,
+    );
+    final route = ModalRoute.of(context);
+    int? expirationBefore;
     context.showLoadingDialog();
+    if (renewal) {
+      final user = await userDataBeforeCheckout(ref, context, checkout);
+      if (!mounted) return;
+      if (user == null || route?.isCurrent != true) {
+        context.hideLoadingDialog();
+        return;
+      }
+      // A new Stripe subscription cannot confirm an App Store or Play renewal.
+      expirationBefore = user.expiration;
+    }
+
     // Mark a payment as in flight so that ConfirmEmail's back-press guard
     // (confirm_email.dart) preserves the anonymous account if the user
     // backs out before signup completes — same protection Stripe and the
@@ -859,31 +878,28 @@ class _PlansState extends ConsumerState<Plans>
     // to the affiliate at acknowledgment. Empty when no code is applied.
     final couponCode = ref.read(referralProvider).code;
     final payments = ref.read(paymentProvider.notifier);
-    final checkout = CheckoutPayment(
-      _checkoutVisit,
-      provider: CheckoutFunnel.storeProvider,
-      plan: plan.id,
-    );
-    _storePayment = checkout;
     final service = ref.read(lanternServiceProvider);
-    final renewal = ref.read(appSettingProvider).userLoggedIn;
-    final route = ModalRoute.of(context);
+    // The store may reject a retry through onError before start returns.
+    // Until it accepts, the earlier payment still owns its signup callback.
+    var starting = true;
     var retrying = false;
 
     bool active() =>
         mounted &&
         !retrying &&
         route?.isCurrent == true &&
-        _storePayment == checkout &&
+        (starting || _storePayment == checkout) &&
         CheckoutFunnel.current == _checkoutVisit;
 
     Future<bool> confirm() => pollForPurchase(
       service,
+      expirationBefore: expirationBefore,
       onConfirmed: (user) {
         if (active()) ref.read(homeProvider.notifier).updateUserData(user);
       },
     );
 
+    checkout.markPending();
     final result = await payments.startInAppPurchaseFlow(
       planId: plan.id,
       couponCode: couponCode,
@@ -910,12 +926,17 @@ class _PlansState extends ConsumerState<Plans>
         } finally {
           _tvFinishingPurchase = false;
         }
-        if (active()) signUpFlow();
+        if (active()) {
+          // A pending notification may have cleared the original signup guard.
+          ref.read(paymentSessionProvider.notifier).markRedirectInitiated();
+          signUpFlow();
+        }
       },
       onError: (error) {
         checkout.storeError(error);
         final showError = active();
         retrying = error == AppPurchase.verificationPending;
+        if (error != AppPurchase.purchasePending) starting = false;
         if (!showError) return;
         ref.read(paymentSessionProvider.notifier).clearRedirect();
         context.hideLoadingDialog();
@@ -923,14 +944,20 @@ class _PlansState extends ConsumerState<Plans>
         appLogger.error('Error subscribing to plan: $error');
       },
     );
-    if (result.isLeft()) checkout.failed('start_error');
-    if (!active()) return;
-    result.fold((error) {
-      ref.read(paymentSessionProvider.notifier).clearRedirect();
-      context.hideLoadingDialog();
-      context.showSnackBar(error.localizedErrorMessage);
-      appLogger.error('Error subscribing to plan: $error', error);
-    }, (_) {});
+    result.fold(
+      (error) {
+        checkout.failed('start_error');
+        if (!active()) return;
+        ref.read(paymentSessionProvider.notifier).clearRedirect();
+        context.hideLoadingDialog();
+        context.showSnackBar(error.localizedErrorMessage);
+        appLogger.error('Error subscribing to plan: $error', error);
+      },
+      (_) {
+        if (starting) _storePayment = checkout;
+      },
+    );
+    starting = false;
   }
 
   void signUpFlow() {

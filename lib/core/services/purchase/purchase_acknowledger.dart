@@ -13,7 +13,7 @@ typedef ReceiptAcknowledger = Future<Either<Failure, String>> Function({
   required String couponCode,
 });
 
-/// Runs after a purchase is confirmed by the backend (or found already active):
+/// Runs once the backend confirms a purchase:
 /// clear its pending metadata and complete the store transaction.
 typedef PurchaseSideEffect = Future<void> Function(PurchaseDetails purchase);
 
@@ -36,7 +36,7 @@ class _RetryState {
 
 /// Owns the "get this receipt confirmed by the backend" state machine:
 /// de-duplication of concurrent attempts and background retries with backoff,
-/// until the backend confirms or the account is already active.
+/// until the backend confirms this receipt.
 ///
 /// All domain operations are injected, so it has no dependency on the service
 /// locator or store plugin and is unit-testable in isolation.
@@ -44,7 +44,7 @@ class PurchaseAcknowledger {
   PurchaseAcknowledger({
     required this._acknowledgeReceipt,
     required this._retryKeyFor,
-    required this._isAlreadyActive,
+    required this._isReceiptConfirmed,
     required this._onAcknowledged,
     List<Duration> retryDelays = defaultRetryDelays,
     int? maxRetries,
@@ -67,7 +67,7 @@ class PurchaseAcknowledger {
 
   final ReceiptAcknowledger _acknowledgeReceipt;
   final RetryKey _retryKeyFor;
-  final Future<bool> Function() _isAlreadyActive;
+  final Future<bool> Function(PurchaseDetails) _isReceiptConfirmed;
   final PurchaseSideEffect _onAcknowledged;
   final List<Duration> _retryDelays;
 
@@ -212,11 +212,12 @@ class PurchaseAcknowledger {
       error,
     );
 
-    // The backend may have granted access even though this call failed (e.g. a
-    // prior attempt won the race). Trust fresh account state over the error.
-    if (await _isAlreadyActive()) {
+    // The response may have been lost. Existing Pro access alone doesn't
+    // confirm a renewal, so check the specific transaction before finishing.
+    if (purchase.verificationData.serverVerificationData.isNotEmpty &&
+        await _isReceiptConfirmed(purchase)) {
       appLogger.info(
-        '[PurchaseAck] Account already active after failure; finalizing: '
+        '[PurchaseAck] Receipt confirmed after failure; finalizing: '
         'productID=${purchase.productID}',
       );
       await _onAcknowledged(purchase);

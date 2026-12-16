@@ -14,6 +14,37 @@ runs:
         version=$(bash "$ACTION_PATH/read-version.sh" .github/flutter-version.yaml)
         echo "version=$version" >> "$GITHUB_OUTPUT"
 
+    # flutter-action extracts the Windows SDK with unzip, which Windows image
+    # 20261207.335 dropped from Git Bash (actions/runner-images#15504).
+    - name: Provide unzip on Windows when the image lacks it
+      if: runner.os == 'Windows'
+      shell: bash
+      run: |
+        set -euo pipefail
+        if command -v unzip >/dev/null 2>&1; then
+          exit 0
+        fi
+        shim_dir="$RUNNER_TEMP/unzip-shim"
+        mkdir -p "$shim_dir"
+        cat >"$shim_dir/unzip" <<'EOF'
+        #!/usr/bin/env bash
+        # Covers `unzip [-q] [-o] <archive> -d <dir>` using Windows' bsdtar.
+        set -euo pipefail
+        archive="" dest="."
+        while (($#)); do
+          case "$1" in
+          -d) dest="$2"; shift ;;
+          -*) ;;
+          *) archive="$1" ;;
+          esac
+          shift
+        done
+        mkdir -p "$dest"
+        "$SYSTEMROOT/System32/tar.exe" -xf "$archive" -C "$dest"
+        EOF
+        chmod +x "$shim_dir/unzip"
+        echo "$shim_dir" >> "$GITHUB_PATH"
+
     - name: Install Flutter SDK
       id: flutter
       if: runner.os != 'Linux' || runner.arch != 'ARM64'

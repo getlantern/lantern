@@ -1,10 +1,13 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:material_ui/material_ui.dart' show BuildContext;
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/models/referral_attach_response.dart';
+import 'package:lantern/core/models/user.dart';
 import 'package:lantern/core/services/app_purchase.dart';
 import 'package:lantern/core/telemetry/telemetry.dart';
 import 'package:lantern/features/home/provider/app_setting_notifier.dart';
 import 'package:lantern/features/home/provider/data_cap_info_provider.dart';
+import 'package:lantern/features/home/provider/home_notifier.dart';
 import 'package:lantern/features/plans/provider/referral_notifier.dart';
 import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
 
@@ -122,20 +125,28 @@ final class CheckoutVisit {
   }
 }
 
+enum _PaymentState { preparing, pending, finished }
+
 /// A single payment can trigger both a provider callback and a failed start.
 /// Keep the original visit and count the outcome once.
 final class CheckoutPayment {
   CheckoutPayment(this._visit, {required String provider, String? plan})
     : _details = {'provider': provider, 'plan': ?plan} {
-    _visit?._pendingPayments++;
     _visit?.remember(_details);
     _track(CheckoutEvent.paymentStarted);
   }
 
   final CheckoutVisit? _visit;
   final Map<String, String> _details;
-  bool _finished = false;
+  _PaymentState _state = _PaymentState.preparing;
   bool _storeReported = false;
+
+  /// Only a payment handed to the provider can outlive the checkout screen.
+  void markPending() {
+    if (_state != _PaymentState.preparing) return;
+    _state = _PaymentState.pending;
+    _visit?._pendingPayments++;
+  }
 
   void _track(CheckoutEvent event, [Map<String, Object?> details = const {}]) {
     final record = _visit?.track ?? Telemetry.track;
@@ -143,7 +154,7 @@ final class CheckoutPayment {
   }
 
   void storeError(String message) {
-    if (_finished || _storeReported) return;
+    if (_state == _PaymentState.finished || _storeReported) return;
     switch (message) {
       case AppPurchase.purchasePending:
       case AppPurchase.verificationPending:
@@ -157,7 +168,7 @@ final class CheckoutPayment {
 
   /// Renewals need a fresh entitlement before reporting checkout completion.
   Future<bool> storePurchased({Future<bool> Function()? confirm}) async {
-    if (_finished || _storeReported) return false;
+    if (_state == _PaymentState.finished || _storeReported) return false;
     _storeReported = true;
     _track(CheckoutEvent.storePurchaseCompleted);
     final confirmed = confirm == null || await confirm();
@@ -171,10 +182,29 @@ final class CheckoutPayment {
       finish(CheckoutEvent.paymentFailed, {'stage': stage, 'reason': reason});
 
   void finish(CheckoutEvent event, [Map<String, Object?> details = const {}]) {
-    if (_finished) return;
-    _finished = true;
-    _visit?._pendingPayments--;
+    if (_state == _PaymentState.finished) return;
+    if (_state == _PaymentState.pending) _visit?._pendingPayments--;
+    _state = _PaymentState.finished;
     if (event == CheckoutEvent.completed) _visit?.finished();
     _track(event, details);
+  }
+}
+
+/// Wait for the account before opening checkout. Without a baseline, an
+/// existing Pro plan could look like a successful renewal after a cancel.
+Future<UserDataModel?> userDataBeforeCheckout(
+  WidgetRef ref,
+  BuildContext context,
+  CheckoutPayment checkout,
+) async {
+  try {
+    return (await ref.read(homeProvider.future)).legacyUserData;
+  } catch (_) {
+    appLogger.error('Could not load account before checkout');
+    checkout.failed('account_unavailable');
+    if (context.mounted) {
+      context.showSnackBar('it_looks_like_something_went_wrong'.i18n);
+    }
+    return null;
   }
 }

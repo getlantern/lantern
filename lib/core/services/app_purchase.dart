@@ -8,7 +8,6 @@ import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart';
 import 'package:in_app_purchase_storekit/store_kit_2_wrappers.dart';
 import 'package:lantern/core/common/common.dart';
-import 'package:lantern/core/models/user.dart';
 import 'package:lantern/core/services/purchase/pending_purchase_store.dart';
 import 'package:lantern/core/services/purchase/purchase_acknowledger.dart';
 import 'package:lantern/core/utils/currency_utils.dart';
@@ -105,7 +104,7 @@ class AppPurchase {
                 couponCode: couponCode,
               ),
           retryKeyFor: (purchase) => _pendingStore.retryKeyFor(purchase),
-          isAlreadyActive: _checkIfAlreadyPurchased,
+          isReceiptConfirmed: _isReceiptConfirmed,
           onAcknowledged: _onAcknowledged,
         );
   }
@@ -172,7 +171,11 @@ class AppPurchase {
   // Play can omit the product on cancellation. Deferred purchases no longer own the sheet.
   String? _openSheet;
   final _processing = <String>{};
+  // A redelivery can arrive after the next checkout has started. Remember
+  // only transaction keys and whether the store still needs to be finished.
+  final _settled = <String, bool>{};
   _PurchaseSession? _restore;
+  Timer? _restoreTimeout;
 
   /// Starts listening for store purchase updates without fetching product
   /// details. Product lookup stays user-initiated to keep StoreKit out of the
@@ -680,54 +683,72 @@ class AppPurchase {
     try {
       appLogger.info('[AppPurchase] Initiating restore purchases');
       await _inAppPurchase.restorePurchases();
-      if (Platform.isIOS) {
-        // StoreKit doesn't emit anything via the stream when there are no
-        // purchases to restore, so the only signal "nothing to restore" is
-        // the absence of a stream event within a reasonable window.
-        Future.delayed(const Duration(seconds: 10), () {
-          if (_restore == session) {
-            appLogger.info('[AppPurchase] iOS restore: no purchases delivered');
-            _restore = null;
-            onError('No previous purchases found to restore.');
-          }
+      // StoreKit can return no batch. Play can return only pending orders
+      // or transactions already being acknowledged by a checkout.
+      if (_restore == session) {
+        _restoreTimeout = Timer(const Duration(seconds: 10), () {
+          _endRestore();
+          session.onError('No previous purchases found to restore.');
         });
       }
     } catch (e, st) {
       appLogger.error('[AppPurchase] Error restoring purchases', e, st);
       if (_restore == session) {
-        _restore = null;
+        _endRestore();
         onError('Error restoring purchases: $e');
       }
     }
   }
+
+  void _endRestore() {
+    _restoreTimeout?.cancel();
+    _restoreTimeout = null;
+    _restore = null;
+  }
+
+  bool _claim(PurchaseDetails purchase) =>
+      !_acknowledger.isPending(purchase) &&
+      _processing.add(_pendingStore.retryKeyFor(purchase));
 
   Future<void> _onPurchaseUpdates(List<PurchaseDetails> purchases) async {
     appLogger.info(
       '[AppPurchase] Received purchase updates: ${purchases.length}',
     );
     final restore = _restore;
-    if (restore != null) {
-      if (purchases.isEmpty) {
-        _restore = null;
-        restore.onError('No previous purchases found to restore.');
-        return;
-      }
-      final restored = purchases
-          .where(
-            (p) =>
-                p.status == PurchaseStatus.restored ||
-                (p.status == PurchaseStatus.purchased &&
-                    !_waiting.containsKey(p.productID)),
-          )
-          .toList();
-      if (restored.isNotEmpty) {
-        _restore = null;
-        await _handleRestoreBatch(restored, restore);
-        purchases = purchases.where((p) => !restored.contains(p)).toList();
-      }
+    if (restore != null && purchases.isEmpty) {
+      _endRestore();
+      restore.onError('No previous purchases found to restore.');
+      return;
     }
 
+    // Claim the entire restore batch before the first await. Stream events
+    // can overlap while the store is finishing an earlier transaction.
+    final restored = <PurchaseDetails>[];
+    final updates = <PurchaseDetails>[];
     for (final purchase in purchases) {
+      if (purchase.status == PurchaseStatus.restored) {
+        // Play labels every queried order as restored, even unpaid orders.
+        if (purchase is GooglePlayPurchaseDetails &&
+            purchase.billingClientPurchase.purchaseState !=
+                PurchaseStateWrapper.purchased) {
+          continue;
+        }
+        if (restore != null) {
+          if (_claim(purchase)) restored.add(purchase);
+          continue;
+        }
+      }
+      updates.add(purchase);
+    }
+    if (restore != null && restored.isNotEmpty) {
+      _endRestore();
+      try {
+        await _handleRestoreBatch(restored, restore);
+      } finally {
+        _processing.removeAll(restored.map(_pendingStore.retryKeyFor));
+      }
+    }
+    for (final purchase in updates) {
       await _handlePurchase(purchase);
     }
   }
@@ -756,24 +777,30 @@ class AppPurchase {
   }
 
   Future<void> _handlePurchase(PurchaseDetails purchase) async {
+    if (!_claim(purchase)) return;
     final key = _pendingStore.retryKeyFor(purchase);
-    if (_acknowledger.isPending(purchase) || !_processing.add(key)) return;
-    final product = purchase.productID.isEmpty
-        ? _openSheet
-        : purchase.productID;
-    if (product == _openSheet) _openSheet = null;
-    final session = _waiting[product] ?? _restore;
-    if (purchase.status != PurchaseStatus.pending && session != null) {
-      if (session == _restore) {
-        _restore = null;
-      } else {
-        _waiting.remove(product);
-      }
-    }
+    _PurchaseSession? session;
     try {
+      final finished = _settled[key];
+      if (finished != null) {
+        if (!finished) await _finalize(purchase);
+        return;
+      }
+
+      final product = purchase.productID.isEmpty
+          ? _openSheet
+          : purchase.productID;
+      if (product == _openSheet) _openSheet = null;
+      session = purchase.status == PurchaseStatus.pending
+          ? _waiting[product]
+          : _waiting.remove(product);
       switch (purchase.status) {
         case PurchaseStatus.error:
         case PurchaseStatus.canceled:
+          if (session == null && _restore != null) {
+            session = _restore;
+            _endRestore();
+          }
           final canceled = purchase.status == PurchaseStatus.canceled;
           if (canceled) _logCanceled(purchase);
           if (purchase.productID.isEmpty && product != null) {
@@ -827,16 +854,10 @@ class AppPurchase {
     PurchaseDetails purchase,
     _PurchaseSession? session,
   ) async {
-    // Apple re-delivers previously purchased items at launch; trust fresh
-    // backend state so the same subscription isn't processed twice.
-    if (await _checkIfAlreadyPurchased()) {
-      appLogger.info(
-        '[AppPurchase] User has already purchased the subscription. '
-        'Finalizing purchase without processing.',
-      );
-      await _forgetPurchase(purchase);
-      await _finalize(purchase);
-      session?.onError('You have already purchased this subscription.');
+    // StoreKit can redeliver a confirmed transaction at launch. Always
+    // submit a new checkout, including renewals for existing Pro users.
+    if (session == null && await _isReceiptConfirmed(purchase)) {
+      await _onAcknowledged(purchase);
       return;
     }
 
@@ -860,14 +881,14 @@ class AppPurchase {
     );
   }
 
-  /// Runs once the backend confirms a purchase (or the account is found already
-  /// active): drop its pending metadata and complete the store transaction.
+  /// Drop pending metadata and finish the confirmed transaction in the store.
   Future<void> _onAcknowledged(PurchaseDetails purchase) async {
     await _forgetPurchase(purchase);
     await _finalize(purchase);
   }
 
   Future<void> _finalize(PurchaseDetails purchaseDetails) async {
+    final key = _pendingStore.transactionKeyFor(purchaseDetails);
     try {
       if (purchaseDetails.pendingCompletePurchase) {
         appLogger.info(
@@ -876,7 +897,9 @@ class AppPurchase {
         );
         await _inAppPurchase.completePurchase(purchaseDetails);
       }
+      if (key != null) _settled[key] = true;
     } catch (e) {
+      if (key != null) _settled[key] = false;
       appLogger.error('[AppPurchase] Error finalizing purchase: $e', e);
     }
   }
@@ -884,22 +907,18 @@ class AppPurchase {
   void _updateStreamOnDone() {
     _subscription?.cancel();
     _subscription = null;
-    if (_waiting.isNotEmpty || _restore != null) {
-      _updateStreamOnError(
-        'Purchase updates stopped before the store responded.',
-      );
+    final sessions = [..._waiting.values, ?_restore];
+    _waiting.clear();
+    _openSheet = null;
+    _endRestore();
+    for (final session in sessions) {
+      session.onError('Purchase updates stopped before the store responded.');
     }
   }
 
   void _updateStreamOnError(Object error) {
+    // The stream stays open. A later receipt still belongs to its checkout.
     appLogger.error('[AppPurchase] Purchase stream error: $error');
-    final sessions = [..._waiting.values, ?_restore];
-    _waiting.clear();
-    _openSheet = null;
-    _restore = null;
-    for (final session in sessions) {
-      session.onError(error.toString());
-    }
   }
 
   /// Keeps only the SKUs to sell for the requested mode.
@@ -998,35 +1017,27 @@ class AppPurchase {
     return null;
   }
 
-  /// Apple sends purchase updates for previously purchased items when the app
-  /// starts. Only fresh backend state is trusted here so we don't complete a
-  /// pending StoreKit transaction based on stale cached account data.
-  Future<bool> _checkIfAlreadyPurchased() async {
-    final lanternService = sl<LanternPlatformService>();
-
-    final fetchResult = await lanternService.fetchUserData();
-    final user = fetchResult.fold((failure) {
-      appLogger.warning(
-        '[AppPurchase] Failed to fetch latest user data for purchase check: ${failure.error}',
-      );
-      return null;
-    }, (user) => user);
-
-    if (user == null) {
+  /// StoreKit renewals share their original transaction ID. The backend
+  /// must also cover this particular period before we can skip a retry.
+  Future<bool> _isReceiptConfirmed(PurchaseDetails purchase) async {
+    if (purchase is! SK2PurchaseDetails) return false;
+    final originalId = purchase.sk2Transaction?.originalId;
+    final expirationMs = int.tryParse(purchase.expirationDate ?? '');
+    if (originalId == null ||
+        originalId.isEmpty ||
+        expirationMs == null ||
+        expirationMs <= 0) {
       return false;
     }
 
-    return _userHasActivePurchase(user);
-  }
-
-  /// Deliberately wider than [UserDataProX.isPro]: a subscription can read as
-  /// active before the account level flips, and wrongly telling someone their
-  /// payment failed is worse than being early. Entitlement decisions must still
-  /// use isPro — this only gates post-purchase messaging.
-  bool _userHasActivePurchase(UserResponseModel user) {
-    if (user.legacyUserData.isPro) return true;
-    return user.legacyUserData.subscriptionData.status.toLowerCase() ==
-        'active';
+    final result = await sl<LanternPlatformService>().fetchUserData();
+    return result.fold((_) => false, (user) {
+      final sub = user.legacyUserData.subscriptionData;
+      return sub.provider == 'apple' &&
+          sub.subscriptionID == originalId &&
+          sub.status == 'active' &&
+          sub.endAt >= expirationMs ~/ 1000;
+    });
   }
 
   /// Resolves a redelivered receipt after the original checkout has gone away.

@@ -82,7 +82,8 @@ class PendingPurchaseStore {
 
   String _productKey(String productID) => '$_productKeyPrefix$productID';
 
-  String? _transactionKey(PurchaseDetails purchase) {
+  /// A stable receipt identity. A product ID alone can belong to many checkouts.
+  String? transactionKeyFor(PurchaseDetails purchase) {
     final purchaseID = purchase.purchaseID;
     if (purchaseID != null && purchaseID.isNotEmpty) {
       return '$_transactionKeyPrefix$purchaseID';
@@ -100,7 +101,7 @@ class PendingPurchaseStore {
     bool includeProduct = true,
   }) {
     final keys = <String>[if (includeProduct) _productKey(purchase.productID)];
-    final transactionKey = _transactionKey(purchase);
+    final transactionKey = transactionKeyFor(purchase);
     if (transactionKey != null) {
       keys.insert(0, transactionKey);
     }

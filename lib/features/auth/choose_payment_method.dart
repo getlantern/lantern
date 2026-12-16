@@ -8,13 +8,11 @@ import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/extensions/plan.dart';
 import 'package:lantern/core/models/plan_data.dart';
 import 'package:lantern/core/models/referral_attach_response.dart';
-import 'package:lantern/core/models/user.dart';
 import 'package:lantern/core/services/injection_container.dart';
 import 'package:lantern/core/services/stripe_service.dart';
 import 'package:lantern/core/telemetry/telemetry.dart';
 import 'package:lantern/core/widgets/app_webview.dart';
 import 'package:lantern/core/widgets/logs_path.dart';
-import 'package:lantern/features/home/provider/home_notifier.dart';
 import 'package:lantern/features/plans/checkout_funnel.dart';
 import 'package:lantern/features/plans/provider/payment_notifier.dart';
 import 'package:lantern/features/plans/provider/plans_notifier.dart';
@@ -273,7 +271,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
   ) async {
     if (!beginPaymentRedirect(paymentRedirectInFlight)) return;
     final checkout = _startCheckout('stripe', ref);
-    final userBefore = await _userDataBeforeCheckout(ref, context, checkout);
+    final userBefore = await userDataBeforeCheckout(ref, context, checkout);
     if (!context.mounted) return;
     if (userBefore == null) {
       finishPaymentRedirect(paymentRedirectInFlight);
@@ -297,6 +295,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     /// onCreateSubscription), so dismissing the sheet leaves no abandoned
     /// subscription behind. The flag is cleared inside the SDK callbacks
     /// since startStripeSDK returns before the user finishes the flow.
+    checkout.markPending();
     sl<StripeService>().startStripeSDK(
       context: context,
       amount: amount,
@@ -367,7 +366,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     if (!beginPaymentRedirect(paymentRedirectInFlight)) return;
     final checkout = _startCheckout('stripe', ref);
     try {
-      final userBefore = await _userDataBeforeCheckout(ref, context, checkout);
+      final userBefore = await userDataBeforeCheckout(ref, context, checkout);
       if (!context.mounted || userBefore == null) return;
       final userPlan = ref.read(plansProvider.notifier).getSelectedPlan();
       context.showLoadingDialog();
@@ -441,7 +440,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     if (!beginPaymentRedirect(paymentRedirectInFlight)) return;
     final checkout = _startCheckout(provider, ref);
     try {
-      final userBefore = await _userDataBeforeCheckout(ref, context, checkout);
+      final userBefore = await userDataBeforeCheckout(ref, context, checkout);
       if (!context.mounted || userBefore == null) return;
       context.showLoadingDialog();
       final userPlan = ref.read(plansProvider.notifier).getSelectedPlan();
@@ -508,6 +507,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     String? title,
   }) async {
     ref.read(paymentSessionProvider.notifier).markRedirectInitiated();
+    checkout.markPending();
     final elapsed = Stopwatch()..start();
     var opened = false;
     try {
@@ -553,25 +553,6 @@ class ChoosePaymentMethod extends HookConsumerWidget {
 
   void finishPaymentRedirect(ValueNotifier<bool> paymentRedirectInFlight) {
     paymentRedirectInFlight.value = false;
-  }
-
-  /// Wait for the account before opening checkout. Without a baseline, an
-  /// existing Pro plan could look like a successful renewal after a cancel.
-  Future<UserDataModel?> _userDataBeforeCheckout(
-    WidgetRef ref,
-    BuildContext context,
-    CheckoutPayment checkout,
-  ) async {
-    try {
-      return (await ref.read(homeProvider.future)).legacyUserData;
-    } catch (_) {
-      appLogger.error('Could not load account before checkout');
-      checkout.failed('account_unavailable');
-      if (context.mounted) {
-        context.showSnackBar('it_looks_like_something_went_wrong'.i18n);
-      }
-      return null;
-    }
   }
 
   CheckoutPayment _startCheckout(String provider, WidgetRef ref) =>
@@ -763,7 +744,14 @@ class PaymentCheckoutMethods extends HookConsumerWidget {
               children: [
                 Text(method.label, style: theme.titleMedium),
                 SizedBox(width: defaultSize),
-                LogsPath(logoPaths: method.providers.icons),
+                // Scale logos down on narrow tiles instead of overflowing.
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: LogsPath(logoPaths: method.providers.icons),
+                  ),
+                ),
               ],
             ),
             children: [

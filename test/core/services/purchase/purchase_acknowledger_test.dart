@@ -41,13 +41,13 @@ void main() {
   /// overridable per test.
   PurchaseAcknowledger build({
     required ReceiptAcknowledger acknowledgeReceipt,
-    Future<bool> Function()? isAlreadyActive,
+    Future<bool> Function(PurchaseDetails)? isReceiptConfirmed,
     List<Duration>? retryDelays,
     int? maxRetries,
   }) => PurchaseAcknowledger(
     acknowledgeReceipt: acknowledgeReceipt,
     retryKeyFor: (p) => p.purchaseID ?? p.productID,
-    isAlreadyActive: isAlreadyActive ?? () async => false,
+    isReceiptConfirmed: isReceiptConfirmed ?? (_) async => false,
     onAcknowledged: (_) async => rec.acknowledged++,
     retryDelays: retryDelays ?? const [Duration(milliseconds: 5)],
     maxRetries: maxRetries,
@@ -72,11 +72,11 @@ void main() {
     expect(rec.error, 0);
   });
 
-  test('backend error but account already active: finalizes as success', () async {
+  test('a confirmed receipt survives a lost acknowledgment response', () async {
     final ack = build(
       acknowledgeReceipt: ({required purchaseToken, required planId, required couponCode}) async =>
           left(_failure()),
-      isAlreadyActive: () async => true,
+      isReceiptConfirmed: (purchase) async => purchase.purchaseID == 'txn-1',
     );
 
     await ack.acknowledge(
