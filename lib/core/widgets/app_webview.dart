@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:auto_route/annotations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
@@ -62,35 +62,21 @@ bool isLanternHost(String host) =>
 
 bool isLocalhost(Uri uri) => uri.host == 'localhost' || uri.host == '127.0.0.1';
 
-/// The result a completion URL hands back to whoever opened the webview: true
-/// or false for a purchase or private server setup, or the query parameters of
-/// an OAuth callback. Null when [uri] isn't a completion URL. Localhost URLs
-/// count only when [allowLocalhost] is set.
-Object? webViewCompletionResult(Uri uri, {bool allowLocalhost = true}) {
-  // Private server setup finished.
-  if (allowLocalhost && isLocalhost(uri)) return true;
+/// Decodes a webview handoff. A checkout still needs backend confirmation.
+Object? webViewCompletionResult(Uri uri, {bool allowLocalhost = false}) {
+  if (isLocalhost(uri)) return allowLocalhost ? true : null;
 
-  // OAuth callback: either a successful login (token) or a device-limit
-  // response (result=false plus the device[...] list to de-authorize).
-  if (uri.scheme == 'lantern' &&
-      uri.host == 'auth' &&
-      isOAuthCallbackResult(uri)) {
-    return uri.queryParameters;
-  }
+  final oauth =
+      (uri.scheme == 'lantern' && uri.host == 'auth') ||
+      (uri.scheme == 'https' && isLanternHost(uri.host) && uri.path == '/auth');
+  if (oauth && isOAuthCallbackResult(uri)) return uri.queryParameters;
 
   final purchaseResult = webViewPurchaseResult(uri);
   if (purchaseResult != null) return purchaseResult;
 
   // Alipay adds trade_status=TRADE_SUCCESS once the user has finished paying.
-  final tradeStatus = uri.queryParameters['trade_status'];
-  if (tradeStatus != null && tradeStatus.toUpperCase() == 'TRADE_SUCCESS') {
+  if (uri.queryParameters['trade_status']?.toUpperCase() == 'TRADE_SUCCESS') {
     return true;
-  }
-
-  if (isLanternHost(uri.host) &&
-      uri.path == '/auth' &&
-      isOAuthCallbackResult(uri)) {
-    return uri.queryParameters;
   }
   return null;
 }

@@ -9,9 +9,9 @@
 // coverage:ignore-file
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
+
 import 'package:auto_route/auto_route.dart' as _i49;
 import 'package:collection/collection.dart' as _i53;
-import 'package:flutter/material.dart' as _i50;
 import 'package:lantern/core/common/common.dart' as _i51;
 import 'package:lantern/core/models/user.dart' as _i52;
 import 'package:lantern/core/widgets/app_webview.dart' as _i4;
@@ -75,6 +75,7 @@ import 'package:lantern/features/split_tunneling/website_split_tunneling.dart'
     as _i48;
 import 'package:lantern/features/support/support.dart' as _i45;
 import 'package:lantern/features/vpn/server_selection.dart' as _i38;
+import 'package:material_ui/material_ui.dart' as _i50;
 
 /// generated route for
 /// [_i1.Account]
@@ -565,10 +566,15 @@ class DeviceLimitReached extends _i49.PageRouteInfo<DeviceLimitReachedArgs> {
   DeviceLimitReached({
     _i50.Key? key,
     required List<_i52.DeviceModel> devices,
+    required _i12.RemoveDevice removeDevice,
     List<_i49.PageRouteInfo>? children,
   }) : super(
          DeviceLimitReached.name,
-         args: DeviceLimitReachedArgs(key: key, devices: devices),
+         args: DeviceLimitReachedArgs(
+           key: key,
+           devices: devices,
+           removeDevice: removeDevice,
+         ),
          initialChildren: children,
        );
 
@@ -578,21 +584,31 @@ class DeviceLimitReached extends _i49.PageRouteInfo<DeviceLimitReachedArgs> {
     name,
     builder: (data) {
       final args = data.argsAs<DeviceLimitReachedArgs>();
-      return _i12.DeviceLimitReached(key: args.key, devices: args.devices);
+      return _i12.DeviceLimitReached(
+        key: args.key,
+        devices: args.devices,
+        removeDevice: args.removeDevice,
+      );
     },
   );
 }
 
 class DeviceLimitReachedArgs {
-  const DeviceLimitReachedArgs({this.key, required this.devices});
+  const DeviceLimitReachedArgs({
+    this.key,
+    required this.devices,
+    required this.removeDevice,
+  });
 
   final _i50.Key? key;
 
   final List<_i52.DeviceModel> devices;
 
+  final _i12.RemoveDevice removeDevice;
+
   @override
   String toString() {
-    return 'DeviceLimitReachedArgs{key: $key, devices: $devices}';
+    return 'DeviceLimitReachedArgs{key: $key, devices: $devices, removeDevice: $removeDevice}';
   }
 
   @override
@@ -603,12 +619,15 @@ class DeviceLimitReachedArgs {
         const _i53.ListEquality<_i52.DeviceModel>().equals(
           devices,
           other.devices,
-        );
+        ) &&
+        removeDevice == other.removeDevice;
   }
 
   @override
   int get hashCode =>
-      key.hashCode ^ const _i53.ListEquality<_i52.DeviceModel>().hash(devices);
+      key.hashCode ^
+      const _i53.ListEquality<_i52.DeviceModel>().hash(devices) ^
+      removeDevice.hashCode;
 }
 
 /// generated route for

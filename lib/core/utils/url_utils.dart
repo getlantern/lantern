@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:desktop_webview_window/desktop_webview_window.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:lantern/core/common/common.dart';
@@ -140,7 +140,7 @@ class UrlUtils {
     switch (Platform.operatingSystem) {
       case 'linux':
         final webview = await WebviewWindow.create();
-        webview.launch(url);
+        await webview.launch(url);
         break;
       default:
         await InAppBrowser.openWithSystemBrowser(url: WebUri(url));
@@ -166,40 +166,53 @@ class UrlUtils {
     }
   }
 
-  @visibleForTesting
-  static Future<Webview> Function() createLinuxWebview = WebviewWindow.create;
-
-  /// Linux has no in-app webview, so the page opens in its own window. Returns
-  /// the result of the first completion URL it navigates to, or null once the
-  /// user closes the window.
+  /// Linux launches a separate window. Its launch future only acknowledges
+  /// the request, so wait for the redirect or the window closing.
   @visibleForTesting
   static Future<T?> openLinuxWebview<T>(
-    String url,
-    Function(T)? onWebviewResult,
-  ) async {
-    final webview = await createLinuxWebview();
+    Webview window,
+    String url, {
+    bool allowLocalhost = false,
+  }) async {
     final done = Completer<T?>();
-    webview.setOnUrlRequestCallback((requested) {
-      final uri = Uri.tryParse(requested);
-      final result = uri == null ? null : webViewCompletionResult(uri);
-      if (result is T && !done.isCompleted) {
-        done.complete(result);
-        // A localhost callback still has to reach the local server, so that
-        // page stays open for the user to close.
-        if (!isLocalhost(uri!)) webview.close();
-      }
-      return true;
-    });
+    bool handleUrl(String? url, {bool loaded = false}) {
+      if (url == null || done.isCompleted) return true;
+      final uri = Uri.tryParse(url);
+      if (uri == null) return true;
+      final result = webViewCompletionResult(
+        uri,
+        allowLocalhost: loaded && allowLocalhost,
+      );
+      if (result is! T || result == null) return true;
+      done.complete(result);
+      return false;
+    }
+
+    // Let the local server receive its request before closing the window.
+    void onNavigation() {
+      final state = window.navigationState.value;
+      if (!state.isLoading) handleUrl(state.url, loaded: true);
+    }
+
     unawaited(
-      webview.onClose.then((_) {
+      window.onClose.then((_) {
         if (!done.isCompleted) done.complete(null);
       }),
     );
-    webview.launch(url);
-
-    final result = await done.future;
-    if (result != null) onWebviewResult?.call(result);
-    return result;
+    if (allowLocalhost) window.navigationState.addListener(onNavigation);
+    try {
+      await window.setOnUrlRequestCallback(handleUrl);
+      if (!done.isCompleted) await window.launch(url);
+      return await done.future;
+    } finally {
+      if (allowLocalhost) window.navigationState.removeListener(onNavigation);
+      // The plugin ignores close requests for windows already closed by the user.
+      unawaited(
+        window.close().catchError((Object e, StackTrace st) {
+          appLogger.warning('Could not close the Linux webview', e, st);
+        }),
+      );
+    }
   }
 
   /// Opens [url] in the in-app webview and returns its result, or null when
@@ -211,6 +224,7 @@ class UrlUtils {
     Function(T)? onWebviewResult,
     AppWebViewObserver? observer,
     bool throwOnError = false,
+    bool allowLocalhost = false,
   }) async {
     try {
       final normalizedUrl = normalizeWebviewUrl(url);
@@ -220,31 +234,34 @@ class UrlUtils {
         return null;
       }
 
+      final T? result;
       switch (Platform.operatingSystem) {
         case 'android':
         case 'ios':
         case 'macos':
         case 'windows':
-          final result = await appRouter.push<T>(
+          result = await appRouter.push<T>(
             AppWebview(
               title: title ?? '',
               url: normalizedUrl,
               observer: observer,
             ),
           );
-          if (result != null) {
-            onWebviewResult?.call(result);
-          }
-          return result;
 
         case 'linux':
-          return openLinuxWebview<T>(normalizedUrl, onWebviewResult);
+          result = await openLinuxWebview<T>(
+            await WebviewWindow.create(),
+            normalizedUrl,
+            allowLocalhost: allowLocalhost,
+          );
 
         default:
           throw UnsupportedError(
             'Platform ${Platform.operatingSystem} is not supported',
           );
       }
+      if (result != null) onWebviewResult?.call(result);
+      return result;
     } catch (e, st) {
       appLogger.error("Failed to open webview", e, st);
       if (throwOnError) rethrow;

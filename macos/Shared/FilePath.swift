@@ -57,13 +57,6 @@ public enum FilePath {
     return dir
   }
 
-  public static func isTelemetryEnabled() -> Bool {
-    let marker = appSupportDir()
-      .appendingPathComponent(".telemetry_enabled")
-
-    return FileManager.default.fileExists(atPath: marker.path)
-  }
-
 }
 
 extension FilePath {

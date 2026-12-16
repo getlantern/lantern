@@ -1,6 +1,6 @@
 import 'package:auto_route/annotations.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/extensions/plan.dart';
@@ -49,7 +49,9 @@ class Account extends HookConsumerWidget {
     final isUserFree = !isExpired && !isPro;
     final theme = TextTheme.of(buildContext);
     final isOAuthLogin = ref.watch(isOAuthLoginProvider).value ?? false;
+    // The TV shell's lists run off the bottom edge.
     return SafeArea(
+      bottom: !PlatformUtils.isTv,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -361,6 +363,7 @@ class Account extends HookConsumerWidget {
       final result = await ref
           .read(lanternServiceProvider)
           .stripeBillingPortal();
+      if (!buildContext.mounted) return;
       result.fold(
         (failure) {
           buildContext.hideLoadingDialog();
@@ -371,7 +374,8 @@ class Account extends HookConsumerWidget {
           buildContext.hideLoadingDialog();
           UrlUtils.openWebview(
             stripeUrl,
-            onWebviewResult: (p0) {
+            onWebviewResult: (_) {
+              if (!buildContext.mounted) return;
               checkSubscriptionAfterStripe(ref, buildContext);
             },
           );
@@ -402,7 +406,7 @@ class Account extends HookConsumerWidget {
     } catch (e) {
       appLogger.error('Exception during subscription check', e);
     } finally {
-      context.hideLoadingDialog();
+      if (context.mounted) context.hideLoadingDialog();
     }
   }
 

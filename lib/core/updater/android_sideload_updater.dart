@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:lantern/core/common/common.dart';
@@ -30,13 +30,6 @@ enum AndroidSideloadInstallStatus {
   const AndroidSideloadInstallStatus(this.tag);
 
   final String tag;
-}
-
-void _trackTelemetry(
-  AndroidSideloadUpdateTelemetryEvent event,
-  Map<String, Object?> properties,
-) {
-  trackEvent(event, properties);
 }
 
 class AndroidSideloadUpdater {
@@ -183,7 +176,7 @@ class AndroidSideloadUpdater {
         result: 'update_available',
         version: response.version,
       );
-      _trackTelemetry(AndroidSideloadUpdateTelemetryEvent.updateAvailable, {
+      Telemetry.track(AndroidSideloadUpdateTelemetryEvent.updateAvailable, {
         'source': source.name,
         'version': response.version,
       });
@@ -364,7 +357,7 @@ class AndroidSideloadUpdater {
         appLogger.info(
           'Android sideload install needs unknown-sources permission',
         );
-        _trackTelemetry(
+        Telemetry.track(
           AndroidSideloadUpdateTelemetryEvent.installerPermissionRequired,
           {'version': update.version},
         );
@@ -375,12 +368,12 @@ class AndroidSideloadUpdater {
         appLogger.info(
           'Android sideload installer launched for ${update.version}',
         );
-        _trackTelemetry(AndroidSideloadUpdateTelemetryEvent.installerLaunched, {
+        Telemetry.track(AndroidSideloadUpdateTelemetryEvent.installerLaunched, {
           'version': update.version,
         });
       }
     } catch (e, st) {
-      _trackTelemetry(androidSideloadInstallFailureTelemetryEvent(e), {
+      Telemetry.track(androidSideloadInstallFailureTelemetryEvent(e), {
         'version': update.version,
         'error': androidSideloadErrorDescription(e),
       });
@@ -443,7 +436,7 @@ class AndroidSideloadUpdater {
     String? version,
     String? error,
   }) {
-    _trackTelemetry(AndroidSideloadUpdateTelemetryEvent.checkResult, {
+    Telemetry.track(AndroidSideloadUpdateTelemetryEvent.checkResult, {
       'source': source.name,
       'result': result,
       'version': version,

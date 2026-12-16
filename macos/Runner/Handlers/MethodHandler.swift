@@ -198,6 +198,13 @@ class MethodHandler {
         let deviceId = data?["deviceId"] as? String ?? ""
         self.deviceRemove(result: result, deviceId: deviceId)
 
+      case "removeDeviceForLogin":
+        guard let data = self.decodeDict(from: call.arguments, result: result),
+          let deviceID: String = self.decodeValue(from: data["deviceId"], result: result),
+          let authorization: String = self.decodeValue(from: data["authorization"], result: result)
+        else { return }
+        self.removeDeviceForLogin(result: result, deviceID: deviceID, authorization: authorization)
+
       case "appIconBytes":
         let args = (call.arguments as? [String: Any]) ?? [:]
         let iconPath = args["iconPath"] as? String ?? ""
@@ -432,6 +439,12 @@ class MethodHandler {
           return
         }
         self.updateTelemetryEvents(consent: consent, result: result)
+      case "recordAppEvent":
+        let data = call.arguments as? [String: Any]
+        self.recordAppEvent(
+          name: data?["name"] as? String ?? "",
+          attributes: data?["attributes"] as? String ?? "",
+          result: result)
 
       // Macos System extension methods
       case "triggerSystemExtension":
@@ -563,12 +576,11 @@ class MethodHandler {
     #if DEBUG
       opts.logLevel = "trace"
     #endif
-    opts.telemetryConsent = FilePath.isTelemetryEnabled()
     opts.env = environment
     opts.locale = Locale.current.identifier
     opts.timeZone = TimeZone.current.identifier
     appLogger.info(
-      "Setting up Radiance in \(environment), logging to \(opts.logDir), dataDir: \(opts.dataDir), telemetryConsent: \(opts.telemetryConsent), locale: \(opts.locale)"
+      "Setting up Radiance in \(environment), logging to \(opts.logDir), dataDir: \(opts.dataDir), locale: \(opts.locale)"
     )
 
     var error: NSError?
@@ -1091,6 +1103,20 @@ class MethodHandler {
     }
   }
 
+  private func removeDeviceForLogin(
+    result: @escaping FlutterResult, deviceID: String, authorization: String
+  ) {
+    Task {
+      var error: NSError?
+      MobileRemoveDeviceForLogin(deviceID, authorization, &error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "REMOVE_DEVICE_FOR_LOGIN_FAILED")
+        return
+      }
+      await self.replyOK(result)
+    }
+  }
+
   func referralAttach(result: @escaping FlutterResult, code: String) {
     Task {
       var error: NSError?
@@ -1588,6 +1614,18 @@ class MethodHandler {
       await MainActor.run {
         result("ok")
       }
+    }
+  }
+
+  func recordAppEvent(name: String, attributes: String, result: @escaping FlutterResult) {
+    Task {
+      var error: NSError?
+      MobileRecordAppEvent(name, attributes, &error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "RECORD_APP_EVENT_ERROR")
+        return
+      }
+      await self.replyOK(result)
     }
   }
 

@@ -108,6 +108,7 @@ jobs:
             libsecret-1-dev
             patchelf
             xvfb
+            python3-xlib
           )
 
           missing_packages=()
@@ -226,6 +227,10 @@ jobs:
             echo "Installed /usr/bin/lantern did not stay up under xvfb"
             exit 1
           fi
+
+      - name: Installed binary close-to-tray smoke
+        shell: bash
+        run: env HOME=$HOME PATH=$PATH xvfb-run -a bash .github/scripts/linux_close_to_tray_smoke.sh
 
       - name: Linux UI connect/disconnect integration
         shell: bash

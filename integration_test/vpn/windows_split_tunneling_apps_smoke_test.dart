@@ -5,7 +5,7 @@ import 'dart:io';
 
 import 'package:ffi/ffi.dart';
 import 'package:file_selector_platform_interface/file_selector_platform_interface.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
@@ -38,10 +38,15 @@ class _ExecutablePicker extends FileSelectorPlatform {
     String? initialDirectory,
     String? confirmButtonText,
   }) async {
-    expect(acceptedTypeGroups?.single.extensions, ['exe']);
+    // Runs inside tester.tap, where the guarded expect() throws.
+    expectSync(acceptedTypeGroups?.single.extensions, ['exe']);
     final path = nextPath;
     nextPath = null;
-    expect(path, isNotNull, reason: 'Unexpected executable picker request');
+    expectSync(
+      path,
+      isNotNull,
+      reason: 'Unexpected executable picker request',
+    );
     return XFile(path!);
   }
 }

@@ -1,5 +1,5 @@
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:fpdart/fpdart.dart';
@@ -102,8 +102,9 @@ class _PrivateServerSetupState extends ConsumerState<PrivateServerSetup> {
       if (serverState.status == 'openBrowser') {
         UrlUtils.openWebview<bool>(
           serverState.data!,
+          allowLocalhost: true,
           onWebviewResult: (ok) {
-            if (ok) {
+            if (ok && context.mounted) {
               context.showLoadingDialog();
               // Events from Go may have arrived while the webview was open.
               // Re-check the current notifier state so they aren't missed.

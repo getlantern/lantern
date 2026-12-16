@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:auto_size_text/auto_size_text.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:lantern/core/common/common.dart';
 
 class AppDialog {
@@ -268,6 +268,23 @@ class AppDialog {
       title: title,
       body: content,
       primaryLabel: action ?? 'ok'.i18n,
+    );
+  }
+
+  /// Offers app settings so the user can grant Nearby devices access.
+  static Future<void> localNetworkDeniedDialog({
+    required BuildContext context,
+    required VoidCallback onOpenSettings,
+  }) {
+    appLogger.info('Showing local network permission dialog');
+    return show(
+      context: context,
+      title: 'local_network_denied_title'.i18n,
+      body: 'local_network_denied_body'.i18n,
+      scrollable: true,
+      primaryLabel: 'open_settings'.i18n,
+      onPrimaryPressed: onOpenSettings,
+      secondaryLabel: 'not_now'.i18n,
     );
   }
 

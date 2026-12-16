@@ -75,10 +75,8 @@ class VPNManager: VPNBase {
   }
   // MARK: - VPN Control Methods
 
-  /// Starts the VPN tunnel.
-  /// Loads VPN preferences and initiates the VPN connection.
+  /// Starts Smart Location or selects it on the active tunnel.
   func startTunnel() async throws {
-    guard connectionStatus == .disconnected || connectionStatus == .invalid else { return }
     appLogger.log("Starting tunnel..")
     guard let manager = await Profile.shared.getManager() else {
       let msg = "Unable to load or create VPN manager."
@@ -90,28 +88,22 @@ class VPNManager: VPNBase {
       )
     }
 
-    let options: [String: NSObject] = [
-      "netEx.Type": "Lantern" as NSString,
-      "netEx.StartReason": "User Initiated" as NSString,
-    ]
-    VPNWidgetStore.setServerName(VPNWidgetState.autoServerName)
-
-    if manager.connection.status == .connected || manager.connection.status == .connecting {
+    switch manager.connection.status {
+    case .connected:
       appLogger.info("VPN is already connected, sending lantern/auto command to extension")
-      do {
-        let result = try await triggerExtensionMethod(methodName: "Lantern")
-        return
-      } catch {
-        // Rethrow so caller can handle it
-        throw error
-      }
+      try await triggerExtensionMethod(on: manager.connection, methodName: "Lantern")
+    case .disconnected, .invalid:
+      try manager.connection.startVPNTunnel(options: [
+        "netEx.Type": "Lantern" as NSString,
+        "netEx.StartReason": "User Initiated" as NSString,
+      ])
+    default:
+      throw NSError(
+        domain: "VPNManagerError", code: 1004,
+        userInfo: [NSLocalizedDescriptionKey: "Cannot select Smart Location while the VPN is changing state."]
+      )
     }
-
-    try manager.connection.startVPNTunnel(options: options)
-    /// Enable on-demand to allow automatic reconnections
-    /// this getting stuck in infinite loop
-    //self.manager.isOnDemandEnabled = true
-    // try await self.saveThenLoadProvider()
+    VPNWidgetStore.setServerName(VPNWidgetState.autoServerName)
   }
 
   func connectToServer(
@@ -130,16 +122,12 @@ class VPNManager: VPNBase {
     VPNWidgetStore.setServerName(serverName)
     if manager.connection.status == .connected || manager.connection.status == .connecting {
       appLogger.info("VPN is already connected, sending privateServer command to extension")
-      do {
-        let result = try await triggerExtensionMethod(
-          methodName: "PrivateServer",
-          params: ["server": serverName]
-        )
-        return
-      } catch {
-        // Rethrow so caller can handle it
-        throw error
-      }
+      try await triggerExtensionMethod(
+        on: manager.connection,
+        methodName: "PrivateServer",
+        params: ["server": serverName]
+      )
+      return
     }
     let options: [String: NSObject] = [
       "netEx.Type": "PrivateServer" as NSString,
@@ -213,21 +201,12 @@ class VPNManager: VPNBase {
 
   /// MARK: - Extension Communication
   /// Triggers a method in the VPN extension and handles the response.
-  func triggerExtensionMethod(
+  private func triggerExtensionMethod(
+    on connection: NEVPNConnection,
     methodName: String,
     params: [String: Any] = [:]
-  ) async throws -> String {
-
-    guard let manager = await Profile.shared.getManager() else {
-      let msg = "Unable to load or create VPN manager."
-      appLogger.error(msg)
-      throw NSError(
-        domain: "VPNManagerError",
-        code: 1003,
-        userInfo: [NSLocalizedDescriptionKey: msg]
-      )
-    }
-    guard let session = manager.connection as? NETunnelProviderSession else {
+  ) async throws {
+    guard let session = connection as? NETunnelProviderSession else {
       throw NSError(
         domain: "VPNManager", code: -1,
         userInfo: [NSLocalizedDescriptionKey: "Could not get tunnel session"])
@@ -236,7 +215,7 @@ class VPNManager: VPNBase {
     let messageDict: [String: Any] = ["method": methodName, "params": params]
     let messageData = try JSONSerialization.data(withJSONObject: messageDict)
 
-    return try await withCheckedThrowingContinuation { continuation in
+    try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
       do {
         try session.sendProviderMessage(messageData) { responseData in
           guard let data = responseData else {
@@ -246,14 +225,13 @@ class VPNManager: VPNBase {
                 userInfo: [NSLocalizedDescriptionKey: "No response from provider"]))
           }
 
-          if let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-            let errorMsg = dict["error"] as? String
-          {
+          let reply = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+          if let errorMsg = reply?["error"] as? String {
             continuation.resume(
               throwing: NSError(
                 domain: "VPNManager", code: -3, userInfo: [NSLocalizedDescriptionKey: errorMsg]))
-          } else if let result = String(data: data, encoding: .utf8) {
-            continuation.resume(returning: result)
+          } else if reply?["result"] is String {
+            continuation.resume()
           } else {
             continuation.resume(
               throwing: NSError(

@@ -41,22 +41,38 @@ import org.getlantern.lantern.utils.AppLogger
 
 object DefaultNetworkListener {
     private sealed class NetworkMessage {
-        class Start(val key: Any, val listener: (Network?) -> Unit) : NetworkMessage()
+        sealed class Subscription(val key: Any) : NetworkMessage() {
+            val done = CompletableDeferred<Unit>()
+        }
+        class Start(key: Any, val listener: (Network?) -> Unit) : Subscription(key)
         class Get : NetworkMessage() {
             val response = CompletableDeferred<Network>()
         }
 
-        class Stop(val key: Any) : NetworkMessage()
+        class Stop(key: Any) : Subscription(key)
 
         class Put(val network: Network) : NetworkMessage()
         class Update(val network: Network) : NetworkMessage()
         class Lost(val network: Network) : NetworkMessage()
     }
 
+    @Volatile
+    var currentNetwork: Network? = null
+        private set
+
+    // Binding to the app's own default respects other VPNs and Android's routing policy.
+    fun physicalDefaultNetwork(): Network? {
+        val connectivity = LanternApp.connectivity
+        val network = connectivity.activeNetwork ?: return null
+        return network.takeIf {
+            connectivity.getNetworkCapabilities(it)
+                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true
+        }
+    }
+
     @OptIn(DelicateCoroutinesApi::class, ObsoleteCoroutinesApi::class)
     private val networkActor = GlobalScope.actor<NetworkMessage>(Dispatchers.Unconfined) {
         val listeners = mutableMapOf<Any, (Network?) -> Unit>()
-        var network: Network? = null
         val pendingRequests = arrayListOf<NetworkMessage.Get>()
         // Handle each message under a guard. This actor runs on GlobalScope, which
         // has no CoroutineExceptionHandler, so anything thrown here would reach the
@@ -69,43 +85,48 @@ object DefaultNetworkListener {
         for (message in channel) try {
             when (message) {
                 is NetworkMessage.Start -> {
-                    if (listeners.isEmpty()) register()
+                    if (listeners.isEmpty()) {
+                        val seed = physicalDefaultNetwork()
+                        register()
+                        currentNetwork = seed
+                    }
                     listeners[message.key] = message.listener
-                    if (network != null) notify(message.listener, network)
+                    currentNetwork?.let { notify(message.listener, it) }
                 }
 
                 is NetworkMessage.Get -> {
                     check(listeners.isNotEmpty()) { "Getting network without any listeners is not supported" }
-                    if (network == null) pendingRequests += message else message.response.complete(
-                        network
-                    )
+                    val current = currentNetwork
+                    if (current == null) pendingRequests += message else message.response.complete(current)
                 }
 
                 is NetworkMessage.Stop -> if (listeners.isNotEmpty() && // was not empty
                     listeners.remove(message.key) != null && listeners.isEmpty()
                 ) {
-                    network = null
+                    currentNetwork = null
                     unregister()
                 }
 
-                is NetworkMessage.Put -> {
-                    network = message.network
+                is NetworkMessage.Put -> if (listeners.isNotEmpty()) {
+                    currentNetwork = message.network
                     pendingRequests.forEach { it.response.complete(message.network) }
                     pendingRequests.clear()
-                    listeners.values.forEach { notify(it, network) }
+                    listeners.values.forEach { notify(it, message.network) }
                 }
 
-                is NetworkMessage.Update -> if (network == message.network) {
-                    listeners.values.forEach { notify(it, network) }
+                is NetworkMessage.Update -> if (currentNetwork == message.network) {
+                    listeners.values.forEach { notify(it, message.network) }
                 }
 
-                is NetworkMessage.Lost -> if (network == message.network) {
-                    network = null
+                is NetworkMessage.Lost -> if (currentNetwork == message.network) {
+                    currentNetwork = null
                     listeners.values.forEach { notify(it, null) }
                 }
             }
+            if (message is NetworkMessage.Subscription) message.done.complete(Unit)
         } catch (e: Throwable) {
             AppLogger.e("DefaultNetworkListener", "Failed handling ${message.javaClass.simpleName}", e)
+            if (message is NetworkMessage.Subscription) message.done.completeExceptionally(e)
             if (message is NetworkMessage.Get && message.response.isActive) {
                 message.response.completeExceptionally(e)
             }
@@ -124,12 +145,8 @@ object DefaultNetworkListener {
         }
     }
 
-    suspend fun start(key: Any, listener: (Network?) -> Unit) = networkActor.send(
-        NetworkMessage.Start(
-            key,
-            listener
-        )
-    )
+    suspend fun start(key: Any, listener: (Network?) -> Unit) =
+        changeSubscription(NetworkMessage.Start(key, listener))
 
     suspend fun get() = if (fallback) @TargetApi(23) {
         LanternApp.connectivity.activeNetwork
@@ -139,7 +156,12 @@ object DefaultNetworkListener {
         response.await()
     }
 
-    suspend fun stop(key: Any) = networkActor.send(NetworkMessage.Stop(key))
+    suspend fun stop(key: Any) = changeSubscription(NetworkMessage.Stop(key))
+
+    private suspend fun changeSubscription(message: NetworkMessage.Subscription) {
+        networkActor.send(message)
+        message.done.await()
+    }
 
     // NB: this runs in ConnectivityThread, and this behavior cannot be changed until API 26
     private object Callback : ConnectivityManager.NetworkCallback() {

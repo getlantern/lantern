@@ -136,18 +136,7 @@ func startIPCServer(platform utils.PlatformInterface, opts *utils.Opts) error {
 	startupCtx, cancelStartup := context.WithTimeout(context.Background(), ipcStartTimeout)
 	defer cancelStartup()
 
-	resources, err := startIPCResources(startupCtx, backend.Options{
-		DataDir:                 opts.DataDir,
-		LogDir:                  opts.LogDir,
-		Locale:                  opts.Locale,
-		TimeZone:                opts.TimeZone,
-		LogLevel:                logLevel,
-		DeviceID:                opts.Deviceid,
-		TelemetryConsent:        opts.TelemetryConsent,
-		PlatformInterface:       platform,
-		EnvOverrides:            opts.RadianceEnvOverrides(),
-		UserMessageCapabilities: utils.UserMessageCapabilities(),
-	})
+	resources, err := startIPCResources(startupCtx, ipcBackendOptions(platform, opts, logLevel))
 	if err != nil {
 		return err
 	}
@@ -327,4 +316,23 @@ func finishIPCClose() {
 	ipcLifecycle.mu.Lock()
 	ipcLifecycle.closing = false
 	ipcLifecycle.mu.Unlock()
+}
+
+// ipcBackendOptions keeps the saved telemetry_enabled setting, after turning
+// it off once: earlier versions overwrote it at every start from a stale
+// value, so it isn't known to be the user's choice.
+func ipcBackendOptions(platform utils.PlatformInterface, opts *utils.Opts, logLevel string) backend.Options {
+	return backend.Options{
+		DataDir:                   opts.DataDir,
+		LogDir:                    opts.LogDir,
+		Locale:                    opts.Locale,
+		TimeZone:                  opts.TimeZone,
+		LogLevel:                  logLevel,
+		DeviceID:                  opts.Deviceid,
+		PreserveTelemetryConsent:  true,
+		ResetTelemetryConsentOnce: true,
+		PlatformInterface:         platform,
+		EnvOverrides:              opts.RadianceEnvOverrides(),
+		UserMessageCapabilities:   utils.UserMessageCapabilities(),
+	}
 }

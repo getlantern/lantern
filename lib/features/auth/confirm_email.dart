@@ -1,5 +1,5 @@
 import 'package:auto_route/annotations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -9,6 +9,8 @@ import 'package:lantern/core/keys/app_keys.dart';
 import 'package:lantern/core/widgets/app_pin_field.dart';
 import 'package:lantern/features/auth/provider/auth_notifier.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
+import 'package:lantern/core/telemetry/telemetry.dart';
+import 'package:lantern/features/plans/checkout_funnel.dart';
 
 @RoutePage(name: 'ConfirmEmail')
 class ConfirmEmail extends HookConsumerWidget {
@@ -34,6 +36,10 @@ class ConfirmEmail extends HookConsumerWidget {
     final textTheme = Theme.of(context).textTheme;
     final isPinCodeValid = useState(false);
     final codeController = useTextEditingController();
+    useEffect(() {
+      CheckoutFunnel.reached('email_code');
+      return null;
+    }, const []);
 
     return PopScope(
       canPop: false,
@@ -139,7 +145,7 @@ class ConfirmEmail extends HookConsumerWidget {
       case AuthFlow.changeEmail:
         completeChangeEmail(context, ref, code);
       case AuthFlow.renewSubscription:
-        throw UnimplementedError();
+        validateCode(context, ref, code);
     }
   }
 
@@ -184,6 +190,16 @@ class ConfirmEmail extends HookConsumerWidget {
     final result = await ref
         .read(authProvider.notifier)
         .validateRecoveryCode(email, code);
+    if (CheckoutFunnel.active) {
+      Telemetry.track(CheckoutEvent.emailVerified, {
+        'reason': result.fold(
+          (failure) => failure.localizedErrorMessage == 'invalid_code'.i18n
+              ? 'invalid_code'
+              : 'verify_error',
+          (_) => null,
+        ),
+      });
+    }
 
     result.fold(
       (failure) {
@@ -205,21 +221,15 @@ class ConfirmEmail extends HookConsumerWidget {
 
         /// If user is from store version no need to check anything
         /// send them to create password directly
-        if (PlatformUtils.isMobile && isStoreVersion()) {
+        /// Check if user is pro or not
+        final isPro = ref.read(isUserProProvider);
+        if ((PlatformUtils.isMobile && isStoreVersion()) || isPro) {
           appRouter.push(
             CreatePassword(email: email, authFlow: authFlow, code: code),
           );
           return;
         }
 
-        /// Check if user is pro or not
-        final isPro = ref.read(isUserProProvider);
-        if (isPro) {
-          appRouter.push(
-            CreatePassword(email: email, authFlow: authFlow, code: code),
-          );
-          return;
-        }
         appRouter.push(
           ChoosePaymentMethod(email: email, authFlow: authFlow, code: code),
         );
@@ -236,8 +246,10 @@ class ConfirmEmail extends HookConsumerWidget {
         // TODO: Handle this case.
         throw UnimplementedError();
       case AuthFlow.renewSubscription:
-        // TODO: Handle this case.
-        throw UnimplementedError();
+        // Set the password first, then CreatePassword reopens checkout.
+        appRouter.push(
+          CreatePassword(email: email, authFlow: authFlow, code: code),
+        );
     }
   }
 
@@ -246,6 +258,7 @@ class ConfirmEmail extends HookConsumerWidget {
       case AuthFlow.resetPassword:
       case AuthFlow.lanternProLicense:
       case AuthFlow.signUp:
+      case AuthFlow.renewSubscription:
         appLogger.info('Resend code requested for ${authFlow.name}');
         onResendCode(context, ref);
         break;
@@ -254,9 +267,6 @@ class ConfirmEmail extends HookConsumerWidget {
       case AuthFlow.changeEmail:
         resendChangeEmail(context, ref);
         break;
-      case AuthFlow.renewSubscription:
-        // TODO: Handle this case.
-        throw UnimplementedError();
     }
   }
 

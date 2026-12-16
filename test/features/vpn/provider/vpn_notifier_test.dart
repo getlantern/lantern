@@ -27,6 +27,7 @@ class _FakeLanternService implements LanternService {
   Object? isConnectedException;
   int isVPNConnectedCalls = 0;
   int startVPNCalls = 0;
+  bool localNetworkAccess = true;
   int stopVPNCalls = 0;
   Either<Failure, String> stopResult = right('ok');
   Completer<Either<Failure, String>>? stopCompleter;
@@ -65,6 +66,9 @@ class _FakeLanternService implements LanternService {
 
   @override
   Future<bool> checkVpnConflict() async => false;
+
+  @override
+  Future<bool> checkLocalNetworkAccess() async => localNetworkAccess;
 
   bool tagAvailable = true;
 
@@ -166,6 +170,28 @@ Future<void> _pumpProviderQueue() async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   group('VpnNotifier', () {
+    test('denied local network access blocks native VPN starts', () async {
+      final service = _FakeLanternService()..localNetworkAccess = false;
+      final container = _container(service);
+      _disposeContainerAndService(container, service);
+      final notifier = container.read(vpnProvider.notifier);
+
+      final start = await notifier.startVPN(skipConflictCheck: true);
+      final select = await notifier.connectToServer(
+        ServerLocationType.privateServer,
+        'test-server',
+        skipConflictCheck: true,
+      );
+      expect(start.getLeft().toNullable(), isA<LocalNetworkDeniedFailure>());
+      expect(select.getLeft().toNullable(), isA<LocalNetworkDeniedFailure>());
+      expect(service.startVPNCalls, 0);
+      expect(service.connected, isEmpty);
+
+      service.localNetworkAccess = true;
+      expect((await notifier.startVPN()).isRight(), isTrue);
+      expect(service.startVPNCalls, 1);
+    });
+
     test('hydrates initial connected state from core', () async {
       final service = _FakeLanternService()..isConnectedResult = right(true);
       final container = _container(service);

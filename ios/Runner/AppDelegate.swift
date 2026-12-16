@@ -199,7 +199,6 @@ import flutter_local_notifications
       #endif
       opts.locale = Locale.current.identifier
       opts.timeZone = TimeZone.current.identifier
-      opts.telemetryConsent = FilePath.isTelemetryEnabled()
       opts.env = FilePath.isRadianceEnv()
       var error: NSError?
       MobileSetupRadiance(opts, FlutterEventListener.shared, &error)

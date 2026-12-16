@@ -1,5 +1,5 @@
 import 'package:auto_size_text/auto_size_text.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../core/common/common.dart';
 
@@ -51,7 +51,7 @@ class _FeatureTile extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme.bodyLarge;
 
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Row(
         children: [
           AppImage(path: image, color: context.textPrimary, height: 24),

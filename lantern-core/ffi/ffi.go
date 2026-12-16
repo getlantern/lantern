@@ -168,6 +168,24 @@ func updateTelemetryConsent(consent C.int) *C.char {
 	})
 }
 
+// recordAppEvent reports an anonymous UI funnel event.
+//
+//export recordAppEvent
+func recordAppEvent(_name, _attributesJSON *C.char) *C.char {
+	name := C.GoString(_name)
+	attributesJSON := C.GoString(_attributesJSON)
+	return runOnGoStack(func() *C.char {
+		c, errStr := requireCore()
+		if errStr != nil {
+			return errStr
+		}
+		if err := c.RecordAppEvent(name, attributesJSON); err != nil {
+			return SendError(err)
+		}
+		return C.CString("ok")
+	})
+}
+
 //export isTelemetryEnabled
 func isTelemetryEnabled() C.int {
 	c, _ := requireCore()
@@ -1000,6 +1018,23 @@ func removeDevice(deviceId *C.char) *C.char {
 			return errStr
 		}
 		if _, err := c.RemoveDevice(id); err != nil {
+			return SendError(err)
+		}
+		return C.CString("ok")
+	})
+}
+
+// removeDeviceForLogin removes a device as part of a device-limited sign-in.
+//
+//export removeDeviceForLogin
+func removeDeviceForLogin(deviceID, authorizationJSON *C.char) *C.char {
+	id, auth := C.GoString(deviceID), C.GoString(authorizationJSON)
+	return runOnGoStack(func() *C.char {
+		c, errStr := requireCore()
+		if errStr != nil {
+			return errStr
+		}
+		if err := c.RemoveDeviceForLogin(id, auth); err != nil {
 			return SendError(err)
 		}
 		return C.CString("ok")

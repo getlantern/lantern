@@ -1,6 +1,6 @@
 import 'package:auto_route/annotations.dart';
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -15,6 +15,7 @@ import 'package:lantern/core/telemetry/telemetry.dart';
 import 'package:lantern/core/widgets/app_webview.dart';
 import 'package:lantern/core/widgets/logs_path.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
+import 'package:lantern/features/plans/checkout_funnel.dart';
 import 'package:lantern/features/plans/provider/payment_notifier.dart';
 import 'package:lantern/features/plans/provider/plans_notifier.dart';
 import 'package:lantern/features/plans/provider/referral_notifier.dart';
@@ -190,6 +191,21 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     final isAndroid = PlatformUtils.isAndroid;
     final isAndroidSideload = isAndroid && !isStoreVersion();
     appLogger.info('User initiated purchase with provider: ${provider.method}');
+
+    /// THIS SHOULD NOT HAPPEN AT ALL
+    /// this is a sanity check to make sure that the user is not trying to pay
+    /// DO not fail payment ask user for email again
+    if (email.trim().isEmpty) {
+      appLogger.warning('Checkout opened without an email');
+      appRouter.replace(
+        AddEmail(
+          authFlow: authFlow == AuthFlow.renewSubscription
+              ? AuthFlow.renewSubscription
+              : AuthFlow.signUp,
+        ),
+      );
+      return;
+    }
     switch (provider.providers.name) {
       case 'stripe':
         if (isDesktop) {
@@ -315,7 +331,9 @@ class ChoosePaymentMethod extends HookConsumerWidget {
       onError: (error) {
         final stripeCode = error is StripeException ? error.error.code : null;
         if (stripeCode == FailureCode.Canceled) {
-          trackEvent(CheckoutEvent.cancelled, {'provider': 'stripe'});
+          Telemetry.track(CheckoutEvent.paymentCancelled, {
+            'provider': 'stripe',
+          });
         } else {
           _trackFailed('stripe', stripeCode?.name ?? 'sdk_error');
         }
@@ -400,7 +418,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
               throwOnError: true,
             );
             opened = true;
-            _trackWebviewClosed('stripe', purchaseResult, openedAt);
+            final secondsOpen = DateTime.now().difference(openedAt).inSeconds;
             if (!context.mounted) return;
             // A closed webview can still have a completed payment behind it.
             await onPurchaseResult(
@@ -411,6 +429,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
               expirationBefore: userBefore.expiration,
               subscriptionBefore: userBefore.subscriptionData.subscriptionID,
               unconfirmedClose: purchaseResult == null,
+              secondsOpen: secondsOpen,
             );
           } catch (_) {
             _trackRedirectFailed(
@@ -489,7 +508,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
               throwOnError: true,
             );
             opened = true;
-            _trackWebviewClosed(provider, purchaseResult, openedAt);
+            final secondsOpen = DateTime.now().difference(openedAt).inSeconds;
             if (!context.mounted) return;
             // Alipay/WeChat may finish in their own app, without a webview redirect.
             await onPurchaseResult(
@@ -499,6 +518,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
               provider: provider,
               expirationBefore: userBefore.expiration,
               unconfirmedClose: purchaseResult == null,
+              secondsOpen: secondsOpen,
             );
           } catch (e) {
             _trackRedirectFailed(
@@ -549,32 +569,26 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     }
   }
 
-  void _trackStarted(String provider, WidgetRef ref) =>
-      trackEvent(CheckoutEvent.started, {
-        'provider': provider,
-        'plan': ref.read(plansProvider.notifier).userSelectedPlan?.id,
-      });
-
-  void _trackRedirectFailed(String provider, String reason) => trackEvent(
-    CheckoutEvent.redirectFailed,
-    {'provider': provider, 'reason': reason},
-  );
-
-  void _trackFailed(String provider, String reason) => trackEvent(
-    CheckoutEvent.failed,
-    {'provider': provider, 'reason': reason},
-  );
-
-  void _trackWebviewClosed(String provider, bool? result, DateTime openedAt) {
-    trackEvent(
-      CheckoutEvent.webviewClosed,
-      webviewClosedProperties(
-        provider,
-        result,
-        DateTime.now().difference(openedAt),
-      ),
-    );
+  void _trackStarted(String provider, WidgetRef ref) {
+    CheckoutFunnel.remember({'provider': provider});
+    Telemetry.track(CheckoutEvent.paymentStarted, {
+      'provider': provider,
+      'plan': ref.read(plansProvider.notifier).userSelectedPlan?.id,
+    });
   }
+
+  void _trackRedirectFailed(String provider, String reason) =>
+      _trackFailed(provider, reason, stage: 'redirect');
+
+  void _trackFailed(
+    String provider,
+    String reason, {
+    String stage = 'payment',
+  }) => Telemetry.track(CheckoutEvent.paymentFailed, {
+    'provider': provider,
+    'stage': stage,
+    'reason': reason,
+  });
 
   /// [unconfirmedClose] marks a webview that was closed without a completion
   /// redirect: the backend is still checked (the payment may have settled),
@@ -587,14 +601,21 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     required int expirationBefore,
     String? subscriptionBefore,
     bool unconfirmedClose = false,
+    int? secondsOpen,
   }) async {
     if (!purchased) {
-      trackEvent(CheckoutEvent.cancelled, {'provider': provider});
+      Telemetry.track(CheckoutEvent.paymentCancelled, {
+        'provider': provider,
+        'seconds_open': secondsOpen,
+      });
       context.showSnackBar('purchase_not_completed'.i18n);
       ref.read(paymentSessionProvider.notifier).clearRedirect();
       return;
     }
     context.showLoadingDialog();
+    final confirmStarted = DateTime.now();
+    // Read now: ref can't be used if the screen closes while confirming.
+    final planId = ref.read(plansProvider.notifier).userSelectedPlan?.id;
     final purchaseConfirmed = await checkUserAccountStatus(
       ref,
       context,
@@ -602,10 +623,21 @@ class ChoosePaymentMethod extends HookConsumerWidget {
       subscriptionBefore: subscriptionBefore,
       delays: kPurchaseConfirmationDelays,
     );
-    trackEvent(
-      purchaseConfirmed ? CheckoutEvent.confirmed : CheckoutEvent.notConfirmed,
-      {'provider': provider, 'unconfirmed_close': unconfirmedClose},
+    Telemetry.track(
+      purchaseConfirmed
+          ? CheckoutEvent.completed
+          : CheckoutEvent.confirmationTimedOut,
+      {
+        'provider': provider,
+        'plan': planId,
+        'seconds_to_confirm': DateTime.now()
+            .difference(confirmStarted)
+            .inSeconds,
+        'unconfirmed_close': unconfirmedClose,
+        'seconds_open': secondsOpen,
+      },
     );
+    if (purchaseConfirmed) CheckoutFunnel.finished();
     if (!context.mounted) return;
     context.hideLoadingDialog();
     if (purchaseConfirmed) {
@@ -685,7 +717,11 @@ class PaymentCheckoutMethods extends HookConsumerWidget {
         referral.isAffiliate && discountAmount.isNotEmpty;
     final methodNames = [for (final m in providers) m.providers.name];
     useEffect(() {
-      trackEvent(CheckoutEvent.methodsViewed, {'methods': methodNames});
+      CheckoutFunnel.reached('order_summary');
+      Telemetry.track(CheckoutEvent.orderSummaryViewed, {
+        'methods': methodNames,
+        'methods_count': methodNames.length,
+      });
       return null;
     }, [methodNames.join(',')]);
     if (providers.isEmpty) {
@@ -735,7 +771,14 @@ class PaymentCheckoutMethods extends HookConsumerWidget {
               children: [
                 Text(method.label, style: theme.titleMedium),
                 SizedBox(width: defaultSize),
-                LogsPath(logoPaths: method.providers.icons),
+                // Scale logos down on narrow tiles instead of overflowing.
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: LogsPath(logoPaths: method.providers.icons),
+                  ),
+                ),
               ],
             ),
             children: [

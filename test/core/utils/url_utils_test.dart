@@ -1,17 +1,22 @@
 import 'dart:async';
 
 import 'package:desktop_webview_window/desktop_webview_window.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lantern/core/utils/url_utils.dart';
 
-/// Stands in for the native Linux webview window.
 class _FakeWebview implements Webview {
   final _closed = Completer<void>();
+  @override
+  final ValueNotifier<WebviewNavigationState> navigationState = ValueNotifier(
+    const WebviewNavigationState(),
+  );
   OnUrlRequestCallback? _onUrl;
   String? launched;
   bool closedByApp = false;
+  bool failLaunch = false;
 
-  void navigate(String url) => _onUrl?.call(url);
+  bool navigate(String url) => _onUrl!(url);
 
   void userCloses() {
     if (!_closed.isCompleted) _closed.complete();
@@ -21,15 +26,24 @@ class _FakeWebview implements Webview {
   Future<void> get onClose => _closed.future;
 
   @override
-  void setOnUrlRequestCallback(OnUrlRequestCallback? callback) =>
-      _onUrl = callback;
+  Future<void> setOnUrlRequestCallback(OnUrlRequestCallback? callback) async {
+    await Future<void>.delayed(Duration.zero);
+    _onUrl = callback;
+  }
 
   @override
-  void launch(String url, {bool triggerOnUrlRequestEvent = true}) =>
-      launched = url;
+  Future<void> launch(
+    String url, {
+    bool triggerOnUrlRequestEvent = true,
+  }) async {
+    if (_onUrl == null) throw StateError('Navigation handler not ready');
+    if (failLaunch) throw StateError('Launch failed');
+    launched = url;
+  }
 
   @override
-  void close() {
+  Future<void> close() async {
+    if (_closed.isCompleted) return;
     closedByApp = true;
     userCloses();
   }
@@ -118,69 +132,87 @@ void main() {
   });
 
   group('openLinuxWebview', () {
+    const checkout = 'https://pay.example/checkout';
     late _FakeWebview window;
-    final original = UrlUtils.createLinuxWebview;
-
-    setUp(() {
-      window = _FakeWebview();
-      UrlUtils.createLinuxWebview = () async => window;
-    });
-    tearDown(() => UrlUtils.createLinuxWebview = original);
-
-    test('waits for a completion URL, then closes the window', () async {
-      bool? delivered;
-      final opened = UrlUtils.openLinuxWebview<bool>(
-        'https://pay.example/checkout',
-        (ok) => delivered = ok,
-      );
-      await pumpEventQueue();
-      expect(window.launched, 'https://pay.example/checkout');
-
-      window.navigate('https://pay.example/step-2');
-      window.navigate('https://lantern.io/?purchaseResult=true');
-
-      expect(await opened, isTrue);
-      expect(delivered, isTrue);
-      expect(window.closedByApp, isTrue);
-    });
-
-    test('returns null when the user closes the window', () async {
-      var called = false;
-      final opened = UrlUtils.openLinuxWebview<bool>(
-        'https://pay.example/checkout',
-        (_) => called = true,
-      );
-      await pumpEventQueue();
-      window.userCloses();
-
-      expect(await opened, isNull);
-      expect(called, isFalse);
-    });
+    setUp(() => window = _FakeWebview());
+    tearDown(() => window.navigationState.dispose());
 
     test(
-      'leaves a localhost callback open so the request goes through',
+      'waits for the first checkout result and blocks its navigation',
       () async {
-        final opened = UrlUtils.openLinuxWebview<bool>(
-          'https://cloud.example/authorize',
-          null,
-        );
+        final opened = UrlUtils.openLinuxWebview<bool>(window, checkout);
         await pumpEventQueue();
-        window.navigate('http://127.0.0.1:8080/callback?code=x');
-
-        expect(await opened, isTrue);
-        expect(window.closedByApp, isFalse);
+        expect(window.launched, checkout);
+        expect(window.navigate('https://pay.example/step-2'), isTrue);
+        expect(window.navigate('http://localhost:8080/done'), isTrue);
+        expect(
+          window.navigate('https://lantern.io/?purchaseResult=false'),
+          isFalse,
+        );
+        window.navigate('https://lantern.io/?purchaseResult=true');
+        expect(await opened, isFalse);
+        expect(window.closedByApp, isTrue);
       },
     );
 
-    test('ignores completions of the wrong type', () async {
+    test('returns null only after the user closes the window', () async {
+      var completed = false;
+      final opened = UrlUtils.openLinuxWebview<bool>(
+        window,
+        checkout,
+      ).whenComplete(() => completed = true);
+      await pumpEventQueue();
+      expect(completed, isFalse);
+      window.userCloses();
+      expect(await opened, isNull);
+      expect(window.closedByApp, isFalse);
+    });
+
+    test('launch errors propagate and close the unused window', () async {
+      window.failLaunch = true;
+      await expectLater(
+        UrlUtils.openLinuxWebview<bool>(window, checkout),
+        throwsStateError,
+      );
+      expect(window.closedByApp, isTrue);
+    });
+
+    test(
+      'waits for the local listener before closing private server setup',
+      () async {
+        final opened = UrlUtils.openLinuxWebview<bool>(
+          window,
+          'https://cloud.example/authorize',
+          allowLocalhost: true,
+        );
+        await pumpEventQueue();
+        const callback = 'http://127.0.0.1:8080/callback?code=x';
+        expect(window.navigate(callback), isTrue);
+        window.navigationState.value = const WebviewNavigationState(
+          url: callback,
+          isLoading: true,
+        );
+        await pumpEventQueue();
+        expect(window.closedByApp, isFalse);
+        window.navigationState.value = const WebviewNavigationState(
+          url: callback,
+        );
+        expect(await opened, isTrue);
+        expect(window.closedByApp, isTrue);
+      },
+    );
+
+    test('ignores completions of the wrong type during sign-in', () async {
       final opened = UrlUtils.openLinuxWebview<Map<String, dynamic>>(
+        window,
         'https://accounts.example/sign-in',
-        null,
       );
       await pumpEventQueue();
-      window.navigate('https://lantern.io/?purchaseResult=true');
-      window.navigate('lantern://auth?token=abc');
-
+      expect(
+        window.navigate('https://lantern.io/?purchaseResult=true'),
+        isTrue,
+      );
+      expect(window.navigate('lantern://auth?token=abc'), isFalse);
       expect(await opened, {'token': 'abc'});
     });
   });

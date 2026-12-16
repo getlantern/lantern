@@ -1,8 +1,12 @@
 package org.getlantern.lantern.utils
 
+import android.Manifest
+import android.app.AppOpsManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.IpPrefix
 import android.os.Build
+import android.os.Process
 import androidx.annotation.RequiresApi
 import lantern.io.libbox.RoutePrefix
 import org.getlantern.lantern.LanternApp
@@ -19,6 +23,24 @@ fun isServiceRunning(context: Context, serviceClass: Class<*>): Boolean {
 
 fun isVPNRunning(context: Context): Boolean {
     return isServiceRunning(context, LanternVpnService::class.java)
+}
+
+/** Returns false only when Android reports that local network access is denied. */
+fun hasLocalNetworkAccess(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN) return true
+    return try {
+        val permission = Manifest.permission.ACCESS_LOCAL_NETWORK
+        if (context.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED) return false
+
+        // Older targets receive an implicit grant, but the app op can still deny access.
+        val op = AppOpsManager.permissionToOp(permission) ?: return true
+        val appOps = context.getSystemService(AppOpsManager::class.java) ?: return true
+        val mode = appOps.checkOpNoThrow(op, Process.myUid(), context.packageName)
+        mode != AppOpsManager.MODE_IGNORED && mode != AppOpsManager.MODE_ERRORED
+    } catch (e: RuntimeException) {
+        AppLogger.w("LocalNetwork", "Unable to check local network permission", e)
+        true
+    }
 }
 
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -64,11 +86,6 @@ fun logDir(): String {
     }
     AppLogger.d("Paths", "Created config directory ${dir.absolutePath}")
     return dir.absolutePath
-}
-
-fun isTelemetryEnabled(): Boolean {
-    val telemetryConsentFile = File(initConfigDir(),".telemetry_enabled")
-    return  telemetryConsentFile.exists()
 }
 
 fun getRadianceEnv(): String {

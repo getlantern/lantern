@@ -128,6 +128,13 @@ func UpdateTelemetryConsent(consent bool) error {
 	})
 }
 
+// RecordAppEvent reports an anonymous UI funnel event. attributesJSON is a JSON object of strings.
+func RecordAppEvent(name, attributesJSON string) error {
+	return withCore(func(c lanterncore.Core) error {
+		return c.RecordAppEvent(name, attributesJSON)
+	})
+}
+
 func IsTelemetryEnabled() bool {
 	ok, err := withCoreR(func(c lanterncore.Core) (bool, error) {
 		return c.IsTelemetryEnabled(), nil
@@ -848,6 +855,13 @@ func RemoveDevice(deviceId string) error {
 		}
 		slog.Debug("Device removed successfully", "deviceId", deviceId)
 		return nil
+	})
+}
+
+// RemoveDeviceForLogin removes a device as part of a device-limited sign-in.
+func RemoveDeviceForLogin(deviceID, authorizationJSON string) error {
+	return withCore(func(c lanterncore.Core) error {
+		return c.RemoveDeviceForLogin(deviceID, authorizationJSON)
 	})
 }
 

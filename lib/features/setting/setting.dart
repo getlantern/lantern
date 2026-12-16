@@ -1,5 +1,5 @@
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/localization/localization_constants.dart';
@@ -171,14 +171,7 @@ class _SettingState extends ConsumerState<Setting>
                   icon: AppImagePaths.glob,
                   onPressed: () => settingMenuTap(_SettingType.vpnSetting),
                 ),
-                DividerSpace(),
-                AppTile(
-                  tileKey: const Key('setting.usage_stats_tile'),
-                  label: 'usage_stats'.i18n,
-                  icon: AppImagePaths.dataUsage,
-                  onPressed: () => settingMenuTap(_SettingType.usageStats),
-                ),
-                if (unboundedAvailable) ...[
+                if (unboundedAvailable && !PlatformUtils.isTv) ...[
                   DividerSpace(),
                   AppTile(
                     label: 'unbounded_settings_title'.i18n,
@@ -235,6 +228,13 @@ class _SettingState extends ConsumerState<Setting>
                   label: 'support'.i18n,
                   icon: AppImagePaths.support,
                   onPressed: () => settingMenuTap(_SettingType.support),
+                ),
+                DividerSpace(),
+                AppTile(
+                  tileKey: const Key('setting.usage_stats_tile'),
+                  label: 'usage_stats'.i18n,
+                  icon: AppImagePaths.dataUsage,
+                  onPressed: () => settingMenuTap(_SettingType.usageStats),
                 ),
                 FutureBuilder<bool>(
                   future: _canCheckForUpdates,

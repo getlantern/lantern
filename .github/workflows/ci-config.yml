@@ -6,13 +6,8 @@ on:
     paths:
       - ".github/actions/**"
       - ".github/workflows/**"
-      - "scripts/ci/setup*.sh"
-      - "scripts/ci/choco-retry.sh"
-      - "scripts/ci/validate_composite_actions.rb"
-      - "scripts/ci/verify_android_abis*"
-      - "scripts/ci/verify_android_hardening*"
-      - "scripts/ci/verify_android_version*"
-      - "scripts/ci/android_version_test.py"
+      - "scripts/ci/**"
+      - "scripts/requirements.txt"
       - "android/abi-targets.properties"
       - "Makefile"
       - "tools/localization/**"
@@ -35,6 +30,8 @@ jobs:
           args: -color -shellcheck=
       - name: Validate composite actions
         run: ruby scripts/ci/validate_composite_actions.rb
+      - name: Test release tooling
+        run: ./scripts/ci/test-release-tooling.sh
       - name: Test Android ABI artifact validation
         run: python3 -m unittest discover -s scripts/ci -p 'verify_android_abis_test.py' -v
       - name: Test Android native hardening validation
