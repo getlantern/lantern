@@ -83,6 +83,8 @@ class AppPurchase {
   static const purchasePending =
       'Purchase is pending. You will be notified when it completes.';
   static const verificationPending = PurchaseAcknowledger.retryMessage;
+  static const verificationExhausted =
+      PurchaseAcknowledger.retryExhaustedMessage;
 
   /// Tests can supply their own store, storage, and billing policy.
   AppPurchase({
@@ -788,8 +790,19 @@ class AppPurchase {
   }
 
   Future<void> _handlePurchase(PurchaseDetails purchase) async {
+    // Play can report OK with no orders. Only an error or cancellation
+    // without a SKU belongs to the currently visible sheet.
+    final purchased = purchase.status == PurchaseStatus.purchased;
+    if (purchased &&
+        (purchase.productID.isEmpty ||
+            purchase.verificationData.serverVerificationData.isEmpty)) {
+      return;
+    }
     final key = _pendingStore.retryKeyFor(purchase);
-    final product = purchase.productID.isEmpty
+    final product =
+        purchase.productID.isEmpty &&
+            (purchase.status == PurchaseStatus.error ||
+                purchase.status == PurchaseStatus.canceled)
         ? _openSheet
         : purchase.productID;
     final waiting = _waiting[product];
@@ -801,13 +814,13 @@ class AppPurchase {
         purchase.status != PurchaseStatus.purchased) {
       return;
     }
-    // Play may deliver the actual purchase while a restore holds its key.
-    // Wait for release rather than losing the checkout callback.
-    if (purchase.status == PurchaseStatus.purchased &&
-        _processing.contains(key) &&
-        _restoring != null) {
-      await _restoring!.future;
-    }
+    // Play can deliver the purchase while restore still holds its key.
+    // Snapshot attribution before another checkout can replace the product.
+    final restore = purchased && _processing.contains(key) ? _restoring : null;
+    final beforeRestore = restore == null
+        ? null
+        : await _pendingStore.metadataFor(purchase);
+    if (restore != null) await restore.future;
     if (!_claim(purchase)) return;
     _PurchaseSession? session;
     try {
@@ -839,7 +852,8 @@ class AppPurchase {
           if (product == _openSheet) _openSheet = null;
           waiting?.onError(purchasePending);
         case PurchaseStatus.purchased:
-          final saved = await _pendingStore.metadataFor(purchase);
+          final saved =
+              beforeRestore ?? await _pendingStore.metadataFor(purchase);
           // A persisted transaction belongs to a prior checkout, even if
           // another checkout is waiting for the same SKU after a restart.
           if (!saved.hasTransaction &&
@@ -922,6 +936,7 @@ class AppPurchase {
       onSuccess: (receipt) => session?.onSuccess(receipt),
       onError: (message) => session?.onError(message),
       onRetrySuccess: session?.onSuccess,
+      onRetryExhausted: session?.onError,
     );
   }
 

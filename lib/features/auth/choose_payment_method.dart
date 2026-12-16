@@ -587,7 +587,8 @@ class ChoosePaymentMethod extends HookConsumerWidget {
       // Closing a wallet webview can still leave a completed payment to confirm.
       final showLoading = context.mounted && route?.isCurrent == true;
       if (showLoading) context.showLoadingDialog(owner: checkout);
-      var accountRead = false;
+      // An early read can miss a delayed wallet credit if later polls fail.
+      var lastReadSucceeded = false;
       final confirmation = Stopwatch()..start();
       final confirmed = await checkout.confirmPurchase(
         () => pollForPurchase(
@@ -595,7 +596,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
           expirationBefore: expirationBefore,
           subscriptionBefore: subscriptionBefore,
           delays: kPurchaseConfirmationDelays,
-          onAccountRead: () => accountRead = true,
+          onAccountRead: (succeeded) => lastReadSucceeded = succeeded,
           onConfirmed: (user) {
             if (context.mounted) {
               ref.read(homeProvider.notifier).updateUserData(user);
@@ -615,7 +616,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
       final ambiguous = overlapping && purchaseResult == null;
       final outcome = checkoutConfirmationEvent(
         confirmed: confirmed && !ambiguous,
-        accountRead: accountRead,
+        lastReadSucceeded: lastReadSucceeded,
         unconfirmedClose: purchaseResult == null,
         observesWindowClose: observesWindowClose,
       );
@@ -679,12 +680,12 @@ CheckoutEvent? checkoutConfirmationEvent({
   required bool confirmed,
   required bool unconfirmedClose,
   required bool observesWindowClose,
-  bool accountRead = true,
+  bool lastReadSucceeded = true,
 }) {
   if (confirmed) return CheckoutEvent.completed;
   if (!unconfirmedClose) return CheckoutEvent.confirmationTimedOut;
   if (!observesWindowClose) return null;
-  return accountRead
+  return lastReadSucceeded
       ? CheckoutEvent.paymentCancelled
       : CheckoutEvent.confirmationTimedOut;
 }

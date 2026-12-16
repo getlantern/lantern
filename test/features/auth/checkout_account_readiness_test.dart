@@ -260,6 +260,7 @@ void main() {
     ('successful redirect', true, 'checkout.confirmation_timed_out'),
     ('closed wallet', null, 'checkout.payment_cancelled'),
     ('offline wallet', null, 'checkout.confirmation_timed_out'),
+    ('offline after first poll', null, 'checkout.confirmation_timed_out'),
     ('unobserved Linux window', null, null),
   ]) {
     testWidgets('confirmation continues after Plans closes ($name)', (
@@ -283,6 +284,7 @@ void main() {
       visit.closed();
       for (final delay in kPurchaseConfirmationDelays) {
         await tester.pump(delay);
+        if (name == 'offline after first poll') events.offline = true;
       }
       await done;
       expect(events.polls, kPurchaseConfirmationDelays.length);

@@ -161,6 +161,8 @@ final class CheckoutPayment {
       case AppPurchase.purchasePending:
       case AppPurchase.verificationPending:
         return;
+      case AppPurchase.verificationExhausted:
+        finish(CheckoutEvent.confirmationTimedOut);
       case AppPurchase.purchaseCanceled:
         finish(CheckoutEvent.paymentCancelled);
       default:

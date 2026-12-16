@@ -83,6 +83,19 @@ void main() {
     expect(service.sent.last.$2['error.type'], 'confirmation_error');
   });
 
+  test('exhausted verification is a timeout, not a declined payment', () {
+    final service = _Service();
+    Telemetry.init(service);
+    CheckoutPayment(null, provider: 'play_store')
+      ..markPending()
+      ..storeError(AppPurchase.verificationPending)
+      ..storeError(AppPurchase.verificationExhausted);
+    expect(service.sent.map((event) => event.$1), [
+      'checkout.payment_started',
+      'checkout.confirmation_timed_out',
+    ]);
+  });
+
   test('cancel and start errors cannot double count one payment', () {
     final service = _Service();
     Telemetry.init(service);

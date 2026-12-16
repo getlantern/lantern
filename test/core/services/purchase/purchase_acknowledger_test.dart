@@ -111,6 +111,7 @@ void main() {
       onSuccess: (_) => fail('receipt still unconfirmed'),
       onError: (_) => rec.error++,
       onRetrySuccess: (_) => rec.success++,
+      onRetryExhausted: fail,
     );
 
     await tester.pump(const Duration(milliseconds: 5));
@@ -204,36 +205,52 @@ void main() {
     expect(rec.acknowledged, 1); // and succeeded
   });
 
-  test('background retries stop after maxRetries when the backend never recovers', () async {
+  testWidgets('only the original checkout gets retry exhaustion once', (
+    tester,
+  ) async {
     var calls = 0;
     final ack = build(
-      acknowledgeReceipt: ({required purchaseToken, required planId, required couponCode}) async {
+      acknowledgeReceipt: ({
+        required purchaseToken,
+        required planId,
+        required couponCode,
+      }) async {
         calls++;
         return left(_failure());
       },
-      retryDelays: const [Duration(milliseconds: 1)],
-      maxRetries: 3,
+      maxRetries: 2,
     );
-
+    final purchase = _purchase();
+    final errors = <String>[];
+    final exhausted = <String>[];
     await ack.acknowledge(
-      _purchase(),
+      purchase,
       planId: '1y-usd-10',
       couponCode: '',
-      onSuccess: (_) => rec.success++,
-      onError: (_) => rec.error++,
+      onSuccess: (_) => fail('unexpected success'),
+      onError: errors.add,
+      onRetryExhausted: exhausted.add,
     );
+    await ack.acknowledge(
+      purchase,
+      planId: '1y-usd-10',
+      couponCode: '',
+      onSuccess: (_) => fail('unexpected success'),
+      onError: fail,
+      onRetryExhausted: fail,
+    );
+    await tester.pump(const Duration(milliseconds: 5));
+    expect(errors, [PurchaseAcknowledger.retryMessage]);
+    expect(exhausted, isEmpty);
+    expect(ack.isPending(purchase), isTrue);
 
-    // Give the bounded retry chain time to run to exhaustion.
-    await Future<void>.delayed(const Duration(milliseconds: 60));
-
-    // 1 initial attempt + 3 retries, then the cap stops further scheduling.
-    expect(calls, 4);
-    expect(rec.error, 1); // surfaced once on the first failure
+    await tester.pump(const Duration(milliseconds: 5));
+    expect(ack.isPending(purchase), isFalse);
+    await tester.pump(const Duration(seconds: 1));
+    expect(calls, 3);
     expect(rec.acknowledged, 0);
-
-    // No more calls happen after exhaustion.
-    await Future<void>.delayed(const Duration(milliseconds: 30));
-    expect(calls, 4);
+    expect(errors, [PurchaseAcknowledger.retryMessage]);
+    expect(exhausted, [PurchaseAcknowledger.retryExhaustedMessage]);
   });
 
   test('a duplicate in-flight acknowledge for the same purchase is ignored', () async {

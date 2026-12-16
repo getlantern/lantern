@@ -24,11 +24,17 @@ typedef PurchaseSuccess = void Function(PurchaseDetails purchase);
 typedef PurchaseError = void Function(String message);
 
 class _RetryState {
-  _RetryState(this.planId, this.couponCode, this.onRetrySuccess);
+  _RetryState(
+    this.planId,
+    this.couponCode,
+    this.onRetrySuccess,
+    this.onRetryExhausted,
+  );
 
   final String planId;
   final String couponCode;
   final PurchaseSuccess? onRetrySuccess;
+  final PurchaseError? onRetryExhausted;
   bool inFlight = false;
   int attempts = 0;
   Timer? timer;
@@ -56,6 +62,8 @@ class PurchaseAcknowledger {
 
   static const retryMessage =
       'Purchase verification failed. We will retry in the background.';
+  static const retryExhaustedMessage =
+      'We could not verify your purchase. Please try Restore Purchases.';
 
   static const List<Duration> defaultRetryDelays = <Duration>[
     Duration(seconds: 5),
@@ -100,8 +108,8 @@ class PurchaseAcknowledger {
 
   /// Acknowledges a freshly delivered [purchase]. On success completes the
   /// store transaction (via `onAcknowledged`) and fires [onSuccess]. On
-  /// failure, fires [onError] once and retries in the background with backoff;
-  /// a successful background attempt notifies only [onRetrySuccess].
+  /// failure, fires [onError] once and retries in the background with backoff.
+  /// The original checkout gets [onRetrySuccess] or [onRetryExhausted] once.
   Future<void> acknowledge(
     PurchaseDetails purchase, {
     required String planId,
@@ -109,6 +117,7 @@ class PurchaseAcknowledger {
     required PurchaseSuccess onSuccess,
     required PurchaseError onError,
     PurchaseSuccess? onRetrySuccess,
+    PurchaseError? onRetryExhausted,
   }) => _attempt(
     purchase,
     planId: planId,
@@ -116,6 +125,7 @@ class PurchaseAcknowledger {
     onSuccess: onSuccess,
     onError: onError,
     onRetrySuccess: onRetrySuccess,
+    onRetryExhausted: onRetryExhausted,
     isRetry: false,
   );
 
@@ -136,11 +146,12 @@ class PurchaseAcknowledger {
     PurchaseSuccess? onSuccess,
     PurchaseError? onError,
     PurchaseSuccess? onRetrySuccess,
+    PurchaseError? onRetryExhausted,
   }) async {
     final key = _retryKeyFor(purchase);
     final state = _retries.putIfAbsent(
       key,
-      () => _RetryState(planId, couponCode, onRetrySuccess),
+      () => _RetryState(planId, couponCode, onRetrySuccess, onRetryExhausted),
     );
     if (state.inFlight || state.timer != null) {
       appLogger.info(
@@ -264,7 +275,8 @@ class PurchaseAcknowledger {
         'giving up until re-delivery on next launch: '
         'productID=${purchase.productID} purchaseID=${purchase.purchaseID}',
       );
-      _clear(_retryKeyFor(purchase));
+      _clear(key);
+      state.onRetryExhausted?.call(retryExhaustedMessage);
       return;
     }
 

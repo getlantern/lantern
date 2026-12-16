@@ -214,7 +214,7 @@ Future<bool> checkUserAccountStatus(
 Future<bool> pollForPurchase(
   LanternService service, {
   required void Function(UserResponseModel) onConfirmed,
-  void Function()? onAccountRead,
+  void Function(bool succeeded)? onAccountRead,
   int? expirationBefore,
   String? subscriptionBefore,
   List<Duration> delays = kDefaultAccountStatusDelays,
@@ -228,13 +228,13 @@ Future<bool> pollForPurchase(
 
     final result = await service.fetchUserData();
     if (cancelled?.call() == true) return false;
+    onAccountRead?.call(result.isRight());
     final purchased = result.fold(
       (failure) {
         appLogger.error("Failed to fetch user data: $failure");
         return false;
       },
       (newUser) {
-        onAccountRead?.call();
         final userData = newUser.legacyUserData;
         final purchased = userDataReflectsPurchase(
           userData,

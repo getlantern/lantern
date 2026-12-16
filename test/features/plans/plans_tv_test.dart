@@ -398,9 +398,12 @@ void main() {
   });
 
   // The host platform routes taps to web checkout. Exercise the store path directly.
-  Future<void> startStoreCheckout(WidgetTester tester) async {
+  Future<void> startStoreCheckout(
+    WidgetTester tester, {
+    String plan = '1y',
+  }) async {
     final dynamic screen = tester.state(find.byType(plans_screen.Plans));
-    await screen.startInAppPurchaseFlow(_plan('1y'));
+    await screen.startInAppPurchaseFlow(_plan(plan));
   }
 
   testWidgets('a rejected retry keeps signup with the pending purchase', (
@@ -505,6 +508,37 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'a paid checkout resumes signup when the retry exhausts verification',
+    (tester) async {
+      final router = _Router();
+      sl.registerSingleton<AppRouter>(router);
+      addTearDown(() => sl.unregister<AppRouter>());
+      final store = _Checkout();
+      await pumpPlans(tester, checkout: store);
+      await startStoreCheckout(tester);
+      final first = store.complete!;
+      store.reportError(AppPurchase.purchasePending);
+
+      store.retry = Completer<bool>()..complete(true);
+      await startStoreCheckout(tester, plan: '1m');
+      store.reportError(AppPurchase.verificationPending);
+      first(_Receipt(PurchaseStatus.purchased));
+      await tester.pump();
+      expect(router.pushed, isEmpty);
+
+      store.reportError(AppPurchase.verificationExhausted);
+      await tester.pump();
+      expect(router.pushed.single, isA<AddEmail>());
+      final ctx = tester.element(find.byType(plans_screen.Plans));
+      expect(ctx.loaderOverlay.visible, isFalse);
+      expect(
+        ProviderScope.containerOf(ctx).read(paymentSessionProvider),
+        isTrue,
+      );
+    },
+  );
 
   testWidgets('a rejected retry publishes the original confirmed renewal', (
     tester,

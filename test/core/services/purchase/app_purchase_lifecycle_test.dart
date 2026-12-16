@@ -42,6 +42,7 @@ PurchaseDetails _receipt(
   String id = 'purchase-1',
   String? product,
   String? date = '1000',
+  String token = 'receipt',
 }) =>
     PurchaseDetails(
         purchaseID: id,
@@ -50,7 +51,7 @@ PurchaseDetails _receipt(
         status: status,
         verificationData: PurchaseVerificationData(
           localVerificationData: '',
-          serverVerificationData: 'receipt',
+          serverVerificationData: token,
           source: 'test',
         ),
       )
@@ -497,6 +498,55 @@ void main() {
     store.updates.add([]);
     await tester.pump();
   });
+
+  testWidgets(
+    'empty Play results leave the checkout waiting for a real receipt',
+    (tester) async {
+      await checkout();
+      store.updates.add([
+        _receipt(PurchaseStatus.purchased, product: '', token: ''),
+        _receipt(PurchaseStatus.purchased, product: ''),
+        _receipt(PurchaseStatus.purchased, token: ''),
+      ]);
+      await tester.pump();
+      expect(errors, isEmpty);
+      expect(successes, isEmpty);
+      expect(backend.receipts, isEmpty);
+      expect(store.completions, isEmpty);
+
+      final receipt = _receipt(PurchaseStatus.purchased);
+      store.updates.add([receipt]);
+      await tester.pump();
+      expect(backend.receipts, ['receipt:1m-usd-10:AFF20']);
+      expect(successes, [receipt]);
+    },
+  );
+
+  testWidgets(
+    'a receipt blocked by restore keeps the metadata it arrived with',
+    (tester) async {
+      await pending.rememberForProduct(_product.id, planId: '1m-usd-20');
+      final accepted = Completer<bool>();
+      await purchases.restorePurchases(
+        onRestore: (_) => accepted.future,
+        onError: fail,
+      );
+      store.updates.add([_receipt(PurchaseStatus.restored)]);
+      await tester.pump();
+      store.updates.add([_receipt(PurchaseStatus.purchased)]);
+      await tester.pump();
+      await checkout();
+      accepted.complete(true);
+      await tester.pump();
+      expect(backend.receipts, ['receipt:1m-usd-20:']);
+      expect(successes, isEmpty);
+      final next = _receipt(PurchaseStatus.purchased, id: 'new');
+      store.updates.add([next]);
+      await tester.pump();
+      expect(successes, [next]);
+      expect(backend.receipts.last, 'receipt:1m-usd-10:AFF20');
+    },
+  );
 
   testWidgets('an old receipt cannot claim another checkout for the same SKU', (
     tester,
