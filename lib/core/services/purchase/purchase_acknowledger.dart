@@ -83,6 +83,21 @@ class PurchaseAcknowledger {
   bool isPending(PurchaseDetails purchase) =>
       _retries.containsKey(_retryKeyFor(purchase));
 
+  /// A missing receipt or failed account lookup cannot confirm a payment.
+  Future<bool> isReceiptConfirmed(PurchaseDetails purchase) async {
+    if (purchase.verificationData.serverVerificationData.isEmpty) return false;
+    try {
+      return await _isReceiptConfirmed(purchase);
+    } catch (error, stackTrace) {
+      appLogger.error(
+        '[PurchaseAck] Receipt confirmation failed',
+        error,
+        stackTrace,
+      );
+      return false;
+    }
+  }
+
   /// Acknowledges a freshly delivered [purchase]. On success completes the
   /// store transaction (via `onAcknowledged`) and fires [onSuccess]. On
   /// failure, fires [onError] once and retries in the background with backoff;
@@ -214,8 +229,7 @@ class PurchaseAcknowledger {
 
     // The response may have been lost. Existing Pro access alone doesn't
     // confirm a renewal, so check the specific transaction before finishing.
-    if (purchase.verificationData.serverVerificationData.isNotEmpty &&
-        await _isReceiptConfirmed(purchase)) {
+    if (await isReceiptConfirmed(purchase)) {
       appLogger.info(
         '[PurchaseAck] Receipt confirmed after failure; finalizing: '
         'productID=${purchase.productID}',

@@ -50,6 +50,7 @@ class _Events extends Fake implements LanternService {
 
 class _Checkout extends Fake implements LanternService {
   PaymentSuccessCallback? complete;
+  Completer<bool>? retry;
   late PaymentErrorCallback reportError;
   int expiration = 100;
 
@@ -60,7 +61,7 @@ class _Checkout extends Fake implements LanternService {
     required PaymentErrorCallback onError,
     String couponCode = '',
   }) async {
-    if (complete != null) {
+    if (complete != null && !(await retry?.future ?? false)) {
       onError('A purchase is already in progress.');
     } else {
       complete = onSuccess;
@@ -91,9 +92,11 @@ class _Checkout extends Fake implements LanternService {
   Future<Either<Failure, UserResponseModel>> fetchUserData() => getUserData();
 }
 
-class _Purchased extends Fake implements PurchaseDetails {
+class _Receipt extends Fake implements PurchaseDetails {
+  _Receipt(this.status);
+
   @override
-  PurchaseStatus get status => PurchaseStatus.purchased;
+  final PurchaseStatus status;
 }
 
 class _Router extends AppRouter {
@@ -122,7 +125,7 @@ class _DelayedRestore extends AppPurchase {
 
   @override
   Future<void> restorePurchases({
-    required PaymentSuccessCallback onSuccess,
+    required RestoreCallback onRestore,
     required PaymentErrorCallback onError,
   }) async {
     reportError = onError;
@@ -412,12 +415,67 @@ void main() {
     await tester.pump();
     await startStoreCheckout(tester);
 
-    store.complete!(_Purchased());
+    store.complete!(_Receipt(PurchaseStatus.purchased));
     await tester.pump();
     expect(router.pushed.single, isA<AddEmail>());
     final ctx = tester.element(find.byType(plans_screen.Plans));
     expect(ProviderScope.containerOf(ctx).read(paymentSessionProvider), isTrue);
   });
+
+  testWidgets('a late cancellation cannot dismiss a newer store launch', (
+    tester,
+  ) async {
+    final store = _Checkout();
+    await pumpPlans(tester, checkout: store);
+    final ctx = tester.element(find.byType(plans_screen.Plans));
+    await startStoreCheckout(tester);
+    store.reportError(AppPurchase.purchasePending);
+    store.retry = Completer<bool>();
+    final retry = startStoreCheckout(tester);
+
+    store.reportError(AppPurchase.purchaseCanceled);
+    await tester.pump();
+    expect(ctx.loaderOverlay.visible, isTrue);
+    expect(ProviderScope.containerOf(ctx).read(paymentSessionProvider), isTrue);
+
+    store.retry!.complete(true);
+    await retry;
+    store.reportError(AppPurchase.purchaseCanceled);
+    expect(ctx.loaderOverlay.visible, isFalse);
+  });
+
+  for (final accepted in [true, false]) {
+    testWidgets(
+      'background verification during a ${accepted ? 'successful' : 'rejected'} retry',
+      (tester) async {
+        final router = _Router();
+        sl.registerSingleton<AppRouter>(router);
+        addTearDown(() => sl.unregister<AppRouter>());
+        final events = captureEvents();
+        final store = _Checkout();
+        await pumpPlans(tester, checkout: store);
+        await startStoreCheckout(tester);
+        store.reportError(AppPurchase.verificationPending);
+        store.retry = Completer<bool>();
+        final retry = startStoreCheckout(tester);
+
+        store.complete!(_Receipt(PurchaseStatus.restored));
+        await tester.pump();
+        expect(router.pushed, isEmpty);
+        expect(events.sent.last.$1, 'checkout.completed');
+
+        store.retry!.complete(accepted);
+        await retry;
+        await tester.pump();
+        if (accepted) {
+          expect(router.pushed, isEmpty);
+          store.reportError(AppPurchase.purchaseCanceled);
+        } else {
+          expect(router.pushed.single, isA<AddEmail>());
+        }
+      },
+    );
+  }
 
   testWidgets(
     'store renewal waits for the existing Pro expiration to advance',
@@ -429,7 +487,7 @@ void main() {
       store.reportError(AppPurchase.purchasePending);
       await tester.pumpWidget(const SizedBox());
 
-      store.complete!(_Purchased());
+      store.complete!(_Receipt(PurchaseStatus.purchased));
       await tester.pump(const Duration(seconds: 1));
       expect(events.sent.last.$1, 'checkout.store_purchase_completed');
       store.expiration++;

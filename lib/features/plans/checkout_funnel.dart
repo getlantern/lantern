@@ -166,12 +166,25 @@ final class CheckoutPayment {
     }
   }
 
+  /// A confirmation error doesn't tell us whether the provider charged the
+  /// buyer. Report it separately from a declined or cancelled payment.
+  Future<bool?> confirmPurchase(Future<bool> Function() confirm) async {
+    try {
+      return await confirm();
+    } catch (error, stackTrace) {
+      appLogger.error('Could not confirm purchase', error, stackTrace);
+      failed('confirmation_error', stage: 'confirmation');
+      return null;
+    }
+  }
+
   /// Renewals need a fresh entitlement before reporting checkout completion.
   Future<bool> storePurchased({Future<bool> Function()? confirm}) async {
     if (_state == _PaymentState.finished || _storeReported) return false;
     _storeReported = true;
     _track(CheckoutEvent.storePurchaseCompleted);
-    final confirmed = confirm == null || await confirm();
+    final confirmed = confirm == null ? true : await confirmPurchase(confirm);
+    if (confirmed == null) return false;
     finish(
       confirmed ? CheckoutEvent.completed : CheckoutEvent.confirmationTimedOut,
     );

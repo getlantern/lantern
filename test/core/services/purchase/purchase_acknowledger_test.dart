@@ -92,6 +92,38 @@ void main() {
     expect(rec.error, 0);
   });
 
+  testWidgets('a failed receipt check still schedules retries', (tester) async {
+    var attempts = 0;
+    final ack = build(
+      acknowledgeReceipt: ({
+        required purchaseToken,
+        required planId,
+        required couponCode,
+      }) async => ++attempts < 3 ? left(_failure()) : right('ok'),
+      isReceiptConfirmed: (_) async => throw StateError('bad account data'),
+      maxRetries: 2,
+    );
+    final purchase = _purchase();
+    await ack.acknowledge(
+      purchase,
+      planId: '1y-usd-10',
+      couponCode: '',
+      onSuccess: (_) => fail('receipt still unconfirmed'),
+      onError: (_) => rec.error++,
+      onRetrySuccess: (_) => rec.success++,
+    );
+
+    await tester.pump(const Duration(milliseconds: 5));
+    expect(ack.isPending(purchase), isTrue);
+    expect(rec.acknowledged, 0);
+    await tester.pump(const Duration(milliseconds: 5));
+    expect(ack.isPending(purchase), isFalse);
+    expect(attempts, 3);
+    expect(rec.acknowledged, 1);
+    expect(rec.success, 1);
+    expect(rec.error, 1);
+  });
+
   test('transient failure then background-retry success', () async {
     var calls = 0;
     final ack = build(
@@ -129,6 +161,7 @@ void main() {
         receiptCalls++;
         return right('ok');
       },
+      isReceiptConfirmed: (_) async => true,
       retryDelays: const [Duration(seconds: 30)], // don't fire during the test
     );
 

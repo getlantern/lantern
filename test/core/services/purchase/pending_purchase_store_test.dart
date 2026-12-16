@@ -48,16 +48,20 @@ void main() {
   });
 
   group('rememberForPurchase / resolve', () {
-    test('round-trips plan and coupon for a delivered purchase', () async {
+    test('reads wait for both plan and coupon to be saved', () async {
       final purchase = _purchase(purchaseID: 'txn-1');
-      await store.rememberForPurchase(
+      final write = store.rememberForPurchase(
         purchase,
         planId: '1y-usd-10',
         couponCode: 'AFF20',
       );
-
-      expect(await store.planFor(purchase), '1y-usd-10');
-      expect(await store.couponFor(purchase), 'AFF20');
+      final read = store.metadataFor(purchase);
+      await write;
+      expect(await read, (
+        planId: '1y-usd-10',
+        couponCode: 'AFF20',
+        hasTransaction: true,
+      ));
     });
 
     test('stores under both the transaction and product keys', () async {
@@ -70,6 +74,29 @@ void main() {
       });
     });
 
+    test('a replay without a coupon ignores a newer checkout coupon', () async {
+      final first = _purchase(purchaseID: 'txn-1');
+      await store.rememberForPurchase(first, planId: '1y-usd-10');
+      await store.rememberForProduct(
+        first.productID,
+        planId: '1y-usd-20',
+        couponCode: 'AFF20',
+      );
+
+      final reopened = PendingPurchaseStore(() => storage);
+      expect(await reopened.metadataFor(first), (
+        planId: '1y-usd-10',
+        couponCode: null,
+        hasTransaction: true,
+      ));
+      final second = _purchase(purchaseID: 'txn-2');
+      expect(await reopened.metadataFor(second), (
+        planId: '1y-usd-20',
+        couponCode: 'AFF20',
+        hasTransaction: false,
+      ));
+    });
+
     test('resolves by product key when no transaction id was assigned',
         () async {
       // Remembered at initiation (product key only)...
@@ -77,13 +104,16 @@ void main() {
       // ...then delivered with a transaction id.
       final delivered = _purchase(purchaseID: 'txn-1');
 
-      expect(await store.planFor(delivered), '1y-usd-10');
+      expect((await store.metadataFor(delivered)).planId, '1y-usd-10');
     });
 
-    test('returns null when nothing was stored', () async {
+    test('returns empty metadata when nothing was stored', () async {
       final purchase = _purchase(purchaseID: 'txn-1');
-      expect(await store.planFor(purchase), isNull);
-      expect(await store.couponFor(purchase), isNull);
+      expect(await store.metadataFor(purchase), (
+        planId: null,
+        couponCode: null,
+        hasTransaction: false,
+      ));
     });
   });
 
@@ -94,8 +124,9 @@ void main() {
       // Re-remember with no coupon (the common "plan only" case).
       await store.rememberForPurchase(purchase, couponCode: '');
 
-      expect(await store.planFor(purchase), '1y-usd-10');
-      expect(await store.couponFor(purchase), isNull);
+      final saved = await store.metadataFor(purchase);
+      expect(saved.planId, '1y-usd-10');
+      expect(saved.couponCode, isNull);
       expect(storage.maps.containsKey('pending_purchase_coupons_json'), isFalse);
     });
   });
@@ -111,8 +142,9 @@ void main() {
 
       await store.forgetPurchase(purchase);
 
-      expect(await store.planFor(purchase), isNull);
-      expect(await store.couponFor(purchase), isNull);
+      final saved = await store.metadataFor(purchase);
+      expect(saved.planId, isNull);
+      expect(saved.couponCode, isNull);
       expect(storage.maps, isEmpty);
     });
 
@@ -124,8 +156,8 @@ void main() {
 
       await store.forgetPurchase(a);
 
-      expect(await store.planFor(a), isNull);
-      expect(await store.planFor(b), '1m-usd-10');
+      expect((await store.metadataFor(a)).planId, isNull);
+      expect((await store.metadataFor(b)).planId, '1m-usd-10');
     });
   });
 

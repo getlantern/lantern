@@ -200,16 +200,16 @@ void main() {
       changeCountry(country);
 
       final receipt = _receipt(PurchaseStatus.purchased);
-      expect(await pending.planFor(receipt), '1m-usd-10');
-      expect(await pending.couponFor(receipt), 'AFF20');
+      expect((await pending.metadataFor(receipt)).planId, '1m-usd-10');
+      expect((await pending.metadataFor(receipt)).couponCode, 'AFF20');
       store.updates.add([receipt]);
       await tester.pump();
       expect(backend.receipts, ['receipt:1m-usd-10:AFF20']);
       expect(store.completions, [receipt]);
       expect(successes, [receipt]);
       expect(errors, isEmpty);
-      expect(await pending.planFor(receipt), isNull);
-      expect(await pending.couponFor(receipt), isNull);
+      expect((await pending.metadataFor(receipt)).planId, isNull);
+      expect((await pending.metadataFor(receipt)).couponCode, isNull);
     });
 
     testWidgets('$country allows a new checkout', (tester) async {
@@ -220,7 +220,7 @@ void main() {
       expect(store.listeners, 1);
       expect(errors, isEmpty);
       expect(
-        await pending.planFor(_receipt(PurchaseStatus.purchased)),
+        (await pending.metadataFor(_receipt(PurchaseStatus.purchased))).planId,
         '1m-usd-10',
       );
     });
@@ -248,8 +248,8 @@ void main() {
       expect(successes, isEmpty);
       expect(store.completions, isEmpty);
       expect(backend.receipts, isEmpty);
-      expect(await pending.planFor(receipt), isNull);
-      expect(await pending.couponFor(receipt), isNull);
+      expect((await pending.metadataFor(receipt)).planId, isNull);
+      expect((await pending.metadataFor(receipt)).couponCode, isNull);
     });
   }
 
@@ -265,16 +265,16 @@ void main() {
     expect(backend.receipts, isEmpty);
     changeCountry('CN');
     final receipt = _receipt(PurchaseStatus.purchased);
-    expect(await pending.planFor(receipt), '1m-usd-10');
-    expect(await pending.couponFor(receipt), 'AFF20');
+    expect((await pending.metadataFor(receipt)).planId, '1m-usd-10');
+    expect((await pending.metadataFor(receipt)).couponCode, 'AFF20');
     store.updates.add([receipt]);
     await tester.pump();
     expect(errors.single, contains('pending'));
     expect(successes, [receipt]);
     expect(backend.receipts, ['receipt:1m-usd-10:AFF20']);
     expect(store.completions, [receipt]);
-    expect(await pending.planFor(receipt), isNull);
-    expect(await pending.couponFor(receipt), isNull);
+    expect((await pending.metadataFor(receipt)).planId, isNull);
+    expect((await pending.metadataFor(receipt)).couponCode, isNull);
   });
 
   testWidgets(
@@ -286,7 +286,10 @@ void main() {
       ]);
       await tester.pump();
       expect(errors, [AppPurchase.purchaseCanceled]);
-      expect(await pending.planFor(_receipt(PurchaseStatus.purchased)), isNull);
+      expect(
+        (await pending.metadataFor(_receipt(PurchaseStatus.purchased))).planId,
+        isNull,
+      );
       await checkout();
       expect(store.checkouts, 2);
     },
@@ -342,7 +345,7 @@ void main() {
     await store.updates.close();
     expect(errors, hasLength(1));
     expect(
-      await pending.planFor(_receipt(PurchaseStatus.purchased)),
+      (await pending.metadataFor(_receipt(PurchaseStatus.purchased))).planId,
       '1m-usd-10',
     );
   });
@@ -388,8 +391,11 @@ void main() {
         }
         expect(successes, [a]);
         expect(second, isEmpty);
-        expect(await pending.planFor(b), '1m-usd-20');
-        expect(await pending.couponFor(b), retry ? null : coupon);
+        expect((await pending.metadataFor(b)).planId, '1m-usd-20');
+        expect(
+          (await pending.metadataFor(b)).couponCode,
+          retry ? null : coupon,
+        );
         store.updates.add([b]);
         await tester.pump();
         expect(successes, [a]);
@@ -400,8 +406,14 @@ void main() {
     );
   }
 
-  Future<void> restore() =>
-      purchases.restorePurchases(onSuccess: successes.add, onError: errors.add);
+  Future<void> restore({List<PurchaseDetails>? into}) =>
+      purchases.restorePurchases(
+        onRestore: (receipt) async {
+          (into ?? successes).add(receipt);
+          return true;
+        },
+        onError: errors.add,
+      );
 
   testWidgets('an old receipt cannot claim another checkout for the same SKU', (
     tester,
@@ -422,7 +434,7 @@ void main() {
     expect(second, isEmpty);
     expect(backend.receipts, hasLength(1));
     final next = _receipt(PurchaseStatus.purchased, id: 'new');
-    expect(await pending.planFor(next), '1m-usd-20');
+    expect((await pending.metadataFor(next)).planId, '1m-usd-20');
     store.updates.add([next]);
     await tester.pump();
     expect(second, [next]);
@@ -472,10 +484,7 @@ void main() {
     (tester) async {
       await checkout();
       final restores = <PurchaseDetails>[];
-      await purchases.restorePurchases(
-        onSuccess: restores.add,
-        onError: errors.add,
-      );
+      await restore(into: restores);
       store.updates.addError(StateError('temporary store error'));
       await tester.pump();
       expect(errors, isEmpty);
@@ -504,6 +513,7 @@ void main() {
     final other = _receipt(
       PurchaseStatus.restored,
       id: 'other',
+      date: '2000',
       product: _annual.id,
     );
     store.updates.add([first, other, other]);
@@ -517,14 +527,95 @@ void main() {
     expect(backend.receipts, isEmpty);
     finish.complete();
     await tester.pump();
-    expect(store.completions, unorderedEquals([first, other]));
-    expect(successes, hasLength(1));
+    expect(store.completions, [other]);
+    expect(successes, [other]);
     final bought = _receipt(PurchaseStatus.purchased, id: 'new');
     store.updates.add([bought]);
     await tester.pump();
     expect(successes.last, bought);
     expect(backend.receipts, ['receipt:1m-usd-10:AFF20']);
   });
+
+  testWidgets(
+    'a restore waits for backend acceptance before finishing an order',
+    (tester) async {
+      final accepted = Completer<bool>();
+      final order = _receipt(PurchaseStatus.restored);
+      await purchases.restorePurchases(
+        onRestore: (_) => accepted.future,
+        onError: fail,
+      );
+      store.updates.add([order]);
+      await tester.pump();
+      expect(store.completions, isEmpty);
+      accepted.complete(false);
+      await tester.pump();
+      expect(store.completions, isEmpty);
+
+      await restore();
+      store.updates.add([order]);
+      await tester.pump();
+      expect(successes, [order]);
+      expect(store.completions, [order]);
+    },
+  );
+
+  testWidgets(
+    'a restore query cannot displace an open checkout for the same order',
+    (tester) async {
+      await checkout();
+      await restore();
+      final order = _receipt(PurchaseStatus.restored);
+      store.updates.add([order]);
+      await tester.pump();
+      expect(store.completions, isEmpty);
+      expect(successes, isEmpty);
+      final paid = _receipt(PurchaseStatus.purchased);
+      store.updates.add([paid, paid]);
+      await tester.pump();
+      expect(successes, [paid]);
+      expect(backend.receipts, ['receipt:1m-usd-10:AFF20']);
+      expect(store.completions, [paid]);
+      await tester.pump(const Duration(seconds: 10));
+      expect(errors.single, contains('No previous purchases'));
+    },
+  );
+
+  testWidgets('finishing a restore does not count as checkout acknowledgment', (
+    tester,
+  ) async {
+    await restore();
+    final restored = _receipt(PurchaseStatus.restored);
+    store.updates.add([restored]);
+    await tester.pump();
+    expect(store.completions, [restored]);
+
+    await checkout();
+    final paid = _receipt(PurchaseStatus.purchased);
+    store.updates.add([restored, paid, paid]);
+    await tester.pump();
+    expect(backend.receipts, ['receipt:1m-usd-10:AFF20']);
+    expect(successes, [restored, paid]);
+    expect(store.completions, [restored]);
+  });
+
+  testWidgets(
+    'a replay uses its own plan without borrowing the new checkout coupon',
+    (tester) async {
+      final replay = _receipt(PurchaseStatus.purchased, id: 'older');
+      await pending.rememberForPurchase(replay, planId: '1m-usd-20');
+      await checkout();
+      store.updates.add([replay]);
+      await tester.pump();
+      expect(backend.receipts, ['receipt:1m-usd-20:']);
+      expect(successes, isEmpty);
+      final paid = _receipt(PurchaseStatus.purchased);
+      store.updates.add([paid]);
+      await tester.pump();
+      expect(backend.receipts.last, 'receipt:1m-usd-10:AFF20');
+      expect(successes, [paid]);
+    },
+  );
 
   testWidgets('a restore skips a purchase waiting for acknowledgment', (
     tester,
@@ -697,10 +788,7 @@ void main() {
   testWidgets('country update preserves an in-flight restore', (tester) async {
     final restoring = Completer<void>();
     store.restoring = restoring.future;
-    final started = purchases.restorePurchases(
-      onSuccess: successes.add,
-      onError: errors.add,
-    );
+    final started = restore();
     await tester.pump();
     expect(store.restores, 1);
     changeCountry('CN');
@@ -735,8 +823,8 @@ void main() {
       expect(store.completions, [receipt]);
       expect(successes, [receipt]);
       expect(errors, isEmpty);
-      expect(await pending.planFor(receipt), isNull);
-      expect(await pending.couponFor(receipt), isNull);
+      expect((await pending.metadataFor(receipt)).planId, isNull);
+      expect((await pending.metadataFor(receipt)).couponCode, isNull);
     });
   }
 

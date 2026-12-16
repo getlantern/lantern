@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 
@@ -5,7 +6,6 @@ import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
-import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/widgets/tv_shell.dart';
 import 'package:loader_overlay/loader_overlay.dart';
@@ -52,6 +52,7 @@ class _PlansState extends ConsumerState<Plans>
   late TextTheme textTheme;
   late final CheckoutVisit _checkoutVisit;
   CheckoutPayment? _storePayment;
+  Completer<void>? _storeLaunch;
 
   @override
   CheckoutVisit get restoreCheckoutVisit => _checkoutVisit;
@@ -849,21 +850,38 @@ class _PlansState extends ConsumerState<Plans>
   }
 
   Future<void> startInAppPurchaseFlow(Plan plan) async {
+    if (_storeLaunch != null) return;
+    // A retry owns the overlay immediately. If the store rejects it, the
+    // previous payment can still resume signup.
+    final previous = _storePayment;
+    final launch = _storeLaunch = Completer<void>();
+    var accepted = false;
+    try {
+      accepted = await _launchStorePayment(plan);
+    } finally {
+      if (!accepted) _storePayment = previous;
+      _storeLaunch = null;
+      launch.complete();
+    }
+  }
+
+  Future<bool> _launchStorePayment(Plan plan) async {
     final renewal = ref.read(appSettingProvider).userLoggedIn;
     final checkout = CheckoutPayment(
       _checkoutVisit,
       provider: CheckoutFunnel.storeProvider,
       plan: plan.id,
     );
+    _storePayment = checkout;
     final route = ModalRoute.of(context);
     int? expirationBefore;
     context.showLoadingDialog();
     if (renewal) {
       final user = await userDataBeforeCheckout(ref, context, checkout);
-      if (!mounted) return;
+      if (!mounted) return false;
       if (user == null || route?.isCurrent != true) {
         context.hideLoadingDialog();
-        return;
+        return false;
       }
       // A new Stripe subscription cannot confirm an App Store or Play renewal.
       expirationBefore = user.expiration;
@@ -879,16 +897,12 @@ class _PlansState extends ConsumerState<Plans>
     final couponCode = ref.read(referralProvider).code;
     final payments = ref.read(paymentProvider.notifier);
     final service = ref.read(lanternServiceProvider);
-    // The store may reject a retry through onError before start returns.
-    // Until it accepts, the earlier payment still owns its signup callback.
-    var starting = true;
-    var retrying = false;
+    var rejected = false;
 
     bool active() =>
         mounted &&
-        !retrying &&
         route?.isCurrent == true &&
-        (starting || _storePayment == checkout) &&
+        _storePayment == checkout &&
         CheckoutFunnel.current == _checkoutVisit;
 
     Future<bool> confirm() => pollForPurchase(
@@ -903,22 +917,22 @@ class _PlansState extends ConsumerState<Plans>
     final result = await payments.startInAppPurchaseFlow(
       planId: plan.id,
       couponCode: couponCode,
-      onSuccess: (purchase) async {
-        final purchased = purchase.status == PurchaseStatus.purchased;
+      onSuccess: (_) async {
+        if (renewal && active()) {
+          ref.read(paymentSessionProvider.notifier).clearRedirect();
+          context.showLoadingDialog();
+        }
+        final confirmed = await checkout.storePurchased(
+          confirm: renewal ? confirm : null,
+        );
+        // A pending receipt can settle while the store decides on a retry.
+        if (_storePayment != checkout) await _storeLaunch?.future;
+        if (!mounted || !active()) return;
         if (renewal) {
-          if (active()) {
-            ref.read(paymentSessionProvider.notifier).clearRedirect();
-            context.showLoadingDialog();
-          }
-          final confirmed = purchased
-              ? await checkout.storePurchased(confirm: confirm)
-              : await confirm();
-          if (active()) _showRenewalResult(confirmed);
+          _showRenewalResult(confirmed);
           return;
         }
-
-        if (purchased) await checkout.storePurchased();
-        if (!mounted || !active()) return;
+        if (!confirmed) return;
         context.hideLoadingDialog();
         _tvFinishingPurchase = true;
         try {
@@ -934,30 +948,26 @@ class _PlansState extends ConsumerState<Plans>
       },
       onError: (error) {
         checkout.storeError(error);
-        final showError = active();
-        retrying = error == AppPurchase.verificationPending;
-        if (error != AppPurchase.purchasePending) starting = false;
-        if (!showError) return;
+        rejected =
+            error != AppPurchase.purchasePending &&
+            error != AppPurchase.verificationPending;
+        if (!active()) return;
         ref.read(paymentSessionProvider.notifier).clearRedirect();
         context.hideLoadingDialog();
         context.showSnackBar(error);
         appLogger.error('Error subscribing to plan: $error');
       },
     );
-    result.fold(
-      (error) {
-        checkout.failed('start_error');
-        if (!active()) return;
+    return result.fold((error) {
+      checkout.failed('start_error');
+      if (active() && !rejected) {
         ref.read(paymentSessionProvider.notifier).clearRedirect();
         context.hideLoadingDialog();
         context.showSnackBar(error.localizedErrorMessage);
         appLogger.error('Error subscribing to plan: $error', error);
-      },
-      (_) {
-        if (starting) _storePayment = checkout;
-      },
-    );
-    starting = false;
+      }
+      return false;
+    }, (_) => !rejected);
   }
 
   void signUpFlow() {

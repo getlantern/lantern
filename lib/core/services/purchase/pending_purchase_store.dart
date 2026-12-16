@@ -21,12 +21,12 @@ class PendingPurchaseStore {
   static const _productKeyPrefix = 'product:';
   static const _transactionKeyPrefix = 'transaction:';
 
-  // Serialize read-modify-write operations across overlapping receipts.
-  late Future<void> _writes = Future.value();
+  // Read and update both maps together, even when receipts overlap.
+  late Future<void> _pending = Future.value();
 
-  Future<void> _write(Future<void> Function() update) {
-    final result = _writes.then((_) => update());
-    _writes = result.catchError((Object _) {});
+  Future<T> _serialize<T>(Future<T> Function() operation) {
+    final result = _pending.then((_) => operation());
+    _pending = result.then<void>((_) {}, onError: (Object _) {});
     return result;
   }
 
@@ -38,7 +38,7 @@ class PendingPurchaseStore {
     String productID, {
     String planId = '',
     String couponCode = '',
-  }) => _write(() async {
+  }) => _serialize(() async {
     final keys = [_productKey(productID)];
     if (couponCode.isEmpty) await _removeAll(_couponsStorageKey, keys);
     await _remember(keys, planId: planId, couponCode: couponCode);
@@ -52,7 +52,7 @@ class PendingPurchaseStore {
     String planId = '',
     String couponCode = '',
     bool includeProduct = true,
-  }) => _write(
+  }) => _serialize(
     () => _remember(
       _keysFor(purchase, includeProduct: includeProduct),
       planId: planId,
@@ -60,11 +60,23 @@ class PendingPurchaseStore {
     ),
   );
 
-  Future<String?> planFor(PurchaseDetails purchase) =>
-      _firstNonEmpty(_plansStorageKey, _keysFor(purchase));
-
-  Future<String?> couponFor(PurchaseDetails purchase) =>
-      _firstNonEmpty(_couponsStorageKey, _keysFor(purchase));
+  /// An older transaction with no coupon must not inherit one from a newer
+  /// checkout for the same product. Use the product only before attribution.
+  Future<({String? planId, String? couponCode, bool hasTransaction})>
+  metadataFor(PurchaseDetails purchase) => _serialize(() async {
+    final plans = await _storage().getStringMap(_plansStorageKey);
+    final coupons = await _storage().getStringMap(_couponsStorageKey);
+    final transaction = transactionKeyFor(purchase);
+    final hasTransaction =
+        transaction != null &&
+        (plans.containsKey(transaction) || coupons.containsKey(transaction));
+    final key = hasTransaction ? transaction : _productKey(purchase.productID);
+    return (
+      planId: plans[key],
+      couponCode: coupons[key],
+      hasTransaction: hasTransaction,
+    );
+  });
 
   Future<void> forgetPurchase(
     PurchaseDetails purchase, {
@@ -119,7 +131,7 @@ class PendingPurchaseStore {
     await _putAll(_couponsStorageKey, keys, couponCode);
   }
 
-  Future<void> _forget(List<String> keys) => _write(() async {
+  Future<void> _forget(List<String> keys) => _serialize(() async {
     await _removeAll(_plansStorageKey, keys);
     await _removeAll(_couponsStorageKey, keys);
   });
@@ -148,16 +160,5 @@ class PendingPurchaseStore {
     if (changed) {
       await _storage().setStringMap(storageKey, map);
     }
-  }
-
-  Future<String?> _firstNonEmpty(String storageKey, List<String> keys) async {
-    final map = await _storage().getStringMap(storageKey);
-    for (final key in keys) {
-      final value = map[key];
-      if (value != null && value.isNotEmpty) {
-        return value;
-      }
-    }
-    return null;
   }
 }

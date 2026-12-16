@@ -6,7 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart' show Either, Unit, right, unit;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart'
-    show AppTheme, AuthFlow, Failure, VPNStatus;
+    show AppTheme, AuthFlow, Failure, VPNStatus, kPurchaseConfirmationDelays;
 import 'package:lantern/core/models/plan_data.dart';
 import 'package:lantern/core/models/user.dart';
 import 'package:lantern/core/telemetry/telemetry.dart';
@@ -20,8 +20,18 @@ import 'package:lantern/lantern/lantern_service_notifier.dart';
 import 'package:loader_overlay/loader_overlay.dart';
 
 class _CheckoutEvents extends Fake implements LanternService {
-  final sources = <String, String?>{};
+  final sent = <(String, String?)>[];
+  int polls = 0;
+  UserResponseModel? refreshedUser;
   Completer<Either<Failure, String>>? redirect;
+
+  @override
+  Future<Either<Failure, UserResponseModel>> fetchUserData() async {
+    polls++;
+    final user = refreshedUser;
+    if (user == null) throw StateError('account unavailable');
+    return right(user);
+  }
 
   @override
   Future<Either<Failure, String>> paymentRedirect({
@@ -41,7 +51,7 @@ class _CheckoutEvents extends Fake implements LanternService {
     String name,
     Map<String, String> attributes,
   ) async {
-    sources[name] = attributes['checkout.source'];
+    sent.add((name, attributes['checkout.source']));
     return right(unit);
   }
 }
@@ -81,6 +91,14 @@ void main() {
   late ValueNotifier<bool> inFlight;
   late BuildContext screenContext;
   late WidgetRef screenRef;
+
+  const user = UserResponseModel(
+    legacyID: 1,
+    legacyToken: 'test-token',
+    emailConfirmed: true,
+    success: true,
+    legacyUserData: UserDataModel(userLevel: 'pro', expiration: 200),
+  );
 
   const checkout = ChoosePaymentMethod(
     email: 'person@example.com',
@@ -143,13 +161,6 @@ void main() {
         authFlow: checkout.authFlow,
         checkoutVisit: visit,
       );
-      const user = UserResponseModel(
-        legacyID: 1,
-        legacyToken: 'test-token',
-        emailConfirmed: true,
-        success: true,
-        legacyUserData: UserDataModel(userLevel: 'pro', expiration: 200),
-      );
       if (waitingForUrl) {
         screenRef.read(plansProvider.notifier).userSelectedPlan = Plan(
           id: '1y',
@@ -179,12 +190,84 @@ void main() {
       }
       await tester.pump();
       await result;
-      expect(events.sources.keys, [
-        'checkout.opened',
-        'checkout.payment_started',
-        'checkout.exited',
+      expect(events.sent, [
+        ('checkout.opened', 'go_pro'),
+        ('checkout.payment_started', 'go_pro'),
+        ('checkout.exited', 'go_pro'),
       ]);
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (name, result, outcome) in [
+    ('Stripe success', true, 'checkout.completed'),
+    ('wallet close after payment', null, 'checkout.completed'),
+    ('explicit cancellation', false, 'checkout.payment_cancelled'),
+    ('confirmation error', null, 'checkout.payment_failed'),
+  ]) {
+    testWidgets('a late $name settles the original checkout', (tester) async {
+      account = Completer<UserResponseModel>();
+      await tester.pumpWidget(harness());
+      final visit = CheckoutFunnel.opened(screenRef, source: 'go_pro');
+      addTearDown(visit.closed);
+      final onResult = checkout.beginProviderCheckout(
+        screenContext,
+        screenRef,
+        checkout: CheckoutPayment(
+          visit,
+          provider: result == true ? 'stripe' : 'shepherd',
+        ),
+        expirationBefore: 100,
+        observesWindowClose: result != true,
+      );
+      await tester.pumpWidget(const SizedBox());
+      visit.closed();
+      if (outcome == 'checkout.completed') events.refreshedUser = user;
+      final done = onResult(result);
+      await tester.pump(kPurchaseConfirmationDelays.first);
+      await done;
+      expect(events.polls, result == false ? 0 : 1);
+      expect(events.sent, [
+        ('checkout.opened', 'go_pro'),
+        ('checkout.payment_started', 'go_pro'),
+        (outcome, 'go_pro'),
+      ]);
+    });
+  }
+
+  for (final (name, result, outcome) in [
+    ('successful redirect', true, 'checkout.confirmation_timed_out'),
+    ('closed wallet', null, 'checkout.payment_cancelled'),
+    ('unobserved Linux window', null, null),
+  ]) {
+    testWidgets('confirmation continues after Plans closes ($name)', (
+      tester,
+    ) async {
+      account = Completer<UserResponseModel>();
+      await tester.pumpWidget(harness());
+      final visit = CheckoutFunnel.opened(screenRef, source: 'go_pro');
+      addTearDown(visit.closed);
+      final onResult = checkout.beginProviderCheckout(
+        screenContext,
+        screenRef,
+        checkout: CheckoutPayment(visit, provider: 'shepherd'),
+        expirationBefore: user.legacyUserData.expiration,
+        observesWindowClose: outcome != null,
+      );
+      events.refreshedUser = user;
+      final done = onResult(result);
+      await tester.pumpWidget(const SizedBox());
+      visit.closed();
+      for (final delay in kPurchaseConfirmationDelays) {
+        await tester.pump(delay);
+      }
+      await done;
+      expect(events.polls, kPurchaseConfirmationDelays.length);
+      expect(events.sent, [
+        ('checkout.opened', 'go_pro'),
+        ('checkout.payment_started', 'go_pro'),
+        if (outcome != null) (outcome, 'go_pro'),
+      ]);
     });
   }
 
@@ -201,9 +284,14 @@ void main() {
     retry.failed('empty_url', stage: 'redirect');
 
     visit.closed();
-    expect(events.sources, isNot(contains('checkout.exited')));
     first.finish(CheckoutEvent.completed);
-    expect(events.sources['checkout.completed'], 'go_pro');
+    expect(events.sent, [
+      ('checkout.opened', 'go_pro'),
+      ('checkout.payment_started', 'go_pro'),
+      ('checkout.payment_started', 'go_pro'),
+      ('checkout.payment_failed', 'go_pro'),
+      ('checkout.completed', 'go_pro'),
+    ]);
   });
 
   testWidgets('payment stays with its original visit when Plans opens again', (
@@ -231,10 +319,14 @@ void main() {
     await tester.pump();
     await result;
 
-    expect(events.sources['checkout.payment_started'], 'go_pro');
-    expect(events.sources['checkout.payment_failed'], 'go_pro');
     first.closed();
-    expect(events.sources['checkout.exited'], 'go_pro');
+    expect(events.sent, [
+      ('checkout.opened', 'go_pro'),
+      ('checkout.opened', 'referral_link'),
+      ('checkout.payment_started', 'go_pro'),
+      ('checkout.payment_failed', 'go_pro'),
+      ('checkout.exited', 'go_pro'),
+    ]);
     expect(CheckoutFunnel.current, same(second));
     await tester.pumpWidget(const SizedBox());
   });

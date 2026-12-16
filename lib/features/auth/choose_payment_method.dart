@@ -13,10 +13,12 @@ import 'package:lantern/core/services/stripe_service.dart';
 import 'package:lantern/core/telemetry/telemetry.dart';
 import 'package:lantern/core/widgets/app_webview.dart';
 import 'package:lantern/core/widgets/logs_path.dart';
+import 'package:lantern/features/home/provider/home_notifier.dart';
 import 'package:lantern/features/plans/checkout_funnel.dart';
 import 'package:lantern/features/plans/provider/payment_notifier.dart';
 import 'package:lantern/features/plans/provider/plans_notifier.dart';
 import 'package:lantern/features/plans/provider/referral_notifier.dart';
+import 'package:lantern/lantern/lantern_service_notifier.dart';
 
 const _paymentE2EEnabled = bool.fromEnvironment('PAYMENT_E2E_ENABLED');
 
@@ -295,22 +297,27 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     /// onCreateSubscription), so dismissing the sheet leaves no abandoned
     /// subscription behind. The flag is cleared inside the SDK callbacks
     /// since startStripeSDK returns before the user finishes the flow.
-    checkout.markPending();
+    final service = ref.read(lanternServiceProvider);
+    final couponCode = _affiliateCoupon(ref);
+    final onResult = beginProviderCheckout(
+      context,
+      ref,
+      checkout: checkout,
+      expirationBefore: userBefore.expiration,
+      subscriptionBefore: userBefore.subscriptionData.subscriptionID,
+    );
     sl<StripeService>().startStripeSDK(
       context: context,
       amount: amount,
       email: email,
       intentMode: intentMode,
       onCreateSubscription: () async {
-        // paymentProvider is autoDispose, so it must be read here at Pay-tap
-        // time — a notifier captured when the sheet opened is disposed by the
-        // time this callback runs, and using it throws.
+        // The sheet can outlive both the screen and its autoDispose notifier.
         appLogger.info('Stripe onCreateSubscription callback invoked');
-        final payments = ref.read(paymentProvider.notifier);
-        final result = await payments.stripeSubscription(
-          userPlan.id,
-          email,
-          couponCode: _affiliateCoupon(ref),
+        final result = await service.stipeSubscription(
+          planId: userPlan.id,
+          email: email,
+          couponCode: couponCode,
         );
         // The sheet lets the user retry here. Only its final callback
         // tells us whether the payment failed.
@@ -320,18 +327,8 @@ class ChoosePaymentMethod extends HookConsumerWidget {
         );
       },
       onSuccess: () {
-        // These callbacks fire after async SDK work; the screen may have
-        // been disposed while the sheet was open.
-        if (!context.mounted) return;
-        finishPaymentRedirect(paymentRedirectInFlight);
-        _onPurchaseResult(
-          true,
-          context,
-          ref,
-          checkout: checkout,
-          expirationBefore: userBefore.expiration,
-          subscriptionBefore: userBefore.subscriptionData.subscriptionID,
-        );
+        if (context.mounted) finishPaymentRedirect(paymentRedirectInFlight);
+        onResult(true);
       },
       onError: (error) {
         final stripeCode = error is StripeException ? error.error.code : null;
@@ -507,8 +504,14 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     String? title,
   }) async {
     ref.read(paymentSessionProvider.notifier).markRedirectInitiated();
-    checkout.markPending();
-    final elapsed = Stopwatch()..start();
+    final onResult = beginProviderCheckout(
+      context,
+      ref,
+      checkout: checkout,
+      expirationBefore: expirationBefore,
+      subscriptionBefore: subscriptionBefore,
+      observesWindowClose: !PlatformUtils.isLinux,
+    );
     var opened = false;
     try {
       final result = await UrlUtils.openWebview<bool>(
@@ -518,19 +521,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
         throwOnError: true,
       );
       opened = true;
-      if (!context.mounted) return;
-      // Closing the webview can still leave a completed payment to confirm.
-      await _onPurchaseResult(
-        result,
-        context,
-        ref,
-        checkout: checkout,
-        expirationBefore: expirationBefore,
-        subscriptionBefore: subscriptionBefore,
-        timeOpen: PlatformUtils.isLinux
-            ? null
-            : checkoutDurationBucket(elapsed.elapsed),
-      );
+      await onResult(result);
     } catch (_) {
       checkout.failed(
         opened ? 'confirmation_error' : 'webview_error',
@@ -562,55 +553,78 @@ class ChoosePaymentMethod extends HookConsumerWidget {
         plan: ref.read(plansProvider.notifier).userSelectedPlan?.id,
       );
 
-  Future<void> _onPurchaseResult(
-    bool? purchaseResult,
+  /// A provider can settle after the screen closes. Capture the service now
+  /// so only the UI depends on the screen still being mounted.
+  Future<void> Function(bool?) beginProviderCheckout(
     BuildContext context,
     WidgetRef ref, {
     required CheckoutPayment checkout,
     required int expirationBefore,
     String? subscriptionBefore,
-    String? timeOpen,
-  }) async {
-    if (purchaseResult == false) {
-      checkout.finish(CheckoutEvent.paymentCancelled, {'time_open': timeOpen});
-      context.showSnackBar('purchase_not_completed'.i18n);
-      ref.read(paymentSessionProvider.notifier).clearRedirect();
-      return;
-    }
-    context.showLoadingDialog();
-    final confirmation = Stopwatch()..start();
-    final purchaseConfirmed = await checkUserAccountStatus(
-      ref,
-      context,
-      expirationBefore: expirationBefore,
-      subscriptionBefore: subscriptionBefore,
-      delays: kPurchaseConfirmationDelays,
-    );
-    // Polling also stops when the screen closes. Only a confirmed result
-    // remains meaningful if the route was disposed in the meantime.
-    if (!purchaseConfirmed && !context.mounted) return;
-    final outcome = checkoutConfirmationEvent(
-      confirmed: purchaseConfirmed,
-      unconfirmedClose: purchaseResult == null,
-      observesWindowClose: !PlatformUtils.isLinux,
-    );
-    if (outcome != null) {
-      checkout.finish(outcome, {
-        'time_to_confirm': checkoutDurationBucket(confirmation.elapsed),
-        'time_open': timeOpen,
-        'unconfirmed_close': purchaseResult == null && !PlatformUtils.isLinux,
-      });
-    }
-    if (!context.mounted) return;
-    context.hideLoadingDialog();
-    if (purchaseConfirmed) {
-      ref.read(paymentSessionProvider.notifier).clearRedirect();
-      resolveRoute(context);
-    } else if (purchaseResult == null) {
-      ref.read(paymentSessionProvider.notifier).clearRedirect();
-    } else {
-      context.showSnackBar('purchase_not_completed'.i18n);
-    }
+    bool observesWindowClose = false,
+  }) {
+    final service = ref.read(lanternServiceProvider);
+    final elapsed = observesWindowClose ? (Stopwatch()..start()) : null;
+    checkout.markPending();
+    return (purchaseResult) async {
+      final timeOpen = elapsed == null
+          ? null
+          : checkoutDurationBucket(elapsed.elapsed);
+      if (purchaseResult == false) {
+        checkout.finish(CheckoutEvent.paymentCancelled, {
+          'time_open': timeOpen,
+        });
+        if (!context.mounted) return;
+        context.showSnackBar('purchase_not_completed'.i18n);
+        ref.read(paymentSessionProvider.notifier).clearRedirect();
+        return;
+      }
+      // Closing a wallet webview can still leave a completed payment to confirm.
+      if (context.mounted) context.showLoadingDialog();
+      final confirmation = Stopwatch()..start();
+      final confirmed = await checkout.confirmPurchase(
+        () => pollForPurchase(
+          service,
+          expirationBefore: expirationBefore,
+          subscriptionBefore: subscriptionBefore,
+          delays: kPurchaseConfirmationDelays,
+          onConfirmed: (user) {
+            if (context.mounted) {
+              ref.read(homeProvider.notifier).updateUserData(user);
+            }
+          },
+        ),
+      );
+      if (confirmed == null) {
+        if (!context.mounted) return;
+        context.hideLoadingDialog();
+        ref.read(paymentSessionProvider.notifier).clearRedirect();
+        context.showSnackBar('it_looks_like_something_went_wrong'.i18n);
+        return;
+      }
+      final outcome = checkoutConfirmationEvent(
+        confirmed: confirmed,
+        unconfirmedClose: purchaseResult == null,
+        observesWindowClose: observesWindowClose,
+      );
+      if (outcome != null) {
+        checkout.finish(outcome, {
+          'time_to_confirm': checkoutDurationBucket(confirmation.elapsed),
+          'time_open': timeOpen,
+          'unconfirmed_close': purchaseResult == null && observesWindowClose,
+        });
+      }
+      if (!context.mounted) return;
+      context.hideLoadingDialog();
+      if (confirmed) {
+        ref.read(paymentSessionProvider.notifier).clearRedirect();
+        resolveRoute(context);
+      } else if (purchaseResult == null) {
+        ref.read(paymentSessionProvider.notifier).clearRedirect();
+      } else {
+        context.showSnackBar('purchase_not_completed'.i18n);
+      }
+    };
   }
 
   void resolveRoute(BuildContext context) {

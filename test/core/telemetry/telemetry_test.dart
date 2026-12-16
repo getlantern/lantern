@@ -66,6 +66,23 @@ void main() {
     }
   });
 
+  test('a thrown renewal check settles once as a confirmation error', () async {
+    final service = _Service();
+    Telemetry.init(service);
+    final payment = CheckoutPayment(null, provider: 'app_store')..markPending();
+    final confirmed = await payment.storePurchased(
+      confirm: () async => throw StateError('account unavailable'),
+    );
+    expect(confirmed, isFalse);
+    await payment.storePurchased();
+    expect(service.sent.map((event) => event.$1), [
+      'checkout.payment_started',
+      'checkout.store_purchase_completed',
+      'checkout.payment_failed',
+    ]);
+    expect(service.sent.last.$2['error.type'], 'confirmation_error');
+  });
+
   test('cancel and start errors cannot double count one payment', () {
     final service = _Service();
     Telemetry.init(service);

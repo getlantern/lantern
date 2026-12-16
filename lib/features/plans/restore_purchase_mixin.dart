@@ -23,7 +23,7 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
     context.showLoadingDialog();
     try {
       await sl<AppPurchase>().restorePurchases(
-        onSuccess: _onRestoredPurchase,
+        onRestore: _onRestoredPurchase,
         onError: (error) {
           if (mounted) context.hideLoadingDialog();
           if (error.contains('No previous purchases found')) {
@@ -41,7 +41,7 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
     }
   }
 
-  Future<void> _onRestoredPurchase(PurchaseDetails purchaseDetails) async {
+  Future<bool> _onRestoredPurchase(PurchaseDetails purchaseDetails) async {
     final purchaseToken =
         purchaseDetails.verificationData.serverVerificationData;
     if (purchaseToken.isEmpty) {
@@ -50,32 +50,43 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
       );
       if (mounted) context.hideLoadingDialog();
       _showRestoreError('Unable to restore purchase: missing receipt.');
-      return;
+      return false;
     }
-    if (!mounted) return;
+    if (!mounted) return false;
 
     appLogger.info('Found the restore purchase calling restore subscription');
     final result = await ref
         .read(paymentProvider.notifier)
         .restoreInAppPurchase(purchaseToken: purchaseToken);
 
-    await result.fold(
+    return result.fold(
       (failure) async {
         appLogger.error(
           '[Restore] restoreInAppPurchase failed: ${failure.error}',
         );
         if (mounted) context.hideLoadingDialog();
         _showRestoreError(failure.localizedErrorMessage, 'server_error');
+        return false;
       },
       (restorePurchase) async {
         _trackRestoreFinished('restored');
-        if (!mounted) return;
+        if (!mounted) return true;
 
         /// Once the purchase is successfully restored, we need to fetch the
         /// latest user data to get the updated subscription status and linked
         /// devices.
-        await ref.read(homeProvider.notifier).fetchUserData();
-        if (!mounted) return;
+        try {
+          await ref.read(homeProvider.notifier).fetchUserData();
+        } catch (error, stackTrace) {
+          // The backend already accepted the receipt. A display refresh
+          // failure must not turn that into a second restore outcome.
+          appLogger.error(
+            '[Restore] Could not refresh account',
+            error,
+            stackTrace,
+          );
+        }
+        if (!mounted) return true;
         context.hideLoadingDialog();
         if (restorePurchase.status == 'ok' &&
             restorePurchase.devices.isNotEmpty) {
@@ -83,13 +94,14 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
             '[Restore] Account restored with ${restorePurchase.devices.length} linked device(s); showing device list',
           );
           _showRestoredDevicesDialog(restorePurchase.devices);
-          return;
+          return true;
         }
         appLogger.info('[Restore] Account restored; showing success dialog');
         AppDialog.purchaseRestoredDialog(
           context: context,
           onPressed: () => appRouter.popUntilRoot(),
         );
+        return true;
       },
     );
   }
