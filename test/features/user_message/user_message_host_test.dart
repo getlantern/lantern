@@ -348,10 +348,7 @@ void main() {
       );
       expect(close.getSemanticsData().label, 'Close');
       expect(close.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
-      tester.binding.pipelineOwner.semanticsOwner!.performAction(
-        close.id,
-        SemanticsAction.tap,
-      );
+      close.owner!.performAction(close.id, SemanticsAction.tap);
       await tester.pump();
       expect(find.text('Take time to read this'), findsNothing);
     } finally {

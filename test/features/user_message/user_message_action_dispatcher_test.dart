@@ -10,7 +10,6 @@ import 'package:lantern/core/models/user_message.dart';
 import 'package:lantern/core/router/router.dart';
 import 'package:lantern/core/router/router.gr.dart';
 import 'package:lantern/core/services/injection_container.dart';
-import 'package:lantern/features/plans/checkout_funnel.dart';
 import 'package:lantern/features/user_message/user_message_action_dispatcher.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,17 +31,15 @@ void main() {
     'application dispatcher opens plans through the shared app router',
     () async {
       sl.pushNewScope();
-      final previousSource = CheckoutFunnel.source;
       final router = _RecordingRouter();
       sl.registerSingleton<AppRouter>(router);
       try {
         await UserMessageActionDispatcher.application().dispatch(
           const UserMessageAction(type: UserMessageActionType.openPlans),
         );
-        expect(router.pushedRoutes, [isA<Plans>()]);
-        expect(CheckoutFunnel.source, 'user_message');
+        final plans = router.pushedRoutes.single as Plans;
+        expect(plans.args?.checkoutSource, 'user_message');
       } finally {
-        CheckoutFunnel.source = previousSource;
         await sl.popScope();
         router.dispose();
       }
@@ -96,12 +93,19 @@ void main() {
   test('opens the matching WhatsApp destination just once', () async {
     for (final link in {
       'https://chat.whatsapp.com/Abc123': 'whatsapp://chat/?code=Abc123',
+      'https://chat.whatsapp.com/%41bc123': 'whatsapp://chat/?code=Abc123',
       'https://Chat.WhatsApp.com:443/Abc123': 'whatsapp://chat/?code=Abc123',
       'https://chat.whatsapp.com/Abc123?mode=wwt':
           'whatsapp://chat/?code=Abc123',
       'https://whatsapp.com/channel/Abc123': 'whatsapp://channel/Abc123',
       'https://www.whatsapp.com/channel/Abc123': 'whatsapp://channel/Abc123',
       'https://wa.me/12025550123': 'whatsapp://send/?phone=12025550123',
+      'https://wa.me/14155550123?text=50%off':
+          'whatsapp://send/?phone=14155550123&text=50%25off',
+      'https://wa.me/14155550123?text=Hi%xx':
+          'whatsapp://send/?phone=14155550123&text=Hi%25xx',
+      'https://wa.me/14155550123?text=a|b':
+          'whatsapp://send/?phone=14155550123&text=a%7Cb',
       'https://wa.me/12025550123?text=Hi+%26+%F0%9F%91%8B%2B':
           'whatsapp://send/?phone=12025550123&text=Hi%20%26%20%F0%9F%91%8B%2B',
     }.entries) {
@@ -199,6 +203,7 @@ void main() {
     for (final url in [
       'https://example.org',
       'https://wa.me.example.org/12025550123',
+      'https://ｗａ.ｍｅ/14155550123',
       'https://wa.me:444/12025550123',
       'https://wa.me/12025550123?text=Hello&text=Again',
       'https://wa.me/12025550123?text=',
@@ -212,7 +217,7 @@ void main() {
       'https://whatsapp.com/channel/Abc123/42',
       'https://whatsapp.com/channel/Abc123#section',
     ]) {
-      expect(await openUrl(url), [url]);
+      expect(await openUrl(url), [Uri.parse(url).toString()]);
     }
   });
 

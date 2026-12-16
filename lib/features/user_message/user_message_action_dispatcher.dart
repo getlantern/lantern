@@ -10,10 +10,9 @@ typedef OpenUserMessagePlans = Future<void> Function();
 
 class UserMessageActionDispatcher {
   const UserMessageActionDispatcher({
-    required OpenUserMessageURL openHttpsUrl,
-    required OpenUserMessagePlans openPlans,
-  }) : _openHttpsUrl = openHttpsUrl,
-       _openPlans = openPlans;
+    required this._openHttpsUrl,
+    required this._openPlans,
+  });
 
   factory UserMessageActionDispatcher.application({
     Future<bool> Function(Uri) launchExternal = _launchExternal,
