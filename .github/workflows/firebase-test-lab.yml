@@ -160,7 +160,7 @@ jobs:
           # Dart test entry point would start a second test in the target app.
           if [[ "$ANDROID_INTEGRATION_TARGET" == 'lib/main.dart' &&
                 ( "$INSTRUMENTATION_ARGS" == 'class=org.getlantern.lantern.SplitTunnelCaptureTest' ||
-                  "$INSTRUMENTATION_ARGS" == 'class=org.getlantern.lantern.BatteryIdleTest' ||
+                  "$INSTRUMENTATION_ARGS" =~ ^class=org\.getlantern\.lantern\.BatteryIdleTest(,battery(Window|Settle)S=[0-9]+)*$ ||
                   "$INSTRUMENTATION_ARGS" == 'class=org.getlantern.lantern.PeerNetworkMonitorTest' ) ]]; then
             :
           elif [[ ! "$ANDROID_INTEGRATION_TARGET" =~ ^integration_test/[A-Za-z0-9_./-]+_test\.dart$ ]] ||
