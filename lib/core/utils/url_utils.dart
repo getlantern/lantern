@@ -176,7 +176,9 @@ class UrlUtils {
   }) async {
     final done = Completer<T?>();
     bool handleUrl(String? url, {bool loaded = false}) {
-      if (url == null || done.isCompleted) return true;
+      // Block fallback navigations until the native window has closed.
+      if (done.isCompleted) return false;
+      if (url == null) return true;
       final uri = Uri.tryParse(url);
       if (uri == null) return true;
       final result = webViewCompletionResult(
@@ -188,10 +190,12 @@ class UrlUtils {
       return false;
     }
 
-    // Let the local server receive its request before closing the window.
+    // History and fragment changes can skip the navigation request. The
+    // plugin also clears isLoading on close, without finishing the page.
     void onNavigation() {
       final state = window.navigationState.value;
-      if (!state.isLoading) handleUrl(state.url, loaded: true);
+      if (window.nativeWindowHandle == 0 || state.isLoading) return;
+      handleUrl(state.url, loaded: true);
     }
 
     unawaited(
@@ -199,13 +203,13 @@ class UrlUtils {
         if (!done.isCompleted) done.complete(null);
       }),
     );
-    if (allowLocalhost) window.navigationState.addListener(onNavigation);
+    window.navigationState.addListener(onNavigation);
     try {
       await window.setOnUrlRequestCallback(handleUrl);
       if (!done.isCompleted) await window.launch(url);
       return await done.future;
     } finally {
-      if (allowLocalhost) window.navigationState.removeListener(onNavigation);
+      window.navigationState.removeListener(onNavigation);
       // The plugin ignores close requests for windows already closed by the user.
       unawaited(
         window.close().catchError((Object e, StackTrace st) {
@@ -229,8 +233,8 @@ class UrlUtils {
     try {
       final normalizedUrl = normalizeWebviewUrl(url);
       if (!isSupportedWebviewUrl(normalizedUrl)) {
-        appLogger.error("Invalid webview URL: $url");
-        if (throwOnError) throw ArgumentError.value(url, 'url');
+        appLogger.error("Invalid webview URL");
+        if (throwOnError) throw ArgumentError('Invalid webview URL');
         return null;
       }
 
@@ -245,6 +249,7 @@ class UrlUtils {
               title: title ?? '',
               url: normalizedUrl,
               observer: observer,
+              allowLocalhost: allowLocalhost,
             ),
           );
 

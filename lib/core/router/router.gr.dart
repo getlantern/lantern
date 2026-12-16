@@ -11,9 +11,9 @@
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 
 import 'package:auto_route/auto_route.dart' as _i49;
-import 'package:collection/collection.dart' as _i53;
+import 'package:collection/collection.dart' as _i54;
 import 'package:lantern/core/common/common.dart' as _i51;
-import 'package:lantern/core/models/user.dart' as _i52;
+import 'package:lantern/core/models/user.dart' as _i53;
 import 'package:lantern/core/widgets/app_webview.dart' as _i4;
 import 'package:lantern/features/account/account.dart' as _i1;
 import 'package:lantern/features/account/delete_account.dart' as _i10;
@@ -38,6 +38,7 @@ import 'package:lantern/features/macos_extension/macos_extension_dialog.dart'
 import 'package:lantern/features/onboarding/onboarding.dart' as _i26;
 import 'package:lantern/features/onboarding/personal_proxies_intro.dart'
     as _i27;
+import 'package:lantern/features/plans/checkout_funnel.dart' as _i52;
 import 'package:lantern/features/plans/plans.dart' as _i28;
 import 'package:lantern/features/private_server/join_private_server.dart'
     as _i19;
@@ -115,6 +116,7 @@ class AddEmail extends _i49.PageRouteInfo<AddEmailArgs> {
   AddEmail({
     _i50.Key? key,
     _i51.AuthFlow authFlow = _i51.AuthFlow.signUp,
+    _i52.CheckoutVisit? checkoutVisit,
     String? password,
     String licenseKey = '',
     List<_i49.PageRouteInfo>? children,
@@ -123,6 +125,7 @@ class AddEmail extends _i49.PageRouteInfo<AddEmailArgs> {
          args: AddEmailArgs(
            key: key,
            authFlow: authFlow,
+           checkoutVisit: checkoutVisit,
            password: password,
            licenseKey: licenseKey,
          ),
@@ -140,6 +143,7 @@ class AddEmail extends _i49.PageRouteInfo<AddEmailArgs> {
       return _i3.AddEmail(
         key: args.key,
         authFlow: args.authFlow,
+        checkoutVisit: args.checkoutVisit,
         password: args.password,
         licenseKey: args.licenseKey,
       );
@@ -151,6 +155,7 @@ class AddEmailArgs {
   const AddEmailArgs({
     this.key,
     this.authFlow = _i51.AuthFlow.signUp,
+    this.checkoutVisit,
     this.password,
     this.licenseKey = '',
   });
@@ -159,13 +164,15 @@ class AddEmailArgs {
 
   final _i51.AuthFlow authFlow;
 
+  final _i52.CheckoutVisit? checkoutVisit;
+
   final String? password;
 
   final String licenseKey;
 
   @override
   String toString() {
-    return 'AddEmailArgs{key: $key, authFlow: $authFlow, password: $password, licenseKey: $licenseKey}';
+    return 'AddEmailArgs{key: $key, authFlow: $authFlow, checkoutVisit: $checkoutVisit, password: $password, licenseKey: $licenseKey}';
   }
 
   @override
@@ -174,6 +181,7 @@ class AddEmailArgs {
     if (other is! AddEmailArgs) return false;
     return key == other.key &&
         authFlow == other.authFlow &&
+        checkoutVisit == other.checkoutVisit &&
         password == other.password &&
         licenseKey == other.licenseKey;
   }
@@ -182,6 +190,7 @@ class AddEmailArgs {
   int get hashCode =>
       key.hashCode ^
       authFlow.hashCode ^
+      checkoutVisit.hashCode ^
       password.hashCode ^
       licenseKey.hashCode;
 }
@@ -194,6 +203,7 @@ class AppWebview extends _i49.PageRouteInfo<AppWebviewArgs> {
     required String title,
     required String url,
     _i4.AppWebViewObserver? observer,
+    bool allowLocalhost = false,
     List<_i49.PageRouteInfo>? children,
   }) : super(
          AppWebview.name,
@@ -202,6 +212,7 @@ class AppWebview extends _i49.PageRouteInfo<AppWebviewArgs> {
            title: title,
            url: url,
            observer: observer,
+           allowLocalhost: allowLocalhost,
          ),
          initialChildren: children,
        );
@@ -217,6 +228,7 @@ class AppWebview extends _i49.PageRouteInfo<AppWebviewArgs> {
         title: args.title,
         url: args.url,
         observer: args.observer,
+        allowLocalhost: args.allowLocalhost,
       );
     },
   );
@@ -228,6 +240,7 @@ class AppWebviewArgs {
     required this.title,
     required this.url,
     this.observer,
+    this.allowLocalhost = false,
   });
 
   final _i50.Key? key;
@@ -238,9 +251,11 @@ class AppWebviewArgs {
 
   final _i4.AppWebViewObserver? observer;
 
+  final bool allowLocalhost;
+
   @override
   String toString() {
-    return 'AppWebviewArgs{key: $key, title: $title, url: $url, observer: $observer}';
+    return 'AppWebviewArgs{key: $key, title: $title, url: $url, observer: $observer, allowLocalhost: $allowLocalhost}';
   }
 
   @override
@@ -250,12 +265,17 @@ class AppWebviewArgs {
     return key == other.key &&
         title == other.title &&
         url == other.url &&
-        observer == other.observer;
+        observer == other.observer &&
+        allowLocalhost == other.allowLocalhost;
   }
 
   @override
   int get hashCode =>
-      key.hashCode ^ title.hashCode ^ url.hashCode ^ observer.hashCode;
+      key.hashCode ^
+      title.hashCode ^
+      url.hashCode ^
+      observer.hashCode ^
+      allowLocalhost.hashCode;
 }
 
 /// generated route for
@@ -298,6 +318,7 @@ class ChoosePaymentMethod extends _i49.PageRouteInfo<ChoosePaymentMethodArgs> {
     required String email,
     String? code,
     required _i51.AuthFlow authFlow,
+    _i52.CheckoutVisit? checkoutVisit,
     _i4.AppWebViewObserver? checkoutObserver,
     List<_i49.PageRouteInfo>? children,
   }) : super(
@@ -307,6 +328,7 @@ class ChoosePaymentMethod extends _i49.PageRouteInfo<ChoosePaymentMethodArgs> {
            email: email,
            code: code,
            authFlow: authFlow,
+           checkoutVisit: checkoutVisit,
            checkoutObserver: checkoutObserver,
          ),
          initialChildren: children,
@@ -323,6 +345,7 @@ class ChoosePaymentMethod extends _i49.PageRouteInfo<ChoosePaymentMethodArgs> {
         email: args.email,
         code: args.code,
         authFlow: args.authFlow,
+        checkoutVisit: args.checkoutVisit,
         checkoutObserver: args.checkoutObserver,
       );
     },
@@ -335,6 +358,7 @@ class ChoosePaymentMethodArgs {
     required this.email,
     this.code,
     required this.authFlow,
+    this.checkoutVisit,
     this.checkoutObserver,
   });
 
@@ -346,11 +370,13 @@ class ChoosePaymentMethodArgs {
 
   final _i51.AuthFlow authFlow;
 
+  final _i52.CheckoutVisit? checkoutVisit;
+
   final _i4.AppWebViewObserver? checkoutObserver;
 
   @override
   String toString() {
-    return 'ChoosePaymentMethodArgs{key: $key, email: $email, code: $code, authFlow: $authFlow, checkoutObserver: $checkoutObserver}';
+    return 'ChoosePaymentMethodArgs{key: $key, email: $email, code: $code, authFlow: $authFlow, checkoutVisit: $checkoutVisit, checkoutObserver: $checkoutObserver}';
   }
 
   @override
@@ -361,6 +387,7 @@ class ChoosePaymentMethodArgs {
         email == other.email &&
         code == other.code &&
         authFlow == other.authFlow &&
+        checkoutVisit == other.checkoutVisit &&
         checkoutObserver == other.checkoutObserver;
   }
 
@@ -370,6 +397,7 @@ class ChoosePaymentMethodArgs {
       email.hashCode ^
       code.hashCode ^
       authFlow.hashCode ^
+      checkoutVisit.hashCode ^
       checkoutObserver.hashCode;
 }
 
@@ -381,6 +409,7 @@ class ConfirmEmail extends _i49.PageRouteInfo<ConfirmEmailArgs> {
     required String email,
     String? password,
     _i51.AuthFlow authFlow = _i51.AuthFlow.signUp,
+    _i52.CheckoutVisit? checkoutVisit,
     String licenseKey = '',
     List<_i49.PageRouteInfo>? children,
   }) : super(
@@ -390,6 +419,7 @@ class ConfirmEmail extends _i49.PageRouteInfo<ConfirmEmailArgs> {
            email: email,
            password: password,
            authFlow: authFlow,
+           checkoutVisit: checkoutVisit,
            licenseKey: licenseKey,
          ),
          initialChildren: children,
@@ -406,6 +436,7 @@ class ConfirmEmail extends _i49.PageRouteInfo<ConfirmEmailArgs> {
         email: args.email,
         password: args.password,
         authFlow: args.authFlow,
+        checkoutVisit: args.checkoutVisit,
         licenseKey: args.licenseKey,
       );
     },
@@ -418,6 +449,7 @@ class ConfirmEmailArgs {
     required this.email,
     this.password,
     this.authFlow = _i51.AuthFlow.signUp,
+    this.checkoutVisit,
     this.licenseKey = '',
   });
 
@@ -429,11 +461,13 @@ class ConfirmEmailArgs {
 
   final _i51.AuthFlow authFlow;
 
+  final _i52.CheckoutVisit? checkoutVisit;
+
   final String licenseKey;
 
   @override
   String toString() {
-    return 'ConfirmEmailArgs{key: $key, email: $email, password: $password, authFlow: $authFlow, licenseKey: $licenseKey}';
+    return 'ConfirmEmailArgs{key: $key, email: $email, password: $password, authFlow: $authFlow, checkoutVisit: $checkoutVisit, licenseKey: $licenseKey}';
   }
 
   @override
@@ -444,6 +478,7 @@ class ConfirmEmailArgs {
         email == other.email &&
         password == other.password &&
         authFlow == other.authFlow &&
+        checkoutVisit == other.checkoutVisit &&
         licenseKey == other.licenseKey;
   }
 
@@ -453,6 +488,7 @@ class ConfirmEmailArgs {
       email.hashCode ^
       password.hashCode ^
       authFlow.hashCode ^
+      checkoutVisit.hashCode ^
       licenseKey.hashCode;
 }
 
@@ -464,6 +500,7 @@ class CreatePassword extends _i49.PageRouteInfo<CreatePasswordArgs> {
     required String email,
     required _i51.AuthFlow authFlow,
     required String code,
+    _i52.CheckoutVisit? checkoutVisit,
     List<_i49.PageRouteInfo>? children,
   }) : super(
          CreatePassword.name,
@@ -472,6 +509,7 @@ class CreatePassword extends _i49.PageRouteInfo<CreatePasswordArgs> {
            email: email,
            authFlow: authFlow,
            code: code,
+           checkoutVisit: checkoutVisit,
          ),
          initialChildren: children,
        );
@@ -487,6 +525,7 @@ class CreatePassword extends _i49.PageRouteInfo<CreatePasswordArgs> {
         email: args.email,
         authFlow: args.authFlow,
         code: args.code,
+        checkoutVisit: args.checkoutVisit,
       );
     },
   );
@@ -498,6 +537,7 @@ class CreatePasswordArgs {
     required this.email,
     required this.authFlow,
     required this.code,
+    this.checkoutVisit,
   });
 
   final _i50.Key? key;
@@ -508,9 +548,11 @@ class CreatePasswordArgs {
 
   final String code;
 
+  final _i52.CheckoutVisit? checkoutVisit;
+
   @override
   String toString() {
-    return 'CreatePasswordArgs{key: $key, email: $email, authFlow: $authFlow, code: $code}';
+    return 'CreatePasswordArgs{key: $key, email: $email, authFlow: $authFlow, code: $code, checkoutVisit: $checkoutVisit}';
   }
 
   @override
@@ -520,12 +562,17 @@ class CreatePasswordArgs {
     return key == other.key &&
         email == other.email &&
         authFlow == other.authFlow &&
-        code == other.code;
+        code == other.code &&
+        checkoutVisit == other.checkoutVisit;
   }
 
   @override
   int get hashCode =>
-      key.hashCode ^ email.hashCode ^ authFlow.hashCode ^ code.hashCode;
+      key.hashCode ^
+      email.hashCode ^
+      authFlow.hashCode ^
+      code.hashCode ^
+      checkoutVisit.hashCode;
 }
 
 /// generated route for
@@ -565,7 +612,7 @@ class DeveloperMode extends _i49.PageRouteInfo<void> {
 class DeviceLimitReached extends _i49.PageRouteInfo<DeviceLimitReachedArgs> {
   DeviceLimitReached({
     _i50.Key? key,
-    required List<_i52.DeviceModel> devices,
+    required List<_i53.DeviceModel> devices,
     required _i12.RemoveDevice removeDevice,
     List<_i49.PageRouteInfo>? children,
   }) : super(
@@ -602,7 +649,7 @@ class DeviceLimitReachedArgs {
 
   final _i50.Key? key;
 
-  final List<_i52.DeviceModel> devices;
+  final List<_i53.DeviceModel> devices;
 
   final _i12.RemoveDevice removeDevice;
 
@@ -616,7 +663,7 @@ class DeviceLimitReachedArgs {
     if (identical(this, other)) return true;
     if (other is! DeviceLimitReachedArgs) return false;
     return key == other.key &&
-        const _i53.ListEquality<_i52.DeviceModel>().equals(
+        const _i54.ListEquality<_i53.DeviceModel>().equals(
           devices,
           other.devices,
         ) &&
@@ -626,7 +673,7 @@ class DeviceLimitReachedArgs {
   @override
   int get hashCode =>
       key.hashCode ^
-      const _i53.ListEquality<_i52.DeviceModel>().hash(devices) ^
+      const _i54.ListEquality<_i53.DeviceModel>().hash(devices) ^
       removeDevice.hashCode;
 }
 
@@ -855,7 +902,7 @@ class JoinPrivateServerArgs {
     if (identical(this, other)) return true;
     if (other is! JoinPrivateServerArgs) return false;
     return key == other.key &&
-        const _i53.MapEquality<String, String>().equals(
+        const _i54.MapEquality<String, String>().equals(
           deepLinkData,
           other.deepLinkData,
         );
@@ -864,7 +911,7 @@ class JoinPrivateServerArgs {
   @override
   int get hashCode =>
       key.hashCode ^
-      const _i53.MapEquality<String, String>().hash(deepLinkData);
+      const _i54.MapEquality<String, String>().hash(deepLinkData);
 }
 
 /// generated route for
@@ -1106,10 +1153,15 @@ class Plans extends _i49.PageRouteInfo<PlansArgs> {
   Plans({
     _i50.Key? key,
     String? referralCode,
+    String checkoutSource = 'unknown',
     List<_i49.PageRouteInfo>? children,
   }) : super(
          Plans.name,
-         args: PlansArgs(key: key, referralCode: referralCode),
+         args: PlansArgs(
+           key: key,
+           referralCode: referralCode,
+           checkoutSource: checkoutSource,
+         ),
          initialChildren: children,
        );
 
@@ -1119,32 +1171,45 @@ class Plans extends _i49.PageRouteInfo<PlansArgs> {
     name,
     builder: (data) {
       final args = data.argsAs<PlansArgs>(orElse: () => const PlansArgs());
-      return _i28.Plans(key: args.key, referralCode: args.referralCode);
+      return _i28.Plans(
+        key: args.key,
+        referralCode: args.referralCode,
+        checkoutSource: args.checkoutSource,
+      );
     },
   );
 }
 
 class PlansArgs {
-  const PlansArgs({this.key, this.referralCode});
+  const PlansArgs({
+    this.key,
+    this.referralCode,
+    this.checkoutSource = 'unknown',
+  });
 
   final _i50.Key? key;
 
   final String? referralCode;
 
+  final String checkoutSource;
+
   @override
   String toString() {
-    return 'PlansArgs{key: $key, referralCode: $referralCode}';
+    return 'PlansArgs{key: $key, referralCode: $referralCode, checkoutSource: $checkoutSource}';
   }
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     if (other is! PlansArgs) return false;
-    return key == other.key && referralCode == other.referralCode;
+    return key == other.key &&
+        referralCode == other.referralCode &&
+        checkoutSource == other.checkoutSource;
   }
 
   @override
-  int get hashCode => key.hashCode ^ referralCode.hashCode;
+  int get hashCode =>
+      key.hashCode ^ referralCode.hashCode ^ checkoutSource.hashCode;
 }
 
 /// generated route for
@@ -1282,7 +1347,7 @@ class PrivateServerLocationArgs {
     if (identical(this, other)) return true;
     if (other is! PrivateServerLocationArgs) return false;
     return key == other.key &&
-        const _i53.ListEquality<String>().equals(location, other.location) &&
+        const _i54.ListEquality<String>().equals(location, other.location) &&
         selectedLocation == other.selectedLocation &&
         provider == other.provider;
   }
@@ -1290,7 +1355,7 @@ class PrivateServerLocationArgs {
   @override
   int get hashCode =>
       key.hashCode ^
-      const _i53.ListEquality<String>().hash(location) ^
+      const _i54.ListEquality<String>().hash(location) ^
       selectedLocation.hashCode ^
       provider.hashCode;
 }
@@ -1374,7 +1439,7 @@ class PrivateServerDetailsArgs {
     if (identical(this, other)) return true;
     if (other is! PrivateServerDetailsArgs) return false;
     return key == other.key &&
-        const _i53.ListEquality<String>().equals(accounts, other.accounts) &&
+        const _i54.ListEquality<String>().equals(accounts, other.accounts) &&
         provider == other.provider &&
         isPreFilled == other.isPreFilled;
   }
@@ -1382,7 +1447,7 @@ class PrivateServerDetailsArgs {
   @override
   int get hashCode =>
       key.hashCode ^
-      const _i53.ListEquality<String>().hash(accounts) ^
+      const _i54.ListEquality<String>().hash(accounts) ^
       provider.hashCode ^
       isPreFilled.hashCode;
 }

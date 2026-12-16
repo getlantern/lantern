@@ -25,6 +25,8 @@ void main() {
     expect(result('lantern://auth?token=abc'), {'token': 'abc'});
     expect(result('https://lantern.io/auth?result=false'), {'result': 'false'});
     expect(result('lantern://auth'), isNull);
+    expect(result('http://lantern.io/auth?token=abc'), isNull);
+    expect(result('https://example.com/auth?token=abc'), isNull);
   });
 
   test('localhost completes only when allowed', () {

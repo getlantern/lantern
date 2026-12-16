@@ -13,12 +13,15 @@ class _FakeWebview implements Webview {
   );
   OnUrlRequestCallback? _onUrl;
   String? launched;
+  @override
+  int nativeWindowHandle = 1;
   bool closedByApp = false;
   bool failLaunch = false;
 
   bool navigate(String url) => _onUrl!(url);
 
   void userCloses() {
+    nativeWindowHandle = 0;
     if (!_closed.isCompleted) _closed.complete();
   }
 
@@ -149,11 +152,47 @@ void main() {
           window.navigate('https://lantern.io/?purchaseResult=false'),
           isFalse,
         );
-        window.navigate('https://lantern.io/?purchaseResult=true');
+        expect(
+          window.navigate('https://lantern.io/?purchaseResult=true'),
+          isFalse,
+        );
         expect(await opened, isFalse);
         expect(window.closedByApp, isTrue);
       },
     );
+
+    test('reads a checkout hash change without a navigation request', () async {
+      final opened = UrlUtils.openLinuxWebview<bool>(window, checkout);
+      await pumpEventQueue();
+      window.navigationState.value = const WebviewNavigationState(
+        url: 'https://lantern.io/#/?purchaseResult=true',
+      );
+      await pumpEventQueue();
+      expect(window.closedByApp, isTrue);
+      expect(await opened, isTrue);
+    });
+
+    test('a close during setup skips launch', () async {
+      final opened = UrlUtils.openLinuxWebview<bool>(window, checkout);
+      window.userCloses();
+      expect(await opened, isNull);
+      expect(window.launched, isNull);
+    });
+
+    test('a close while loading is not a completed local callback', () async {
+      final opened = UrlUtils.openLinuxWebview<bool>(
+        window,
+        checkout,
+        allowLocalhost: true,
+      );
+      await pumpEventQueue();
+      // The plugin clears isLoading before it completes onClose.
+      window.userCloses();
+      window.navigationState.value = const WebviewNavigationState(
+        url: 'http://localhost:8888/callback',
+      );
+      expect(await opened, isNull);
+    });
 
     test('returns null only after the user closes the window', () async {
       var completed = false;

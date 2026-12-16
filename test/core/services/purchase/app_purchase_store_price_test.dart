@@ -102,7 +102,7 @@ class _Store extends Fake implements InAppPurchase {
   PurchaseParam? checkout;
 
   @override
-  Stream<List<PurchaseDetails>> get purchaseStream => const Stream.empty();
+  Stream<List<PurchaseDetails>> get purchaseStream => Stream.multi((_) {});
 
   @override
   Future<bool> buyNonConsumable({required PurchaseParam purchaseParam}) async {

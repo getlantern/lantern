@@ -31,7 +31,7 @@ abstract interface class AppWebViewObserver {
 /// Callers must confirm the user's account status with the backend before
 /// treating a successful handoff as a completed purchase.
 bool? webViewPurchaseResult(Uri uri) {
-  if (uri.host != 'lantern.io' && uri.host != 'www.lantern.io') return null;
+  if (!isLanternHost(uri.host)) return null;
 
   var value = uri.queryParameters['purchaseResult'];
   if (value == null && uri.fragment.isNotEmpty) {
@@ -64,7 +64,11 @@ bool isLocalhost(Uri uri) => uri.host == 'localhost' || uri.host == '127.0.0.1';
 
 /// Decodes a webview handoff. A checkout still needs backend confirmation.
 Object? webViewCompletionResult(Uri uri, {bool allowLocalhost = false}) {
-  if (isLocalhost(uri)) return allowLocalhost ? true : null;
+  if (isLocalhost(uri)) {
+    return allowLocalhost && (uri.scheme == 'http' || uri.scheme == 'https')
+        ? true
+        : null;
+  }
 
   final oauth =
       (uri.scheme == 'lantern' && uri.host == 'auth') ||
@@ -95,12 +99,14 @@ class AppWebView extends HookConsumerWidget {
   final String title;
   final String url;
   final AppWebViewObserver? observer;
+  final bool allowLocalhost;
 
   const AppWebView({
     super.key,
     required this.title,
     required this.url,
     this.observer,
+    this.allowLocalhost = false,
   });
 
   @override
@@ -126,7 +132,11 @@ class AppWebView extends HookConsumerWidget {
       ),
       body: Stack(
         children: [
-          _InnerWebView(url: url, observer: observer),
+          _InnerWebView(
+            url: url,
+            observer: observer,
+            allowLocalhost: allowLocalhost,
+          ),
           if (isLoading) Center(child: LoadingIndicator()),
         ],
       ),
@@ -137,8 +147,13 @@ class AppWebView extends HookConsumerWidget {
 class _InnerWebView extends StatefulHookConsumerWidget {
   final String url;
   final AppWebViewObserver? observer;
+  final bool allowLocalhost;
 
-  const _InnerWebView({required this.url, this.observer});
+  const _InnerWebView({
+    required this.url,
+    this.observer,
+    required this.allowLocalhost,
+  });
 
   @override
   ConsumerState<_InnerWebView> createState() => _InnerWebViewState();
@@ -212,18 +227,18 @@ class _InnerWebViewState extends ConsumerState<_InnerWebView> {
         // WebView2 can report redirected POST navigations as aborted before
         // onLoadStop fires. Consume trusted completion URLs as soon as the
         // navigation starts so the purchase result still reaches the caller.
-        if (await _handleCompletionUrl(uri, allowLocalhost: false)) return;
+        if (await _handleCompletionUrl(uri)) return;
         if (!mounted) return;
         final loading = ref.read(webViewLoadingProvider.notifier);
         loading.start();
       },
       onUpdateVisitedHistory: (_, webUri, _) async {
         final uri = webUri == null ? null : Uri.tryParse(webUri.toString());
-        await _handleCompletionUrl(uri, allowLocalhost: false);
+        await _handleCompletionUrl(uri);
       },
       onLoadStop: (controller, webUri) async {
         final uri = webUri == null ? null : Uri.tryParse(webUri.toString());
-        if (await _handleCompletionUrl(uri)) return;
+        if (await _handleCompletionUrl(uri, loaded: true)) return;
         if (!mounted) return;
         ref.read(webViewLoadingProvider.notifier).stop();
         await _reportPageLoaded(controller, uri);
@@ -302,13 +317,13 @@ class _InnerWebViewState extends ConsumerState<_InnerWebView> {
     }
   }
 
-  Future<bool> _handleCompletionUrl(
-    Uri? uri, {
-    bool allowLocalhost = true,
-  }) async {
+  Future<bool> _handleCompletionUrl(Uri? uri, {bool loaded = false}) async {
     if (_completionHandled) return true;
-    if (uri == null) return false;
-    final result = webViewCompletionResult(uri, allowLocalhost: allowLocalhost);
+    if (!mounted || uri == null) return false;
+    final result = webViewCompletionResult(
+      uri,
+      allowLocalhost: loaded && widget.allowLocalhost,
+    );
     if (result == null) return false;
     appLogger.info('Webview detected completion on ${uri.host}');
     return _finishCompletion(result);

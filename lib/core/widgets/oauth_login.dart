@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/models/device_limit_authorization.dart';
 import 'package:lantern/core/models/user.dart';
@@ -15,7 +16,38 @@ import '../../features/auth/provider/auth_notifier.dart';
 import '../common/common.dart';
 import '../services/injection_container.dart' show sl;
 
+/// Cloud preserves query parameters on returnTo. Bind the final browser
+/// handoff to this sign-in, independently of the provider's own OAuth state.
+Future<Map<String, dynamic>?> openDesktopOAuth(
+  String url,
+  Future<Map<String, dynamic>?> Function(String) open,
+) async {
+  const invalid = {'result': 'false', 'error': 'invalid_callback'};
+  final login = Uri.tryParse(url);
+  if (login == null) return invalid;
+  final callback = Uri.tryParse(login.queryParameters['returnTo'] ?? '');
+  if (callback == null || !callback.hasScheme) return invalid;
+  final nonce = generateSecureNonce();
+  final target = callback.replace(
+    queryParameters: {...callback.queryParametersAll, 'app_state': nonce},
+  );
+  final request = login.replace(
+    queryParameters: {
+      ...login.queryParametersAll,
+      'returnTo': target.toString(),
+    },
+  );
+  final payload = await open(request.toString());
+  if (payload == null) return null;
+  if (payload['app_state'] != nonce) return invalid;
+  return Map<String, dynamic>.of(payload)..remove('app_state');
+}
+
 class OAuthLogin extends HookConsumerWidget {
+  // The desktop browser can stay open while a different sign-in button
+  // is visible. Only one provider should own the callback at a time.
+  static final _desktopSignIn = ValueNotifier(false);
+
   final SignUpMethodType methodType;
   final String? label;
   final Color? bgColor;
@@ -35,9 +67,11 @@ class OAuthLogin extends HookConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final signingIn = useValueListenable(_desktopSignIn);
     if (methodType == SignUpMethodType.apple) {
       return SecondaryButton(
         label: label ?? 'continue_with_apple'.i18n,
+        enabled: !signingIn,
         icon: AppImagePaths.apple,
         isTaller: true,
         bgColor: bgColor,
@@ -48,6 +82,7 @@ class OAuthLogin extends HookConsumerWidget {
     }
     return SecondaryButton(
       label: label ?? 'continue_with_google'.i18n,
+      enabled: !signingIn,
       icon: AppImagePaths.google,
       isTaller: true,
       bgColor: bgColor,
@@ -64,8 +99,14 @@ class OAuthLogin extends HookConsumerWidget {
     BuildContext context,
   ) async {
     final allowed = await _isRegionAllowed(ref, context);
-    if (!allowed || !context.mounted) return;
-    await oAuthLogin(type, ref, context);
+    if (!allowed || !context.mounted || _desktopSignIn.value) return;
+    if (!PlatformUtils.isDesktop) return oAuthLogin(type, ref, context);
+    _desktopSignIn.value = true;
+    try {
+      await oAuthLogin(type, ref, context);
+    } finally {
+      _desktopSignIn.value = false;
+    }
   }
 
   Future<bool> _isRegionAllowed(WidgetRef ref, BuildContext context) async {
@@ -93,8 +134,9 @@ class OAuthLogin extends HookConsumerWidget {
   ) async {
     context.showLoadingDialog();
     final result = await ref.read(authProvider.notifier).oAuthLogin(type.name);
-    result.fold(
-      (failure) {
+    if (!context.mounted) return;
+    await result.fold<Future<void>>(
+      (failure) async {
         context.hideLoadingDialog();
         context.showSnackBar(failure.localizedErrorMessage);
       },
@@ -122,14 +164,18 @@ class OAuthLogin extends HookConsumerWidget {
           // Mobile sign-in needs the system browser for the deep link.
           UrlUtils.openWithSystemBrowser(url);
         } else {
-          UrlUtils.openWebview<Map<String, dynamic>>(
+          final route = ModalRoute.of(context);
+          final payload = await openDesktopOAuth(
             url,
-            title: type.name.capitalize,
-            onWebviewResult: (payload) {
-              if (!context.mounted) return;
-              unawaited(_handleOAuthPayload(type, ref, context, payload));
-            },
+            (request) => UrlUtils.openWebview<Map<String, dynamic>>(
+              request,
+              title: type.name.capitalize,
+            ),
           );
+          if (payload == null || !context.mounted || route?.isCurrent != true) {
+            return;
+          }
+          await _handleOAuthPayload(type, ref, context, payload);
         }
       },
     );
