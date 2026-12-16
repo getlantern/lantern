@@ -10,6 +10,8 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/desktop/desktop_window.dart';
 import 'package:lantern/core/services/injection_container.dart';
+import 'package:lantern/core/telemetry/telemetry.dart';
+import 'package:lantern/lantern/lantern_service.dart';
 import 'package:lantern/core/updater/updater.dart';
 import 'package:lantern/core/utils/storage_utils.dart';
 import 'package:lantern/lantern_app.dart';
@@ -47,6 +49,8 @@ Future<void> main() async {
   } catch (e, st) {
     appLogger.error("Error during app initialization", e, st);
   }
+
+  unawaited(_initTelemetry());
 
   // Mobile updates need the store and notification services.
   if (PlatformUtils.isMobile && sl.isRegistered<Updater>()) {
@@ -144,5 +148,18 @@ Future<void> _logDeviceInfo() async {
     appLogger.info('Device info: $info');
   } catch (e) {
     appLogger.warning('Failed to collect device info: $e');
+  }
+}
+
+Future<void> _initTelemetry() async {
+  if (!sl.isRegistered<LanternService>()) {
+    appLogger.warning('[Telemetry] Not initialized: LanternService missing');
+    return;
+  }
+  try {
+    appLogger.debug('[Telemetry] Waiting for LanternService...');
+    Telemetry.init(await sl.getAsync<LanternService>());
+  } catch (e, st) {
+    appLogger.error('[Telemetry] Init failed', e, st);
   }
 }

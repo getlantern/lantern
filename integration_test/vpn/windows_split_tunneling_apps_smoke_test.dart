@@ -38,10 +38,15 @@ class _ExecutablePicker extends FileSelectorPlatform {
     String? initialDirectory,
     String? confirmButtonText,
   }) async {
-    expect(acceptedTypeGroups?.single.extensions, ['exe']);
+    // Runs inside tester.tap, where the guarded expect() throws.
+    expectSync(acceptedTypeGroups?.single.extensions, ['exe']);
     final path = nextPath;
     nextPath = null;
-    expect(path, isNotNull, reason: 'Unexpected executable picker request');
+    expectSync(
+      path,
+      isNotNull,
+      reason: 'Unexpected executable picker request',
+    );
     return XFile(path!);
   }
 }

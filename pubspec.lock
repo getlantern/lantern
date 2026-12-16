@@ -1046,11 +1046,12 @@ packages:
   in_app_purchase_storekit:
     dependency: "direct main"
     description:
-      name: in_app_purchase_storekit
-      sha256: e9278eb778170ce65a9e2d17672924f41b0f2f3ad958cd9f6ea7ffc0826efa29
-      url: "https://pub.dev"
-    source: hosted
-    version: "0.4.17"
+      path: "."
+      ref: "6ef1d41456b9fe080cedf9d4b014b3bea92c6cf1"
+      resolved-ref: "6ef1d41456b9fe080cedf9d4b014b3bea92c6cf1"
+      url: "https://github.com/getlantern/packages.git"
+    source: git
+    version: "0.4.18"
   in_app_review:
     dependency: "direct main"
     description:

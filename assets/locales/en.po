@@ -1480,6 +1480,27 @@ msgstr "Daily data cap reached"
 msgid "daily_data_cap_reached_message"
 msgstr "Speed reduced to 128 kb/sec - Resets at %s."
 
+msgid "plan_yearly"
+msgstr "Yearly"
+
+msgid "plan_monthly"
+msgstr "Monthly"
+
+msgid "plan_paid_up_front"
+msgstr "Paid up front"
+
+msgid "plan_cancel_anytime"
+msgstr "Cancel anytime"
+
+msgid "plan_commitment_months"
+msgstr "%s-month commitment"
+
+msgid "commitment_total"
+msgstr "%s total"
+
+msgid "subscription_commitment_info"
+msgstr "You commit to %s monthly payments of %s (%s total), charged to your Apple ID. The commitment renews automatically for another %s months unless canceled at least one day before the renewal date. If you cancel earlier, the remaining payments are still charged. Manage or cancel in App Store Settings."
+
 msgid "subscription_renewal_info"
 msgstr "Payment is charged to your Apple ID at purchase. Subscriptions renew automatically unless canceled at least 24 hours before the end of the current period."
 

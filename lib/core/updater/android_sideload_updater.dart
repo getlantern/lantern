@@ -32,13 +32,6 @@ enum AndroidSideloadInstallStatus {
   final String tag;
 }
 
-void _trackTelemetry(
-  AndroidSideloadUpdateTelemetryEvent event,
-  Map<String, Object?> properties,
-) {
-  trackEvent(event, properties);
-}
-
 class AndroidSideloadUpdater {
   AndroidSideloadUpdater({
     http.Client? httpClient,
@@ -183,7 +176,7 @@ class AndroidSideloadUpdater {
         result: 'update_available',
         version: response.version,
       );
-      _trackTelemetry(AndroidSideloadUpdateTelemetryEvent.updateAvailable, {
+      Telemetry.track(AndroidSideloadUpdateTelemetryEvent.updateAvailable, {
         'source': source.name,
         'version': response.version,
       });
@@ -364,7 +357,7 @@ class AndroidSideloadUpdater {
         appLogger.info(
           'Android sideload install needs unknown-sources permission',
         );
-        _trackTelemetry(
+        Telemetry.track(
           AndroidSideloadUpdateTelemetryEvent.installerPermissionRequired,
           {'version': update.version},
         );
@@ -375,12 +368,12 @@ class AndroidSideloadUpdater {
         appLogger.info(
           'Android sideload installer launched for ${update.version}',
         );
-        _trackTelemetry(AndroidSideloadUpdateTelemetryEvent.installerLaunched, {
+        Telemetry.track(AndroidSideloadUpdateTelemetryEvent.installerLaunched, {
           'version': update.version,
         });
       }
     } catch (e, st) {
-      _trackTelemetry(androidSideloadInstallFailureTelemetryEvent(e), {
+      Telemetry.track(androidSideloadInstallFailureTelemetryEvent(e), {
         'version': update.version,
         'error': androidSideloadErrorDescription(e),
       });
@@ -443,7 +436,7 @@ class AndroidSideloadUpdater {
     String? version,
     String? error,
   }) {
-    _trackTelemetry(AndroidSideloadUpdateTelemetryEvent.checkResult, {
+    Telemetry.track(AndroidSideloadUpdateTelemetryEvent.checkResult, {
       'source': source.name,
       'result': result,
       'version': version,

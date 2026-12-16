@@ -4,6 +4,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:lantern/core/common/common.dart' hide DeveloperMode;
 import 'package:lantern/core/models/app_data.dart';
 import 'package:lantern/core/models/app_event.dart';
+import 'package:lantern/core/models/device_limit_authorization.dart';
 import 'package:lantern/core/models/available_servers.dart';
 import 'package:lantern/core/models/server_location.dart';
 import 'package:lantern/core/models/split_tunnel_state.dart';
@@ -79,6 +80,12 @@ abstract class LanternCoreService {
   Future<Either<Failure, Unit>> setUserMessageActivity(bool active);
 
   Future<Either<Failure, Unit>> updateTelemetryEvents(bool consent);
+
+  /// Reports an anonymous UI funnel event to radiance.
+  Future<Either<Failure, Unit>> recordAppEvent(
+    String name,
+    Map<String, String> attributes,
+  );
 
   Future<Either<Failure, Unit>> setRoutingMode(bool mode);
 
@@ -208,6 +215,7 @@ abstract class LanternCoreService {
     required PaymentSuccessCallback onSuccess,
     required PaymentErrorCallback onError,
     String couponCode = '',
+    bool commitment = false,
   });
 
   Future<Either<Failure, String>> acknowledgeInAppPurchase({
@@ -350,6 +358,11 @@ abstract class LanternCoreService {
 
   //Device Remove
   Future<Either<Failure, String>> deviceRemove({required String deviceId});
+
+  Future<Either<Failure, String>> removeDeviceForLogin({
+    required String deviceId,
+    required DeviceLimitAuthorization authorization,
+  });
 
   //Referral attachment
   Future<Either<Failure, String>> attachReferralCode(String code);

@@ -1,7 +1,6 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride, TargetPlatform;
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,7 +10,9 @@ import 'package:lantern/core/models/user_message.dart';
 import 'package:lantern/core/router/router.dart';
 import 'package:lantern/core/router/router.gr.dart';
 import 'package:lantern/core/services/injection_container.dart';
+import 'package:lantern/features/plans/checkout_funnel.dart';
 import 'package:lantern/features/user_message/user_message_action_dispatcher.dart';
+import 'package:material_ui/material_ui.dart';
 
 class _RecordingRouter extends AppRouter {
   final pushedRoutes = <PageRouteInfo>[];
@@ -31,6 +32,7 @@ void main() {
     'application dispatcher opens plans through the shared app router',
     () async {
       sl.pushNewScope();
+      final previousSource = CheckoutFunnel.source;
       final router = _RecordingRouter();
       sl.registerSingleton<AppRouter>(router);
       try {
@@ -38,7 +40,9 @@ void main() {
           const UserMessageAction(type: UserMessageActionType.openPlans),
         );
         expect(router.pushedRoutes, [isA<Plans>()]);
+        expect(CheckoutFunnel.source, 'user_message');
       } finally {
+        CheckoutFunnel.source = previousSource;
         await sl.popScope();
         router.dispose();
       }
@@ -92,6 +96,7 @@ void main() {
   test('opens the matching WhatsApp destination just once', () async {
     for (final link in {
       'https://chat.whatsapp.com/Abc123': 'whatsapp://chat/?code=Abc123',
+      'https://Chat.WhatsApp.com:443/Abc123': 'whatsapp://chat/?code=Abc123',
       'https://chat.whatsapp.com/Abc123?mode=wwt':
           'whatsapp://chat/?code=Abc123',
       'https://whatsapp.com/channel/Abc123': 'whatsapp://channel/Abc123',
@@ -203,6 +208,7 @@ void main() {
       'https://wa.me/1234567890123456',
       'https://chat.whatsapp.com/Abc%2F123',
       'https://chat.whatsapp.com/Abc123/',
+      'https://whatsapp.com/Channel/Abc123',
       'https://whatsapp.com/channel/Abc123/42',
       'https://whatsapp.com/channel/Abc123#section',
     ]) {
