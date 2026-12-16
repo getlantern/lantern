@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:fpdart/fpdart.dart';
 import 'package:lantern/core/common/common.dart';
-import 'package:lantern/core/extensions/user_data.dart';
 import 'package:lantern/core/models/user.dart';
 import 'package:lantern/features/home/provider/app_setting_notifier.dart';
 import 'package:lantern/features/home/provider/data_cap_info_provider.dart';
@@ -55,7 +54,7 @@ class HomeNotifier extends _$HomeNotifier {
   }
 
   /// Re-reads cached user data from Go without a loading state.
-  Future<void> reloadUserData() async {
+  Future<void> reloadUserData({bool afterLogout = false}) async {
     // Let a pending build() finish first so its older read cannot overwrite
     // the fresher data.
     try {
@@ -70,6 +69,15 @@ class HomeNotifier extends _$HomeNotifier {
       },
       (userData) {
         appLogger.debug('Reloaded cached user data');
+        // Unlinking can succeed even when the anonymous account request fails.
+        final profile = userData.legacyUserData;
+        if (afterLogout &&
+            userData.id.isEmpty &&
+            profile.email.isEmpty &&
+            !profile.unpassRegistered &&
+            !profile.isPro) {
+          clearLogoutData();
+        }
         _applyUserData(userData);
       },
     );
