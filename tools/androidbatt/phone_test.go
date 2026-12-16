@@ -22,7 +22,7 @@ func TestParseConnectivity(t *testing.T) {
 		{"cellular default with IMS and VPN", connectivityDump,
 			netState{DefaultNetID: "662", DefaultType: "MOBILE", Cellular: true, Iface: "rmnet_data0"}},
 		{"wifi default", "Active default network: 7\n  NetworkAgentInfo{ ni{[type: WIFI[], state: CONNECTED]}  network{7}  lp{{InterfaceName: wlan0 }}  nc{[ Transports: WIFI ]}}\n",
-			netState{DefaultNetID: "7", DefaultType: "WIFI", Iface: "wlan0"}},
+			netState{DefaultNetID: "7", DefaultType: "WIFI", Wifi: true, Iface: "wlan0"}},
 		{"no default", "Active default network: none\n", netState{}},
 	}
 	for _, tt := range tests {
@@ -36,30 +36,37 @@ func TestParseConnectivity(t *testing.T) {
 
 func TestNetStateProblem(t *testing.T) {
 	ok := netState{DefaultNetID: "1", DefaultType: "MOBILE", Cellular: true, Iface: "rmnet_data0", RadioType: "LTE"}
-	if p := ok.problem(); p != "" {
+	if p := ok.problem(networkCellular); p != "" {
 		t.Errorf("cellular: %q", p)
 	}
 	wifi := ok
 	wifi.WifiOn = true
-	if wifi.problem() == "" {
+	if wifi.problem(networkCellular) == "" {
 		t.Error("Wi-Fi on passed")
 	}
 	notCell := ok
 	notCell.Cellular, notCell.DefaultType = false, "WIFI"
-	if notCell.problem() == "" {
+	if notCell.problem(networkCellular) == "" {
 		t.Error("Wi-Fi default passed")
 	}
 	dual := ok
 	dual.RadioType = "NR,LTE"
-	if p := dual.problem(); p != "" {
+	if p := dual.problem(networkCellular); p != "" {
 		t.Errorf("second SIM on LTE: %q", p)
 	}
 	for _, radio := range []string{"NR", "HSPAP,Unknown", ""} {
 		other := ok
 		other.RadioType = radio
-		if other.problem() == "" {
+		if other.problem(networkCellular) == "" {
 			t.Errorf("radio type %q passed", radio)
 		}
+	}
+	onWifi := netState{WifiOn: true, DefaultNetID: "7", DefaultType: "WIFI", Wifi: true, Iface: "wlan0"}
+	if p := onWifi.problem(networkWifi); p != "" {
+		t.Errorf("wifi run on Wi-Fi: %q", p)
+	}
+	if ok.problem(networkWifi) == "" {
+		t.Error("wifi run on cellular passed")
 	}
 }
 

@@ -98,6 +98,7 @@ type netState struct {
 	DefaultNetID string `json:"default_net_id"`
 	DefaultType  string `json:"default_type"`
 	Cellular     bool   `json:"cellular"`
+	Wifi         bool   `json:"wifi"`
 	Iface        string `json:"iface"`
 	// RadioType is gsm.network.type: each SIM's network type, such as LTE or
 	// NR, comma-separated.
@@ -105,9 +106,26 @@ type netState struct {
 	TunUp     bool   `json:"tun_up"`
 }
 
-// problem says why n fails a run's requirement of Wi-Fi off and a cellular
-// default network with a SIM on LTE, or returns "".
-func (n netState) problem() string {
+const (
+	networkCellular = "cellular"
+	networkWifi     = "wifi"
+)
+
+// problem says why n fails a run on network, or returns "". A cellular run
+// needs Wi-Fi off and a cellular default network with a SIM on LTE; a Wi-Fi
+// run needs a Wi-Fi default network.
+func (n netState) problem(network string) string {
+	if network == networkWifi {
+		switch {
+		case n.DefaultNetID == "":
+			return "there is no default network"
+		case !n.Wifi:
+			return "the default network is " + n.DefaultType + ", not Wi-Fi"
+		case n.Iface == "":
+			return "the default Wi-Fi network has no interface"
+		}
+		return ""
+	}
 	switch {
 	case n.WifiOn:
 		return "Wi-Fi is on"
@@ -186,11 +204,13 @@ func parseConnectivity(dump string) netState {
 		}
 		if c := agentCaps.FindStringSubmatch(line); c != nil {
 			n.Cellular = strings.Contains(c[1], "CELLULAR")
+			n.Wifi = strings.Contains(c[1], "WIFI")
 			if n.DefaultType == "" {
 				n.DefaultType = c[1]
 			}
 		} else {
 			n.Cellular = n.DefaultType == "MOBILE"
+			n.Wifi = n.DefaultType == "WIFI"
 		}
 		if i := agentIface.FindStringSubmatch(line); i != nil {
 			n.Iface = i[1]

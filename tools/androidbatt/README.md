@@ -215,9 +215,9 @@ refuses an APK whose `build.json` names another APK's sha256.
 ## Running
 
 ```sh
-androidbatt run [-apk APK] [-serial S] [-minutes 60] [-settle 3m] [-out bin/androidbatt-runs] [-label NAME]
+androidbatt run [-apk APK] [-serial S] [-minutes 60] [-settle 3m] [-out bin/androidbatt-runs] [-label NAME] [-network cellular|wifi]
 androidbatt measure [build flags] [-o bin/androidbatt.apk] [run flags, without -apk]
-make androidbatt [build variables] [serial=S] [minutes=60] [settle=3m] [runs=bin/androidbatt-runs] [label=NAME]
+make androidbatt [build variables] [serial=S] [minutes=60] [settle=3m] [runs=bin/androidbatt-runs] [label=NAME] [network=wifi]
 ```
 
 `make androidbatt` runs `androidbatt measure`, which takes `build`'s flags
@@ -259,6 +259,45 @@ Without `-apk` it measures the Lantern already installed. A run:
    copy.
 
 Timed waits run on the phone, so the host's sleep can't stretch them.
+
+### On-device runs
+
+`run` needs the phone on USB for the whole window. `androidbatt
+collect-script` prints a shell script that collects the same files on the
+phone itself, from the same pieces `run` uses, with Lantern already
+connected. A copy is checked in as the instrumentation test
+`BatteryIdleTest`'s asset (a test keeps it current); the test connects
+Lantern, runs it and leaves a run directory in `/sdcard/androidbatt-run`,
+which is how a window runs on Firebase Test Lab:
+
+```sh
+# Firebase Test Lab workflow inputs
+test_target: lib/main.dart
+instrumentation_args: class=org.getlantern.lantern.BatteryIdleTest
+```
+
+By hand: push the script, run
+`sh androidbatt-collect.sh PACKAGE SETTLE_S WINDOW_S OUT_DIR [IFACE]` as the
+shell user, pull `OUT_DIR` and pass it to `androidbatt analyze -run`. It
+records less in `meta.json` than `run` and does not check that the network
+stayed the same.
+
+### Wi-Fi runs
+
+`-network wifi` (`make androidbatt network=wifi`) measures on Wi-Fi instead,
+for phones without a SIM. It needs Wi-Fi as the default network, samples its
+interface in place of the cellular one, and skips the LTE checks. Lantern's
+traffic, probes, sockets, CPU and context switches are measured as on
+cellular.
+
+Radio-on time is modelled, not measured: the LTE radio is taken as on from
+each 2 s sample in which the Wi-Fi interface carried packets until 11.5 s
+after it, and the cause attribution runs over those stretches. `radio_source`
+in `result.json` says which was used. The model shows what the same traffic
+would do to an LTE radio; it counts every packet on the interface, including
+other devices' broadcasts, and is not calibrated against a cellular run.
+Estimated drain is Android's figure for Wi-Fi, not LTE, and there is no
+per-app radio time. Compare Wi-Fi runs only with Wi-Fi runs.
 
 ## Analysing
 

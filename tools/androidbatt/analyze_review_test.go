@@ -407,3 +407,23 @@ func TestNonLTEDataConnectionTimeInvalidatesWindow(t *testing.T) {
 		})
 	}
 }
+
+func TestWiFiRunModelsRadioFromTraffic(t *testing.T) {
+	a := analyzeReviewRun(t, map[string]string{
+		"meta.json":  `{"network": "wifi"}`,
+		"netdev.txt": analyzeFixture(t, "review-wifi.netdev"),
+		// Non-LTE time must not invalidate a Wi-Fi run.
+		"bs.txt": strings.Replace(analyzeFixture(t, "review-battery.txt"), "5s 1ms", "0ms", 1),
+	})
+	if !a.Valid || a.Window.CellIface != "wlan0" {
+		t.Fatalf("valid = %t on %q, reasons %v", a.Valid, a.Window.CellIface, a.InvalidReasons)
+	}
+	// One sample with packets at t.start holds the modelled radio on for the tail.
+	m := a.Metrics
+	if m.RadioOnS == nil || *m.RadioOnS != radioTail.Seconds() || m.LongestRadioOnS == nil || *m.LongestRadioOnS != radioTail.Seconds() {
+		t.Fatalf("radio on %v, longest %v, want %v", m.RadioOnS, m.LongestRadioOnS, radioTail.Seconds())
+	}
+	if a.Attribution.RadioOnS != radioTail.Seconds() || len(a.Attribution.Stretches) != 1 {
+		t.Fatalf("attribution %v s in %d stretches", a.Attribution.RadioOnS, len(a.Attribution.Stretches))
+	}
+}

@@ -19,11 +19,13 @@ import (
 const defaultPackage = "org.getlantern.lantern"
 
 // runMeta is a run's meta.json: everything about the run that isn't in the
-// phone's own dumps.
+// phone's own dumps. Network is cellular or wifi; CellIface is the measured
+// network's interface either way.
 type runMeta struct {
 	Package     string `json:"package"`
 	UID         int    `json:"uid"`
 	CellIface   string `json:"cell_iface"`
+	Network     string `json:"network"`
 	Label       string `json:"label"`
 	Minutes     int    `json:"minutes"`
 	SettleS     int    `json:"settle_s"`
@@ -100,6 +102,7 @@ func cmdRun(ctx context.Context, args []string) error {
 
 type runFlags struct {
 	serial, out, label, pkg *string
+	network                 *string
 	minutes                 *int
 	settle                  *time.Duration
 }
@@ -112,6 +115,7 @@ func addRunFlags(fs *flag.FlagSet) *runFlags {
 		out:     fs.String("out", "bin/androidbatt-runs", "directory that run directories are created in"),
 		label:   fs.String("label", "run", "run directory name prefix"),
 		pkg:     fs.String("package", defaultPackage, "Lantern's Android package"),
+		network: fs.String("network", networkCellular, "network to measure on: cellular (LTE, Wi-Fi off) or wifi"),
 	}
 }
 
@@ -119,7 +123,10 @@ func (f *runFlags) runner() (*runner, error) {
 	if *f.minutes < 1 {
 		return nil, errors.New("-minutes must be at least 1")
 	}
-	return &runner{pkg: *f.pkg, minutes: *f.minutes, settle: int(f.settle.Seconds())}, nil
+	if *f.network != networkCellular && *f.network != networkWifi {
+		return nil, fmt.Errorf("-network must be %s or %s", networkCellular, networkWifi)
+	}
+	return &runner{pkg: *f.pkg, network: *f.network, minutes: *f.minutes, settle: int(f.settle.Seconds())}, nil
 }
 
 func (r *runner) stages() []stage {
@@ -130,6 +137,7 @@ type runner struct {
 	p       *progress
 	d       *device
 	pkg     string
+	network string
 	minutes int
 	settle  int
 	dir     string
@@ -150,7 +158,7 @@ func (r *runner) run(ctx context.Context, serial, apk, out, label string) (err e
 		return err
 	}
 	d := r.d
-	r.meta = runMeta{Package: r.pkg, Label: label, Minutes: r.minutes, SettleS: r.settle, StartedAt: time.Now().UTC(), InvalidReasons: []string{}}
+	r.meta = runMeta{Package: r.pkg, Network: r.network, Label: label, Minutes: r.minutes, SettleS: r.settle, StartedAt: time.Now().UTC(), InvalidReasons: []string{}}
 	if apk != "" {
 		if err := r.install(ctx, apk); err != nil {
 			return err
@@ -172,8 +180,11 @@ func (r *runner) run(ctx context.Context, serial, apk, out, label string) (err e
 	if r.meta.NetworkStart, err = readNetState(ctx, d); err != nil {
 		return err
 	}
-	if p := r.meta.NetworkStart.problem(); p != "" {
-		return fmt.Errorf("%s; a run needs Wi-Fi off and cellular data as the default network", p)
+	if p := r.meta.NetworkStart.problem(r.network); p != "" {
+		if r.network == networkWifi {
+			return fmt.Errorf("%s; a -network wifi run needs Wi-Fi as the default network", p)
+		}
+		return fmt.Errorf("%s; a run needs Wi-Fi off and cellular data as the default network, or -network wifi", p)
 	}
 	r.meta.CellIface = r.meta.NetworkStart.Iface
 
@@ -519,7 +530,7 @@ func (r *runner) collectEnd(ctx context.Context) error {
 	return nil
 }
 
-// checkEnd marks the run invalid if the window didn't stay on one cellular
+// checkEnd marks the run invalid if the window didn't stay on one
 // network with Lantern connected and running and every collector intact.
 func (r *runner) checkEnd(ctx context.Context) {
 	var err error
@@ -527,7 +538,7 @@ func (r *runner) checkEnd(ctx context.Context) {
 		r.invalid("reading the network at the end: %v", err)
 	} else {
 		s, e := r.meta.NetworkStart, r.meta.NetworkEnd
-		if p := e.problem(); p != "" {
+		if p := e.problem(r.network); p != "" {
 			r.invalid("at the end %s", p)
 		} else if e.DefaultNetID != s.DefaultNetID || e.Iface != s.Iface {
 			r.invalid("the default network changed from %s (%s) to %s (%s)", s.DefaultNetID, s.Iface, e.DefaultNetID, e.Iface)
@@ -549,6 +560,12 @@ func (r *runner) checkEnd(ctx context.Context) {
 	if n := r.meta.LogcatStream.MissingFromStream; n > 0 {
 		r.invalid("%d GoLog lines in the phone's buffer are missing from the stream", n)
 	}
+}
+
+// netdevSampler returns startNetdev's loop. Each argument is a literal or a
+// shell variable; iface is a regular expression.
+func netdevSampler(samples, iface, uid string) string {
+	return fmt.Sprintf(`i=0; while [ $i -lt %s ]; do u=$(cat /proc/net/udp /proc/net/udp6) || u=-; t=$(date +%%s.%%N); l=$(grep -E "^ *(%s|wlan0|tun0):" /proc/net/dev) && echo "T $t" && echo "$l" && if [ "$u" != - ]; then echo U; echo "$u" | grep " %s " | sed 's/^/U /'; fi; sleep 2; i=$((i+1)); done`, samples, iface, uid)
 }
 
 // stream copies a long-running adb command's output to a file.
@@ -674,7 +691,7 @@ func (s *stream) fail(err error) {
 	s.stats.LastError = err.Error()
 }
 
-// startNetdev samples /proc/net/dev for the cellular interface, wlan0 and
+// startNetdev samples /proc/net/dev for the measured interface, wlan0 and
 // tun0, and uid's rows of /proc/net/udp and /proc/net/udp6, every 2 s on the
 // phone, so host scheduling can't skew the spacing. It reads the socket
 // tables just before the counters, so every socket a sample lists existed
@@ -683,8 +700,7 @@ func (s *stream) fail(err error) {
 func startNetdev(ctx context.Context, d *device, path, iface string, uid, samples int) *stream {
 	ctx, cancel := context.WithCancel(ctx)
 	s := &stream{cancel: cancel, done: make(chan struct{})}
-	pattern := "^ *(" + regexp.QuoteMeta(iface) + "|wlan0|tun0):"
-	script := fmt.Sprintf(`i=0; while [ $i -lt %d ]; do u=$(cat /proc/net/udp /proc/net/udp6) || u=-; t=$(date +%%s.%%N); l=$(grep -E '%s' /proc/net/dev) && echo "T $t" && echo "$l" && if [ "$u" != - ]; then echo U; echo "$u" | grep ' %d ' | sed 's/^/U /'; fi; sleep 2; i=$((i+1)); done`, samples, pattern, uid)
+	script := netdevSampler(strconv.Itoa(samples), regexp.QuoteMeta(iface), strconv.Itoa(uid))
 	go func() {
 		defer close(s.done)
 		f, err := os.Create(path)

@@ -160,6 +160,7 @@ jobs:
           # Dart test entry point would start a second test in the target app.
           if [[ "$ANDROID_INTEGRATION_TARGET" == 'lib/main.dart' &&
                 ( "$INSTRUMENTATION_ARGS" == 'class=org.getlantern.lantern.SplitTunnelCaptureTest' ||
+                  "$INSTRUMENTATION_ARGS" == 'class=org.getlantern.lantern.BatteryIdleTest' ||
                   "$INSTRUMENTATION_ARGS" == 'class=org.getlantern.lantern.PeerNetworkMonitorTest' ) ]]; then
             :
           elif [[ ! "$ANDROID_INTEGRATION_TARGET" =~ ^integration_test/[A-Za-z0-9_./-]+_test\.dart$ ]] ||
@@ -289,6 +290,10 @@ jobs:
           FTL_DEVICES: ${{ inputs.devices }}
           FTL_FLAKY_ATTEMPTS: ${{ inputs.flaky_attempts }}
           FTL_ENVIRONMENT_VARIABLES: ${{ inputs.instrumentation_args }}
+          # The battery idle test sits through a 30-minute window and leaves an
+          # androidbatt run directory; video recording would add load.
+          FTL_TIMEOUT: ${{ contains(inputs.instrumentation_args, 'BatteryIdleTest') && '45m' || '' }}
+          FTL_EXTRA_FLAGS: ${{ contains(inputs.instrumentation_args, 'BatteryIdleTest') && '--directories-to-pull /sdcard/androidbatt-run --no-record-video --no-performance-metrics' || '' }}
         run: scripts/android/ftl-run.sh
 
       # Runs on success and on test failure, but not when an earlier step
@@ -345,6 +350,22 @@ jobs:
           for path in skipped_files:
               print(f"\n_Could not parse `{path}`; see the Firebase console for that device._")
           EOF
+
+      # The summary step above downloaded the run directories BatteryIdleTest left.
+      - name: Analyse battery idle runs
+        if: always() && steps.ftl.outcome != 'skipped' && contains(inputs.instrumentation_args, 'BatteryIdleTest')
+        shell: bash
+        run: |
+          set -uo pipefail
+          while IFS= read -r meta; do
+            dir=$(dirname "$meta")
+            {
+              echo "## Battery idle window: ${dir#ftl-results/}"
+              echo '```'
+              go run ./tools/androidbatt analyze -run "$dir" 2>&1 || echo "analysis failed"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          done < <(find ftl-results -path '*androidbatt-run/meta.json')
 
       # Test Lab writes logcat, screen video, and JUnit XML per device; attach
       # them to the run on success and failure for review without GCS access.

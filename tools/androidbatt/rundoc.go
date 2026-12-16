@@ -108,7 +108,9 @@ Keep them private. To regenerate the analysis, run ` + "`androidbatt analyze -ru
 ## Result and validity
 
 ` + "`meta`" + ` embeds ` + "`meta.json`" + ` verbatim, or is null. ` + "`window`" + ` gives ` + "`start_time`" + `,
-` + "`end_time`" + `, ` + "`duration_s`" + `, ` + "`package`" + `, ` + "`uid`" + ` and ` + "`cell_iface`" + `. Analyze uses the
+` + "`end_time`" + `, ` + "`duration_s`" + `, ` + "`package`" + `, ` + "`uid`" + `, ` + "`cell_iface`" + ` and ` + "`network`" + ` (` + "`cellular`" + ` or ` + "`wifi`" + `; ` + "`cell_iface`" + ` is the measured
+interface either way). On ` + "`wifi`" + `, radio-on time is modelled from the traffic
+samples, as ` + "`radio_source`" + ` says, and the LTE and ` + "`wlan0`" + ` checks are skipped. Analyze uses the
 selected UID or looks up the package in checkin. Without a selected cellular
 interface, it infers one from observed packet deltas. ` + "`batterystats_window_s`" + `
 is elapsed time on battery since reset from checkin's ` + "`bt`" + ` row, or null.

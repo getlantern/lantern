@@ -33,20 +33,24 @@ func (a *analysis) summaryText(color bool) string {
 		validity = st("1;31", "INVALID run")
 	}
 	fmt.Fprintf(&b, "%s %s\n", st("1", ":: Results:"), validity)
-	fmt.Fprintf(&b, "   %s · UID %d · %s · %s window\n", a.Window.Package, a.Window.UID, a.Window.CellIface, clockSeconds(a.Window.DurationS))
+	fmt.Fprintf(&b, "   %s · UID %d · %s (%s) · %s window\n", a.Window.Package, a.Window.UID, a.Window.CellIface, a.Window.link(), clockSeconds(a.Window.DurationS))
 	for _, r := range a.InvalidReasons {
 		fmt.Fprintf(&b, "   - %s\n", r)
 	}
 
+	radioOn := "Radio on"
+	if a.Window.Network == networkWifi {
+		radioOn = "Radio on (modelled LTE)"
+	}
 	sections := []struct {
 		title string
 		rows  [][2]string
 	}{
 		{"Battery", [][2]string{
 			{"Estimated drain", summaryNumber(m.EstimatedDrainMAh, 1) + " mAh  (" + summaryNumber(m.EstimatedDrainMAhPerHour, 1) + " mAh/h)"},
-			{"Radio on", summaryNumber(m.RadioOnPercent, 1) + "%  (" + summaryNumber(m.RadioOnS, 1) + " s)"},
+			{radioOn, summaryNumber(m.RadioOnPercent, 1) + "%  (" + summaryNumber(m.RadioOnS, 1) + " s)"},
 			{"Longest radio-on stretch", summaryNumber(m.LongestRadioOnS, 0) + " s"},
-			{"Longest cellular silence", summaryNumber(m.LongestSilenceS, 0) + " s"},
+			{"Longest " + a.Window.link() + " silence", summaryNumber(m.LongestSilenceS, 0) + " s"},
 		}},
 		{"Lantern", [][2]string{
 			{"Mobile data", summaryNumber(m.MobileMBPerHour, 1) + " MB/h  (" + thousands(m.MobileBytes) + " bytes)"},
@@ -67,7 +71,7 @@ func (a *analysis) summaryText(color bool) string {
 		}},
 		{"", [][2]string{
 			{"Radio on, started by", fmt.Sprintf("untunneled %.1f s · tunneled %.1f s · unknown %.1f s", at.UntunneledStartedS, at.TunneledStartedS, at.UnknownStartedS)},
-			{"Active cellular samples", fmt.Sprintf("untunneled %d · tunneled %d · unknown %d", at.UntunneledActiveSamples, at.TunneledActiveSamples, at.UnknownActiveSamples)},
+			{"Active " + a.Window.link() + " samples", fmt.Sprintf("untunneled %d · tunneled %d · unknown %d", at.UntunneledActiveSamples, at.TunneledActiveSamples, at.UnknownActiveSamples)},
 		}},
 		{"Logcat", [][2]string{
 			{"GoLog lines", strconv.Itoa(a.Logcat.GoLogLines)},

@@ -174,6 +174,31 @@ func attributeRadio(history batteryHistory, offset time.Duration, offsetKnown bo
 	return a
 }
 
+// modelRadioHistory estimates the LTE radio-on stretches the window's traffic
+// would cause: on from each sample with packets until radioTail after it.
+// Stretches are offsets from start, clipped to the window; the reset time is
+// start in phone-local time, as batterystats would give it.
+func modelRadioHistory(deltas []netdevDelta, start, end time.Time, offset time.Duration) batteryHistory {
+	history := batteryHistory{reset: start.Add(offset)}
+	var total time.Duration
+	for _, delta := range deltas {
+		if delta.cellPackets == 0 || !inAnalysisWindow(delta.at, start, end) {
+			continue
+		}
+		from := delta.at.Sub(start)
+		to := min(from+radioTail, end.Sub(start))
+		if n := len(history.stretches); n > 0 && from <= history.stretches[n-1].end {
+			total += to - history.stretches[n-1].end
+			history.stretches[n-1].end = to
+			continue
+		}
+		total += to - from
+		history.stretches = append(history.stretches, radioOffsetStretch{start: from, end: to})
+	}
+	history.active = new(total.Seconds())
+	return history
+}
+
 func populateRadioStretch(stretch *radioStretch, historyStart time.Time, deltas []netdevDelta, events []analysisEvent) {
 	start, end := *stretch.Start, *stretch.End
 	first := netdevIndexAt(deltas, historyStart.Add(-radioSampleTolerance))

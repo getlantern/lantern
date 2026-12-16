@@ -24,15 +24,17 @@ const (
 )
 
 type analyzeOptions struct {
-	pkg   string
-	uid   int
-	iface string
+	pkg     string
+	uid     int
+	iface   string
+	network string
 }
 
 type analysisMeta struct {
 	Package        string              `json:"package"`
 	UID            int                 `json:"uid"`
 	CellInterface  string              `json:"cell_iface"`
+	Network        string              `json:"network"`
 	Valid          *bool               `json:"valid"`
 	InvalidReasons []string            `json:"invalid_reasons"`
 	LogcatStream   *logcatStreamStatus `json:"logcat_stream"`
@@ -48,6 +50,15 @@ type analysisWindow struct {
 	Package   string    `json:"package"`
 	UID       int       `json:"uid"`
 	CellIface string    `json:"cell_iface"`
+	Network   string    `json:"network"`
+}
+
+// link names the measured network in messages.
+func (w analysisWindow) link() string {
+	if w.Network == networkWifi {
+		return "Wi-Fi"
+	}
+	return "cellular"
 }
 
 type connectionCount struct {
@@ -132,9 +143,11 @@ type analysis struct {
 	ProbeCycleCount       int              `json:"probe_cycle_count"`
 	// UDPSockets lists Lantern's UDP sockets through the whole capture. It is
 	// nil when netdev.txt has no socket lists, and empty when its lists hold
-	// none of Lantern's.
+	// none of Lantern's. RadioSource says where radio-on time comes from:
+	// batterystats on cellular, a model over the traffic samples on Wi-Fi.
 	UDPSockets  []udpSocket      `json:"udp_sockets"`
 	Attribution radioAttribution `json:"attribution"`
+	RadioSource string           `json:"radio_source"`
 	Logcat      logcatHealth     `json:"logcat"`
 	// LogLevel is the level the build set, empty when the build left the app's
 	// level or meta.json has no build record.
@@ -150,14 +163,15 @@ func cmdAnalyze(args []string) error {
 	dir := flags.String("run", "", "run directory")
 	pkg := flags.String("package", "", "Lantern package override")
 	uid := flags.Int("uid", 0, "Lantern UID override")
-	iface := flags.String("iface", "", "cellular interface override")
+	iface := flags.String("iface", "", "measured interface override")
+	network := flags.String("network", "", "network override: cellular or wifi")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	if *dir == "" || flags.NArg() != 0 || *uid < 0 {
-		return fmt.Errorf("usage: androidbatt analyze -run DIR [-package P] [-uid N] [-iface NAME]")
+	if *dir == "" || flags.NArg() != 0 || *uid < 0 || (*network != "" && *network != networkCellular && *network != networkWifi) {
+		return fmt.Errorf("usage: androidbatt analyze -run DIR [-package P] [-uid N] [-iface NAME] [-network cellular|wifi]")
 	}
-	result, err := analyzeRun(*dir, analyzeOptions{pkg: *pkg, uid: *uid, iface: *iface})
+	result, err := analyzeRun(*dir, analyzeOptions{pkg: *pkg, uid: *uid, iface: *iface, network: *network})
 	if err != nil {
 		return err
 	}
@@ -215,13 +229,20 @@ func analyzeRun(dir string, opts analyzeOptions) (*analysis, error) {
 		}
 	}
 	result.Window.Package = firstAnalysisValue(opts.pkg, meta.Package, defaultAnalyzePackage)
+	result.Window.Network = firstAnalysisValue(opts.network, meta.Network, networkCellular)
+	wifi := result.Window.Network == networkWifi
 	uid := opts.uid
 	if uid == 0 {
 		uid = max(meta.UID, 0)
 	}
 	stats := parseBatteryCheckin(files["bs.checkin"], result.Window.Package, uid)
 	result.Window.UID = stats.uid
-	history := parseBatteryHistory(files["bs.txt"])
+	// Batterystats tracks the cellular radio; a Wi-Fi run models it below.
+	var history batteryHistory
+	result.RadioSource = "batterystats"
+	if !wifi {
+		history = parseBatteryHistory(files["bs.txt"])
+	}
 	result.setBatteryMetrics(stats, history)
 	result.checkBatteryWindow(stats, files["bs.txt"])
 	result.setThreadMetrics(files["threads.start"], files["threads.end"])
@@ -234,12 +255,15 @@ func analyzeRun(dir string, opts analyzeOptions) (*analysis, error) {
 
 	snapshots := parseNetdev(files["netdev.txt"])
 	result.Window.CellIface = firstAnalysisValue(opts.iface, meta.CellInterface)
+	if result.Window.CellIface == "" && wifi {
+		result.Window.CellIface = "wlan0"
+	}
 	if result.Window.CellIface == "" {
 		result.Window.CellIface = inferCellInterface(snapshots)
 	}
 	deltas := netdevDeltas(snapshots, result.Window.CellIface)
 	result.setNetdevMetrics(snapshots, deltas)
-	if wifiPacketsIncreased(snapshots, start, end) {
+	if !wifi && wifiPacketsIncreased(snapshots, start, end) {
 		result.InvalidReasons = append(result.InvalidReasons, "wlan0 carried traffic during the window")
 	}
 
@@ -286,9 +310,17 @@ func analyzeRun(dir string, opts analyzeOptions) (*analysis, error) {
 	result.ProbeCycleCount = result.Metrics.ProbeCycleCount
 	result.UDPSockets = udpSockets(snapshots, result.Window.UID, result.ProbeCycles)
 	result.setUDPSocketMetrics(udpListedInWindow(snapshots, start, end))
-	result.Attribution = attributeRadio(history, offset, offsetKnown, deltas, events, connections, result.Window, result.ProbeCycles, result.UDPSockets)
+	if wifi {
+		history = modelRadioHistory(deltas, start, end, offset)
+		result.RadioSource = fmt.Sprintf("modelled: the LTE radio is taken as on for %s after each Wi-Fi sample with packets", radioTail)
+		result.setRadioMetrics(history)
+	}
+	result.Attribution = attributeRadio(history, offset, offsetKnown || wifi, deltas, events, connections, result.Window, result.ProbeCycles, result.UDPSockets)
 	result.Attribution.setUIDRadioActivity(stats, result.Metrics.RadioOnS)
 	result.Attribution.Verdict = radioVerdict(result.Attribution, result.Metrics.RadioOnPercent)
+	if !offsetKnown {
+		result.Attribution.PhoneUTCOffsetS = nil
+	}
 	if result.Attribution.HistoryReset == nil {
 		result.Warnings = append(result.Warnings, "could not align batterystats history to UTC")
 	}
@@ -363,12 +395,12 @@ func (a *analysis) setNetdevMetrics(snapshots []netdevSnapshot, deltas []netdevD
 	}
 	first := netdevIndexAt(deltas, start)
 	if first == len(deltas) || !deltas[first].at.Before(end) {
-		a.InvalidReasons = append(a.InvalidReasons, "no usable cellular netdev deltas in window")
+		a.InvalidReasons = append(a.InvalidReasons, "no usable "+a.Window.link()+" netdev deltas in window")
 		return
 	}
 	a.Metrics.LongestSilenceS = longestCellSilence(deltas, start, end)
 	if a.Metrics.LongestSilenceS == nil {
-		a.Warnings = append(a.Warnings, "fewer than two active cellular samples in window")
+		a.Warnings = append(a.Warnings, "fewer than two active "+a.Window.link()+" samples in window")
 	}
 }
 
@@ -438,13 +470,28 @@ func (a *analysis) checkBatteryWindow(stats batteryCheckin, raw string) {
 	}
 	var exceeded []string
 	for _, network := range conditions.nonLTE {
-		if network.duration > nonLTETimeLimit {
+		if network.duration > nonLTETimeLimit && a.Window.Network != networkWifi {
 			exceeded = append(exceeded, fmt.Sprintf("%s %.3f s", network.name, network.duration.Seconds()))
 		}
 	}
 	if len(exceeded) > 0 {
 		a.InvalidReasons = append(a.InvalidReasons, fmt.Sprintf("bs.txt reports non-LTE data connection time above %.0f s since reset (%s)",
 			nonLTETimeLimit.Seconds(), strings.Join(exceeded, ", ")))
+	}
+}
+
+func (a *analysis) setRadioMetrics(history batteryHistory) {
+	m := &a.Metrics
+	m.RadioOnS, m.RadioOnPercent = history.active, history.percent
+	if m.RadioOnPercent == nil && m.RadioOnS != nil {
+		m.RadioOnPercent = new(*m.RadioOnS * 100 / a.Window.DurationS)
+	}
+	if !history.reset.IsZero() || len(history.stretches) > 0 {
+		var longest time.Duration
+		for _, span := range history.stretches {
+			longest = max(longest, span.end-span.start)
+		}
+		m.LongestRadioOnS = new(longest.Seconds())
 	}
 }
 
@@ -471,17 +518,7 @@ func (a *analysis) setBatteryMetrics(stats batteryCheckin, history batteryHistor
 	if stats.drainMAh != nil {
 		m.EstimatedDrainMAhPerHour = new(*stats.drainMAh * hourly)
 	}
-	m.RadioOnS, m.RadioOnPercent = history.active, history.percent
-	if m.RadioOnPercent == nil && m.RadioOnS != nil {
-		m.RadioOnPercent = new(*m.RadioOnS * 100 / a.Window.DurationS)
-	}
-	if !history.reset.IsZero() || len(history.stretches) > 0 {
-		var longest time.Duration
-		for _, span := range history.stretches {
-			longest = max(longest, span.end-span.start)
-		}
-		m.LongestRadioOnS = new(longest.Seconds())
-	}
+	a.setRadioMetrics(history)
 	for _, missing := range []struct {
 		unavailable bool
 		warning     string
@@ -490,7 +527,7 @@ func (a *analysis) setBatteryMetrics(stats batteryCheckin, history batteryHistor
 		{stats.mobileBytes == nil || stats.wifiBytes == nil, "Lantern traffic missing from bs.checkin"},
 		{m.BatterystatsCPUSecondsPerHour == nil, "Lantern CPU missing from bs.checkin"},
 		{m.EstimatedDrainMAh == nil, "Lantern estimated drain missing from bs.checkin"},
-		{m.RadioOnS == nil, "cellular kernel active duration missing from bs.txt"},
+		{m.RadioOnS == nil && a.Window.Network != networkWifi, "cellular kernel active duration missing from bs.txt"},
 	} {
 		if missing.unavailable {
 			a.Warnings = append(a.Warnings, missing.warning)

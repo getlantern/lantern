@@ -1043,7 +1043,7 @@ build-androidbatt:
 
 androidbatt:
 	go build -o bin/androidbatt ./tools/androidbatt
-	bin/androidbatt measure $(ANDROIDBATT_BUILD_FLAGS) $(if $(serial),-serial "$(serial)") $(if $(minutes),-minutes "$(minutes)") $(if $(settle),-settle "$(settle)") $(if $(label),-label "$(label)") $(if $(runs),-out "$(runs)")
+	bin/androidbatt measure $(ANDROIDBATT_BUILD_FLAGS) $(if $(serial),-serial "$(serial)") $(if $(minutes),-minutes "$(minutes)") $(if $(settle),-settle "$(settle)") $(if $(label),-label "$(label)") $(if $(runs),-out "$(runs)") $(if $(network),-network "$(network)")
 
 .PHONY: android-obfuscated
 android-obfuscated: build-android-obfuscated

@@ -12,6 +12,7 @@
 //	androidbatt measure [build flags] [-o bin/androidbatt.apk] [run flags]
 //	androidbatt run [-apk APK] [-serial S] [-minutes 60] [-settle 3m] [-out DIR] [-label NAME] [-package P]
 //	androidbatt analyze -run DIR [-package P] [-uid N] [-iface NAME]
+//	androidbatt collect-script > android/app/src/androidTest/assets/androidbatt-collect.sh
 package main
 
 import (
@@ -38,6 +39,8 @@ func main() {
 		err = cmdMeasure(ctx, os.Args[2:])
 	case "analyze":
 		err = cmdAnalyze(os.Args[2:])
+	case "collect-script":
+		_, err = fmt.Print(collectScript())
 	default:
 		usage()
 	}
@@ -48,6 +51,6 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: androidbatt build|run|measure|analyze [flags]; see go doc ./tools/androidbatt")
+	fmt.Fprintln(os.Stderr, "usage: androidbatt build|run|measure|analyze|collect-script [flags]; see go doc ./tools/androidbatt")
 	os.Exit(2)
 }

@@ -72,6 +72,10 @@ func openLantern(ctx context.Context, dir, work string) (l *lanternTree, err err
 	if err != nil {
 		return nil, err
 	}
+	// Git and go report resolved paths, which a symlinked dir wouldn't match.
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		dir = resolved
+	}
 	gitDir, err := git(ctx, dir, "rev-parse", "--absolute-git-dir")
 	if err != nil {
 		return nil, fmt.Errorf("%s is not a git checkout: %w", dir, err)

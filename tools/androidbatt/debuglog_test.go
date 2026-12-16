@@ -93,7 +93,10 @@ func TestLogLevelOverlay(t *testing.T) {
 }
 
 func testGoOverlay(t *testing.T, level, mobile string, execTrace bool) {
-	dir := t.TempDir()
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	files := map[string]string{
 		"go.mod":                        "module example.com/lantern\n\ngo 1.22\n",
 		"lantern-core/mobile/mobile.go": mobile,

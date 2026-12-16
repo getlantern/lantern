@@ -27,6 +27,8 @@ FTL_TIMEOUT="${FTL_TIMEOUT:-20m}"
 FTL_FLAKY_ATTEMPTS="${FTL_FLAKY_ATTEMPTS:-0}"
 FTL_OUTPUT_LOG="${FTL_OUTPUT_LOG:-ftl-output.log}"
 FTL_ENVIRONMENT_VARIABLES="${FTL_ENVIRONMENT_VARIABLES:-}"
+# Extra gcloud flags, space-separated, e.g. --directories-to-pull /sdcard/x.
+FTL_EXTRA_FLAGS="${FTL_EXTRA_FLAGS:-}"
 # Semicolon-separated device specs. Default: a physical Pixel 8 (shiba) plus
 # an Arm virtual device — FTL runs all devices in a matrix in parallel, so a
 # second device barely affects wall-clock time. Virtual models must be Arm
@@ -61,6 +63,11 @@ done
 
 if [[ -n "$FTL_ENVIRONMENT_VARIABLES" ]]; then
   test_flags+=(--environment-variables "$FTL_ENVIRONMENT_VARIABLES")
+fi
+
+if [[ -n "$FTL_EXTRA_FLAGS" ]]; then
+  read -ra extra_flags <<<"$FTL_EXTRA_FLAGS"
+  test_flags+=("${extra_flags[@]}")
 fi
 
 echo "Running Firebase Test Lab (project=$FTL_PROJECT, results=gs://$FTL_RESULTS_BUCKET/$FTL_RESULTS_DIR)"
