@@ -214,6 +214,7 @@ Future<bool> checkUserAccountStatus(
 Future<bool> pollForPurchase(
   LanternService service, {
   required void Function(UserResponseModel) onConfirmed,
+  void Function()? onAccountRead,
   int? expirationBefore,
   String? subscriptionBefore,
   List<Duration> delays = kDefaultAccountStatusDelays,
@@ -233,6 +234,7 @@ Future<bool> pollForPurchase(
         return false;
       },
       (newUser) {
+        onAccountRead?.call();
         final userData = newUser.legacyUserData;
         final purchased = userDataReflectsPurchase(
           userData,

@@ -7,6 +7,7 @@ import 'package:lantern/core/services/purchase/pending_purchase_store.dart';
 /// uses. `_prefs` is `late` and never touched, so subclassing is safe.
 class _FakeStorage extends LocalStorageService {
   final Map<String, Map<String, String>> maps = {};
+  bool stopAfterWrite = false;
 
   @override
   Future<Map<String, String>> getStringMap(String key) async =>
@@ -19,6 +20,7 @@ class _FakeStorage extends LocalStorageService {
       return;
     }
     maps[key] = Map<String, String>.from(value);
+    if (stopAfterWrite) throw StateError('interrupted after first write');
   }
 }
 
@@ -71,7 +73,52 @@ void main() {
       expect(storage.maps['pending_purchase_plans_json'], {
         'transaction:txn-1': '1y-usd-10',
         'product:1y_sub': '1y-usd-10',
+        'coupon:transaction:txn-1': '',
+        'coupon:product:1y_sub': '',
       });
+    });
+
+    test('a restart after the first write retains the full receipt', () async {
+      final purchase = _purchase(purchaseID: 'txn-1');
+      await store.rememberForProduct(
+        purchase.productID,
+        planId: '1y-usd-10',
+        couponCode: 'AFF20',
+      );
+      storage.stopAfterWrite = true;
+      await expectLater(
+        store.rememberForPurchase(
+          purchase,
+          planId: '1y-usd-10',
+          couponCode: 'AFF20',
+        ),
+        throwsStateError,
+      );
+
+      final reopened = PendingPurchaseStore(() => storage);
+      expect(await reopened.metadataFor(purchase), (
+        planId: '1y-usd-10',
+        couponCode: 'AFF20',
+        hasTransaction: true,
+      ));
+    });
+
+    test('reads and clears coupons saved by older versions', () async {
+      final purchase = _purchase(purchaseID: 'txn-1');
+      storage.maps['pending_purchase_plans_json'] = {
+        'transaction:txn-1': '1y-usd-10',
+      };
+      storage.maps['pending_purchase_coupons_json'] = {
+        'transaction:txn-1': 'AFF20',
+        'product:1y_sub': 'OLD',
+      };
+      expect((await store.metadataFor(purchase)).couponCode, 'AFF20');
+
+      await store.rememberForProduct(purchase.productID, planId: '1y-usd-20');
+      final next = _purchase(purchaseID: 'txn-2');
+      expect((await store.metadataFor(next)).couponCode, isNull);
+      await store.forgetPurchase(purchase);
+      expect(storage.maps, isEmpty);
     });
 
     test('a replay without a coupon ignores a newer checkout coupon', () async {
@@ -97,15 +144,17 @@ void main() {
       ));
     });
 
-    test('resolves by product key when no transaction id was assigned',
-        () async {
-      // Remembered at initiation (product key only)...
-      await store.rememberForProduct('1y_sub', planId: '1y-usd-10');
-      // ...then delivered with a transaction id.
-      final delivered = _purchase(purchaseID: 'txn-1');
+    test(
+      'resolves by product key when no transaction id was assigned',
+      () async {
+        // Remembered at initiation (product key only)...
+        await store.rememberForProduct('1y_sub', planId: '1y-usd-10');
+        // ...then delivered with a transaction id.
+        final delivered = _purchase(purchaseID: 'txn-1');
 
-      expect((await store.metadataFor(delivered)).planId, '1y-usd-10');
-    });
+        expect((await store.metadataFor(delivered)).planId, '1y-usd-10');
+      },
+    );
 
     test('returns empty metadata when nothing was stored', () async {
       final purchase = _purchase(purchaseID: 'txn-1');
@@ -127,7 +176,10 @@ void main() {
       final saved = await store.metadataFor(purchase);
       expect(saved.planId, '1y-usd-10');
       expect(saved.couponCode, isNull);
-      expect(storage.maps.containsKey('pending_purchase_coupons_json'), isFalse);
+      expect(
+        storage.maps.containsKey('pending_purchase_coupons_json'),
+        isFalse,
+      );
     });
   });
 

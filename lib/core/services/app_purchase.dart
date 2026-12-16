@@ -39,6 +39,7 @@ class _PurchaseSession {
   final PaymentErrorCallback onError;
   final String? planId;
   final String couponCode;
+  bool launched = false;
 }
 
 enum StorePeriodUnit { day, week, month, year }
@@ -185,6 +186,7 @@ class AppPurchase {
   final _finished = <String>{};
   _RestoreSession? _restore;
   Timer? _restoreTimeout;
+  Completer<void>? _restoring;
 
   /// Starts listening for store purchase updates without fetching product
   /// details. Product lookup stays user-initiated to keep StoreKit out of the
@@ -655,6 +657,7 @@ class AppPurchase {
         );
         return;
       }
+      session.launched = true;
       final started = await _inAppPurchase.buyNonConsumable(
         purchaseParam: purchaseParam,
       );
@@ -682,7 +685,7 @@ class AppPurchase {
       return;
     }
 
-    if (_restore != null) {
+    if (_restore != null || _restoring != null) {
       onError('A restore is already in progress.');
       return;
     }
@@ -747,6 +750,7 @@ class AppPurchase {
       }).toList();
       if (restored.isNotEmpty) {
         _endRestore();
+        final restoring = _restoring = Completer<void>();
         try {
           await _handleRestoreBatch(restored, restore);
         } catch (error, stackTrace) {
@@ -754,6 +758,8 @@ class AppPurchase {
           restore.onError('Unable to restore purchase.');
         } finally {
           _processing.removeAll(restored.map(_pendingStore.retryKeyFor));
+          _restoring = null;
+          restoring.complete();
         }
       }
     }
@@ -782,8 +788,27 @@ class AppPurchase {
   }
 
   Future<void> _handlePurchase(PurchaseDetails purchase) async {
-    if (!_claim(purchase)) return;
     final key = _pendingStore.retryKeyFor(purchase);
+    final product = purchase.productID.isEmpty
+        ? _openSheet
+        : purchase.productID;
+    final waiting = _waiting[product];
+    // Record ownership before any await. A reservation made while saving
+    // metadata hasn't opened the store and can't own an incoming receipt.
+    final launched = waiting?.launched == true;
+    if (waiting != null &&
+        !launched &&
+        purchase.status != PurchaseStatus.purchased) {
+      return;
+    }
+    // Play may deliver the actual purchase while a restore holds its key.
+    // Wait for release rather than losing the checkout callback.
+    if (purchase.status == PurchaseStatus.purchased &&
+        _processing.contains(key) &&
+        _restoring != null) {
+      await _restoring!.future;
+    }
+    if (!_claim(purchase)) return;
     _PurchaseSession? session;
     try {
       if (_acknowledged.contains(key)) {
@@ -791,10 +816,6 @@ class AppPurchase {
         return;
       }
 
-      final product = purchase.productID.isEmpty
-          ? _openSheet
-          : purchase.productID;
-      final waiting = _waiting[product];
       switch (purchase.status) {
         case PurchaseStatus.error:
         case PurchaseStatus.canceled:
@@ -822,16 +843,23 @@ class AppPurchase {
           // A persisted transaction belongs to a prior checkout, even if
           // another checkout is waiting for the same SKU after a restart.
           if (!saved.hasTransaction &&
-              waiting != null &&
+              launched &&
               _waiting[product] == waiting) {
             session = _waiting.remove(product);
             if (product == _openSheet) _openSheet = null;
           }
+          final savedForReceipt = saved.hasTransaction || waiting == null;
           await _handleCompletedPurchase(
             purchase,
             session,
-            planId: session?.planId ?? saved.planId ?? _resolvePlanId(purchase),
-            couponCode: session?.couponCode ?? saved.couponCode ?? '',
+            planId:
+                session?.planId ??
+                (savedForReceipt ? saved.planId : null) ??
+                _resolvePlanId(purchase),
+            couponCode:
+                session?.couponCode ??
+                (savedForReceipt ? saved.couponCode : null) ??
+                '',
           );
         case PurchaseStatus.restored:
           break;
@@ -914,7 +942,20 @@ class AppPurchase {
           '[AppPurchase] Completing store transaction: '
           'productID=${purchaseDetails.productID} purchaseID=${purchaseDetails.purchaseID}',
         );
-        await _inAppPurchase.completePurchase(purchaseDetails);
+        // The facade declares Future<void>, but Play returns its billing
+        // result through that future, including rejections that don't throw.
+        final completion = _inAppPurchase.completePurchase(purchaseDetails);
+        if (completion is Future<BillingResultWrapper>) {
+          final result = await completion;
+          if (result.responseCode != BillingResponse.ok) {
+            appLogger.warning(
+              '[AppPurchase] Store completion failed: ${result.responseCode}',
+            );
+            return;
+          }
+        } else {
+          await completion;
+        }
       }
       if (key != null) _finished.add(key);
     } catch (e) {

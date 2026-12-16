@@ -564,7 +564,12 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     bool observesWindowClose = false,
   }) {
     final service = ref.read(lanternServiceProvider);
+    final route = ModalRoute.of(context);
     final elapsed = observesWindowClose ? (Stopwatch()..start()) : null;
+    // Linux leaves the earlier window open. A new entitlement cannot tell us
+    // which of two outstanding payments succeeded.
+    final overlapping =
+        !observesWindowClose && checkoutVisit?.hasPendingPayment == true;
     checkout.markPending();
     return (purchaseResult) async {
       final timeOpen = elapsed == null
@@ -574,13 +579,15 @@ class ChoosePaymentMethod extends HookConsumerWidget {
         checkout.finish(CheckoutEvent.paymentCancelled, {
           'time_open': timeOpen,
         });
-        if (!context.mounted) return;
+        if (!context.mounted || route?.isCurrent != true) return;
         context.showSnackBar('purchase_not_completed'.i18n);
         ref.read(paymentSessionProvider.notifier).clearRedirect();
         return;
       }
       // Closing a wallet webview can still leave a completed payment to confirm.
-      if (context.mounted) context.showLoadingDialog();
+      final showLoading = context.mounted && route?.isCurrent == true;
+      if (showLoading) context.showLoadingDialog(owner: checkout);
+      var accountRead = false;
       final confirmation = Stopwatch()..start();
       final confirmed = await checkout.confirmPurchase(
         () => pollForPurchase(
@@ -588,6 +595,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
           expirationBefore: expirationBefore,
           subscriptionBefore: subscriptionBefore,
           delays: kPurchaseConfirmationDelays,
+          onAccountRead: () => accountRead = true,
           onConfirmed: (user) {
             if (context.mounted) {
               ref.read(homeProvider.notifier).updateUserData(user);
@@ -595,15 +603,19 @@ class ChoosePaymentMethod extends HookConsumerWidget {
           },
         ),
       );
+      if (showLoading && context.mounted) {
+        context.hideLoadingDialog(owner: checkout);
+      }
       if (confirmed == null) {
-        if (!context.mounted) return;
-        context.hideLoadingDialog();
+        if (!context.mounted || route?.isCurrent != true) return;
         ref.read(paymentSessionProvider.notifier).clearRedirect();
         context.showSnackBar('it_looks_like_something_went_wrong'.i18n);
         return;
       }
+      final ambiguous = overlapping && purchaseResult == null;
       final outcome = checkoutConfirmationEvent(
-        confirmed: confirmed,
+        confirmed: confirmed && !ambiguous,
+        accountRead: accountRead,
         unconfirmedClose: purchaseResult == null,
         observesWindowClose: observesWindowClose,
       );
@@ -614,11 +626,11 @@ class ChoosePaymentMethod extends HookConsumerWidget {
           'unconfirmed_close': purchaseResult == null && observesWindowClose,
         });
       }
-      if (!context.mounted) return;
-      context.hideLoadingDialog();
+      if (!context.mounted || route?.isCurrent != true) return;
       if (confirmed) {
         ref.read(paymentSessionProvider.notifier).clearRedirect();
-        resolveRoute(context);
+        // A paid guest still needs to finish creating their account.
+        if (!ambiguous || authFlow == AuthFlow.signUp) resolveRoute(context);
       } else if (purchaseResult == null) {
         ref.read(paymentSessionProvider.notifier).clearRedirect();
       } else {
@@ -667,10 +679,14 @@ CheckoutEvent? checkoutConfirmationEvent({
   required bool confirmed,
   required bool unconfirmedClose,
   required bool observesWindowClose,
+  bool accountRead = true,
 }) {
   if (confirmed) return CheckoutEvent.completed;
   if (!unconfirmedClose) return CheckoutEvent.confirmationTimedOut;
-  return observesWindowClose ? CheckoutEvent.paymentCancelled : null;
+  if (!observesWindowClose) return null;
+  return accountRead
+      ? CheckoutEvent.paymentCancelled
+      : CheckoutEvent.confirmationTimedOut;
 }
 
 class PaymentCheckoutMethods extends HookConsumerWidget {

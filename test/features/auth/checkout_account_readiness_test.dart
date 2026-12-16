@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fpdart/fpdart.dart' show Either, Unit, right, unit;
+import 'package:fpdart/fpdart.dart' show Either, Unit, left, right, unit;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart'
     show AppTheme, AuthFlow, Failure, VPNStatus, kPurchaseConfirmationDelays;
@@ -22,12 +22,16 @@ import 'package:loader_overlay/loader_overlay.dart';
 class _CheckoutEvents extends Fake implements LanternService {
   final sent = <(String, String?)>[];
   int polls = 0;
+  bool offline = false;
   UserResponseModel? refreshedUser;
   Completer<Either<Failure, String>>? redirect;
 
   @override
   Future<Either<Failure, UserResponseModel>> fetchUserData() async {
     polls++;
+    if (offline) {
+      return left(Failure(error: 'offline', localizedErrorMessage: 'offline'));
+    }
     final user = refreshedUser;
     if (user == null) throw StateError('account unavailable');
     return right(user);
@@ -63,6 +67,23 @@ class _PendingHomeNotifier extends HomeNotifier {
 
   @override
   Future<UserResponseModel> build() => account;
+
+  @override
+  void updateUserData(UserResponseModel userData) =>
+      state = AsyncData(userData);
+}
+
+class _Checkout extends ChoosePaymentMethod {
+  const _Checkout({
+    required super.authFlow,
+    required super.checkoutVisit,
+    required this.onResolve,
+  }) : super(email: 'person@example.com');
+
+  final VoidCallback onResolve;
+
+  @override
+  void resolveRoute(BuildContext context) => onResolve();
 }
 
 void main() {
@@ -238,6 +259,7 @@ void main() {
   for (final (name, result, outcome) in [
     ('successful redirect', true, 'checkout.confirmation_timed_out'),
     ('closed wallet', null, 'checkout.payment_cancelled'),
+    ('offline wallet', null, 'checkout.confirmation_timed_out'),
     ('unobserved Linux window', null, null),
   ]) {
     testWidgets('confirmation continues after Plans closes ($name)', (
@@ -254,6 +276,7 @@ void main() {
         expirationBefore: user.legacyUserData.expiration,
         observesWindowClose: outcome != null,
       );
+      events.offline = name == 'offline wallet';
       events.refreshedUser = user;
       final done = onResult(result);
       await tester.pumpWidget(const SizedBox());
@@ -270,6 +293,70 @@ void main() {
       ]);
     });
   }
+
+  for (final flow in [AuthFlow.signUp, AuthFlow.renewSubscription]) {
+    testWidgets(
+      'overlapping Linux windows refresh ${flow.name} without crediting the retry',
+      (tester) async {
+        account = Completer<UserResponseModel>();
+        await tester.pumpWidget(harness());
+        final visit = CheckoutFunnel.opened(screenRef, source: 'go_pro');
+        addTearDown(visit.closed);
+        CheckoutPayment(visit, provider: 'stripe').markPending();
+        var resolved = false;
+        final payment = _Checkout(
+          authFlow: flow,
+          checkoutVisit: visit,
+          onResolve: () => resolved = true,
+        );
+        final onResult = payment.beginProviderCheckout(
+          screenContext,
+          screenRef,
+          checkout: CheckoutPayment(visit, provider: 'shepherd'),
+          expirationBefore: 100,
+        );
+        events.refreshedUser = user;
+        final done = onResult(null);
+        await tester.pump(kPurchaseConfirmationDelays.first);
+        await done;
+        expect(container.read(homeProvider).value, user);
+        expect(resolved, flow == AuthFlow.signUp);
+        expect(events.sent, [
+          ('checkout.opened', 'go_pro'),
+          ('checkout.payment_started', 'go_pro'),
+          ('checkout.payment_started', 'go_pro'),
+        ]);
+      },
+    );
+  }
+
+  testWidgets('late success leaves a newer screen on top', (tester) async {
+    account = Completer<UserResponseModel>();
+    await tester.pumpWidget(harness());
+    final visit = CheckoutFunnel.opened(screenRef, source: 'go_pro');
+    addTearDown(visit.closed);
+    final payment = _Checkout(
+      authFlow: AuthFlow.signUp,
+      checkoutVisit: visit,
+      onResolve: () => fail('A stale checkout must not push signup'),
+    );
+    final onResult = payment.beginProviderCheckout(
+      screenContext,
+      screenRef,
+      checkout: CheckoutPayment(visit, provider: 'stripe'),
+      expirationBefore: 100,
+    );
+    events.refreshedUser = user;
+    final done = onResult(true);
+    Navigator.of(screenContext)
+        .push(MaterialPageRoute<void>(builder: (_) => const Text('New Plans')));
+    await tester.pump();
+    await tester.pump(kPurchaseConfirmationDelays.first);
+    await done;
+    expect(screenContext.mounted, isTrue);
+    expect(find.text('New Plans'), findsOneWidget);
+    expect(events.sent.last, ('checkout.completed', 'go_pro'));
+  });
 
   testWidgets('a failed retry leaves an earlier redirect pending', (
     tester,

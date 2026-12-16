@@ -63,6 +63,7 @@ class _Store extends Fake implements InAppPurchase {
   Future<void>? loadingProducts;
   Future<void>? restoring;
   Future<void>? completing;
+  BillingResponse? playResponse;
   int listeners = 0;
   int checkouts = 0;
   int restores = 0;
@@ -96,15 +97,24 @@ class _Store extends Fake implements InAppPurchase {
   }
 
   @override
-  Future<void> completePurchase(PurchaseDetails purchase) async {
+  Future<void> completePurchase(PurchaseDetails purchase) {
     completions.add(purchase);
-    await completing;
+    final response = playResponse;
+    if (response != null) {
+      return Future<BillingResultWrapper>.value(
+        BillingResultWrapper(responseCode: response),
+      );
+    }
+    return completing ?? Future.value();
   }
 }
 
 class _Storage extends LocalStorageService {
   final maps = <String, Map<String, String>>{};
   Future<void>? saving;
+
+  @override
+  String? getString(String key) => null;
 
   @override
   Future<Map<String, String>> getStringMap(String key) async =>
@@ -168,6 +178,7 @@ void main() {
       canUseBilling: () =>
           resolvePlayBillingAvailability(isAndroid: true, isStoreVersion: true),
     );
+    sl.registerSingleton<LocalStorageService>(storage);
     sl.registerSingleton<LanternPlatformService>(backend);
     sl.registerSingleton<AppPurchase>(purchases);
     container = ProviderContainer();
@@ -414,6 +425,78 @@ void main() {
         },
         onError: errors.add,
       );
+
+  testWidgets('Play retries a rejected finish without acknowledging twice', (
+    tester,
+  ) async {
+    store.playResponse = BillingResponse.error;
+    await checkout();
+    final receipt = _receipt(PurchaseStatus.purchased);
+    store.updates.add([receipt]);
+    await tester.pump();
+    store.playResponse = BillingResponse.ok;
+    store.updates.add([receipt, receipt]);
+    await tester.pump();
+    expect(backend.receipts, hasLength(1));
+    expect(successes, [receipt]);
+    expect(store.completions, [receipt, receipt]);
+  });
+
+  testWidgets(
+    'a receipt arriving before launch cannot claim the saved checkout',
+    (tester) async {
+      final save = Completer<void>();
+      storage.saving = save.future;
+      final start = checkout();
+      await tester.pump();
+      expect(store.checkouts, 0);
+      final old = _receipt(PurchaseStatus.purchased, id: 'prior');
+      store.updates.add([old]);
+      await tester.pump();
+      save.complete();
+      await start;
+      await tester.pump();
+      expect(store.checkouts, 1);
+      expect(successes, isEmpty);
+      expect(backend.receipts, ['receipt:1m-usd-10:']);
+      final next = _receipt(PurchaseStatus.purchased);
+      store.updates.add([next]);
+      await tester.pump();
+      expect(successes, [next]);
+      expect(backend.receipts.last, 'receipt:1m-usd-10:AFF20');
+    },
+  );
+
+  testWidgets('a checkout delivered during restore waits for the backend', (
+    tester,
+  ) async {
+    final accepted = Completer<bool>();
+    final restored = _receipt(PurchaseStatus.restored);
+    await purchases.restorePurchases(
+      onRestore: (_) => accepted.future,
+      onError: fail,
+    );
+    store.updates.add([restored]);
+    await tester.pump();
+    await restore();
+    expect(errors.single, contains('already in progress'));
+    expect(store.restores, 1);
+
+    await checkout();
+    final paid = _receipt(PurchaseStatus.purchased);
+    store.updates.add([paid]);
+    await tester.pump();
+    expect(backend.receipts, isEmpty);
+    accepted.complete(true);
+    await tester.pump();
+    expect(successes, [paid]);
+    expect(backend.receipts, ['receipt:1m-usd-10:AFF20']);
+    expect(store.completions, [restored]);
+    await restore();
+    expect(store.restores, 2);
+    store.updates.add([]);
+    await tester.pump();
+  });
 
   testWidgets('an old receipt cannot claim another checkout for the same SKU', (
     tester,

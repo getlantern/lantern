@@ -92,6 +92,8 @@ final class CheckoutVisit {
   bool _closed = false;
   int _pendingPayments = 0;
 
+  bool get hasPendingPayment => _pendingPayments > 0;
+
   void reached(String step) => remember({'checkout.step': step});
 
   void remember(Map<String, Object?> properties) {
@@ -115,7 +117,7 @@ final class CheckoutVisit {
     if (_closed) return;
     _elapsed.stop();
     // A store purchase or an external payment window can outlive Plans.
-    if (!_purchased && _pendingPayments == 0) {
+    if (!_purchased && !hasPendingPayment) {
       track(CheckoutEvent.exited, {
         'time_in_flow': checkoutDurationBucket(_elapsed.elapsed),
       });

@@ -1,4 +1,5 @@
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:material_ui/material_ui.dart' show ModalRoute;
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/models/user.dart';
@@ -18,17 +19,20 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
     on ConsumerState<T> {
   CheckoutVisit? get restoreCheckoutVisit => null;
 
+  bool get _current => mounted && ModalRoute.of(context)?.isCurrent == true;
+
   Future<void> restorePurchaseFlow() async {
     if (!mounted) return;
-    context.showLoadingDialog();
+    final loader = Object();
+    context.showLoadingDialog(owner: loader);
     try {
       await sl<AppPurchase>().restorePurchases(
-        onRestore: _onRestoredPurchase,
+        onRestore: (receipt) => _onRestoredPurchase(receipt, loader),
         onError: (error) {
-          if (mounted) context.hideLoadingDialog();
+          if (mounted) context.hideLoadingDialog(owner: loader);
           if (error.contains('No previous purchases found')) {
             _trackRestoreFinished('nothing_found');
-            if (mounted) AppDialog.noPurchaseFoundDialog(context: context);
+            if (_current) AppDialog.noPurchaseFoundDialog(context: context);
             return;
           }
           _showRestoreError(error);
@@ -36,19 +40,22 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
       );
     } catch (e, st) {
       appLogger.error('Error initiating restore purchase flow: $e', st);
-      if (mounted) context.hideLoadingDialog();
+      if (mounted) context.hideLoadingDialog(owner: loader);
       _showRestoreError(e.localizedDescription);
     }
   }
 
-  Future<bool> _onRestoredPurchase(PurchaseDetails purchaseDetails) async {
+  Future<bool> _onRestoredPurchase(
+    PurchaseDetails purchaseDetails,
+    Object loader,
+  ) async {
     final purchaseToken =
         purchaseDetails.verificationData.serverVerificationData;
     if (purchaseToken.isEmpty) {
       appLogger.error(
         '[Restore] Empty server verification token for ${purchaseDetails.productID}',
       );
-      if (mounted) context.hideLoadingDialog();
+      if (mounted) context.hideLoadingDialog(owner: loader);
       _showRestoreError('Unable to restore purchase: missing receipt.');
       return false;
     }
@@ -57,14 +64,15 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
     appLogger.info('Found the restore purchase calling restore subscription');
     final result = await ref
         .read(paymentProvider.notifier)
-        .restoreInAppPurchase(purchaseToken: purchaseToken);
+        .restoreInAppPurchase(purchaseToken: purchaseToken)
+        .timeout(const Duration(minutes: 1));
 
     return result.fold(
       (failure) async {
         appLogger.error(
           '[Restore] restoreInAppPurchase failed: ${failure.error}',
         );
-        if (mounted) context.hideLoadingDialog();
+        if (mounted) context.hideLoadingDialog(owner: loader);
         _showRestoreError(failure.localizedErrorMessage, 'server_error');
         return false;
       },
@@ -87,7 +95,8 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
           );
         }
         if (!mounted) return true;
-        context.hideLoadingDialog();
+        context.hideLoadingDialog(owner: loader);
+        if (!_current) return true;
         if (restorePurchase.status == 'ok' &&
             restorePurchase.devices.isNotEmpty) {
           appLogger.info(
@@ -108,7 +117,7 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
 
   void _showRestoredDevicesDialog(List<DeviceModel> devices) {
     startDeviceLimitFlow(devices, () async {
-      if (!mounted) return;
+      if (!_current) return;
       AppDialog.purchaseRestoredDialog(
         context: context,
         onPressed: () => appRouter.popUntilRoot(),
@@ -125,7 +134,7 @@ mixin RestorePurchaseMixin<T extends ConsumerStatefulWidget>
   void _showRestoreError(String message, [String reason = 'store_error']) {
     _trackRestoreFinished('failed', reason);
     appLogger.error('[Restore] $message');
-    if (!mounted) return;
+    if (!_current) return;
     AppDialog.errorDialog(
       context: context,
       title: 'error'.i18n,

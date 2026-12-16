@@ -20,6 +20,7 @@ import 'package:lantern/features/plans/checkout_funnel.dart';
 import 'package:lantern/lantern/lantern_service.dart';
 import 'package:lantern/lantern/lantern_service_notifier.dart';
 import 'package:lantern/features/home/provider/app_setting_notifier.dart';
+import 'package:lantern/features/home/provider/home_notifier.dart';
 import 'package:lantern/core/models/referral_attach_response.dart';
 import 'package:lantern/core/services/app_purchase.dart';
 import 'package:lantern/core/services/injection_container.dart' show sl;
@@ -470,12 +471,63 @@ void main() {
         if (accepted) {
           expect(router.pushed, isEmpty);
           store.reportError(AppPurchase.purchaseCanceled);
-        } else {
-          expect(router.pushed.single, isA<AddEmail>());
+          await tester.pump();
         }
+        expect(router.pushed.single, isA<AddEmail>());
       },
     );
   }
+
+  for (final cancelled in [true, false]) {
+    testWidgets(
+      'verification after a retry ${cancelled ? 'cancels' : 'succeeds'} signs up once',
+      (tester) async {
+        final router = _Router();
+        sl.registerSingleton<AppRouter>(router);
+        addTearDown(() => sl.unregister<AppRouter>());
+        final store = _Checkout();
+        await pumpPlans(tester, checkout: store);
+        await startStoreCheckout(tester);
+        final first = store.complete!;
+        store.reportError(AppPurchase.verificationPending);
+        store.retry = Completer<bool>()..complete(true);
+        await startStoreCheckout(tester);
+        if (cancelled) {
+          store.reportError(AppPurchase.purchaseCanceled);
+        } else {
+          store.complete!(_Receipt(PurchaseStatus.purchased));
+        }
+        await tester.pump();
+        expect(router.pushed, hasLength(cancelled ? 0 : 1));
+        first(_Receipt(PurchaseStatus.purchased));
+        await tester.pump();
+        expect(router.pushed.single, isA<AddEmail>());
+      },
+    );
+  }
+
+  testWidgets('a rejected retry publishes the original confirmed renewal', (
+    tester,
+  ) async {
+    final store = _Checkout();
+    await pumpPlans(tester, checkout: store, loggedIn: true);
+    final ctx = tester.element(find.byType(plans_screen.Plans));
+    final container = ProviderScope.containerOf(ctx);
+    await startStoreCheckout(tester);
+    store.reportError(AppPurchase.verificationPending);
+    store.retry = Completer<bool>();
+    final retry = startStoreCheckout(tester);
+    await tester.pump();
+
+    store.expiration++;
+    store.complete!(_Receipt(PurchaseStatus.purchased));
+    await tester.pump(const Duration(seconds: 1));
+    expect(container.read(homeProvider).value!.legacyUserData.expiration, 100);
+    store.retry!.complete(false);
+    await retry;
+    await tester.pump();
+    expect(container.read(homeProvider).value!.legacyUserData.expiration, 101);
+  });
 
   testWidgets(
     'store renewal waits for the existing Pro expiration to advance',
@@ -651,6 +703,36 @@ void main() {
       expect(CheckoutFunnel.current, isNull);
     },
   );
+
+  testWidgets('a covered restore leaves the current screen and loader alone', (
+    tester,
+  ) async {
+    final events = captureEvents();
+    final store = _DelayedRestore();
+    await sl.unregister<AppPurchase>();
+    sl.registerSingleton<AppPurchase>(store);
+    await pumpPlans(tester, pushed: true, source: 'go_pro');
+    final plans = find.byType(plans_screen.Plans);
+    final original = tester.state<RestorePurchaseMixin<plans_screen.Plans>>(
+      plans,
+    );
+    await original.restorePurchaseFlow();
+    tester.element(plans).hideLoadingDialog();
+    await tester.pumpAndSettle();
+
+    final nav = await pushPlans(tester, 'referral_link');
+    final current = tester.element(plans);
+    current.showLoadingDialog();
+    store.reportError('No previous purchases found to restore.');
+    await tester.pump();
+    expect(original.mounted, isTrue);
+    expect(ModalRoute.of(current)?.isCurrent, isTrue);
+    expect(current.loaderOverlay.visible, isTrue);
+    expect(events.sent.last.$2['checkout.source'], 'go_pro');
+    current.hideLoadingDialog();
+    nav.pop();
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('a late restore outcome belongs to the popped Plans route', (
     tester,

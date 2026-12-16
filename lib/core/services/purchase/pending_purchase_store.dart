@@ -6,9 +6,8 @@ import 'package:lantern/core/services/local_storage_service.dart';
 /// attribute the sale.
 ///
 /// Each purchase is keyed by its store transaction id when present, falling
-/// back to the product id. Plan and coupon are kept in two separate maps to
-/// preserve the original on-disk format; the single remember/forget API writes
-/// and clears both together so they can't drift apart.
+/// back to the product id. Keep the original plan keys and store coupons
+/// alongside them so one preferences write saves the whole checkout.
 class PendingPurchaseStore {
   PendingPurchaseStore(this._storage);
 
@@ -16,12 +15,12 @@ class PendingPurchaseStore {
   /// be registered yet, and tests can inject a fake.
   final LocalStorageService Function() _storage;
 
-  static const _plansStorageKey = 'pending_purchase_plans_json';
-  static const _couponsStorageKey = 'pending_purchase_coupons_json';
+  static const _metadataStorageKey = 'pending_purchase_plans_json';
+  static const _legacyCouponsKey = 'pending_purchase_coupons_json';
   static const _productKeyPrefix = 'product:';
   static const _transactionKeyPrefix = 'transaction:';
 
-  // Read and update both maps together, even when receipts overlap.
+  // Serialize updates and reads across overlapping receipts.
   late Future<void> _pending = Future.value();
 
   Future<T> _serialize<T>(Future<T> Function() operation) {
@@ -38,11 +37,7 @@ class PendingPurchaseStore {
     String productID, {
     String planId = '',
     String couponCode = '',
-  }) => _serialize(() async {
-    final keys = [_productKey(productID)];
-    if (couponCode.isEmpty) await _removeAll(_couponsStorageKey, keys);
-    await _remember(keys, planId: planId, couponCode: couponCode);
-  });
+  }) => _remember([_productKey(productID)], planId, couponCode);
 
   /// Remembers the plan/coupon for a delivered purchase, keyed by both its
   /// transaction id (when present) and product id. Omit the product key if
@@ -52,28 +47,29 @@ class PendingPurchaseStore {
     String planId = '',
     String couponCode = '',
     bool includeProduct = true,
-  }) => _serialize(
-    () => _remember(
-      _keysFor(purchase, includeProduct: includeProduct),
-      planId: planId,
-      couponCode: couponCode,
-    ),
+  }) => _remember(
+    _keysFor(purchase, includeProduct: includeProduct),
+    planId,
+    couponCode,
   );
 
   /// An older transaction with no coupon must not inherit one from a newer
   /// checkout for the same product. Use the product only before attribution.
   Future<({String? planId, String? couponCode, bool hasTransaction})>
   metadataFor(PurchaseDetails purchase) => _serialize(() async {
-    final plans = await _storage().getStringMap(_plansStorageKey);
-    final coupons = await _storage().getStringMap(_couponsStorageKey);
+    final metadata = await _storage().getStringMap(_metadataStorageKey);
+    final legacyCoupons = await _storage().getStringMap(_legacyCouponsKey);
     final transaction = transactionKeyFor(purchase);
     final hasTransaction =
         transaction != null &&
-        (plans.containsKey(transaction) || coupons.containsKey(transaction));
+        (metadata.containsKey(transaction) ||
+            metadata.containsKey(_couponKey(transaction)) ||
+            legacyCoupons.containsKey(transaction));
     final key = hasTransaction ? transaction : _productKey(purchase.productID);
+    final coupon = metadata[_couponKey(key)] ?? legacyCoupons[key];
     return (
-      planId: plans[key],
-      couponCode: coupons[key],
+      planId: metadata[key],
+      couponCode: coupon == '' ? null : coupon,
       hasTransaction: hasTransaction,
     );
   });
@@ -93,6 +89,8 @@ class PendingPurchaseStore {
   // --- Key derivation ----------------------------------------------------
 
   String _productKey(String productID) => '$_productKeyPrefix$productID';
+
+  String _couponKey(String key) => 'coupon:$key';
 
   /// A stable receipt identity. A product ID alone can belong to many checkouts.
   String? transactionKeyFor(PurchaseDetails purchase) {
@@ -122,34 +120,22 @@ class PendingPurchaseStore {
 
   // --- Storage internals -------------------------------------------------
 
-  Future<void> _remember(
-    List<String> keys, {
-    required String planId,
-    required String couponCode,
-  }) async {
-    await _putAll(_plansStorageKey, keys, planId);
-    await _putAll(_couponsStorageKey, keys, couponCode);
-  }
+  Future<void> _remember(List<String> keys, String planId, String couponCode) =>
+      _serialize(() async {
+        if (keys.isEmpty || (planId.isEmpty && couponCode.isEmpty)) return;
+        final metadata = await _storage().getStringMap(_metadataStorageKey);
+        for (final key in keys) {
+          if (planId.isNotEmpty) metadata[key] = planId;
+          // An explicit empty coupon supersedes any legacy coupon for this key.
+          metadata[_couponKey(key)] = couponCode;
+        }
+        await _storage().setStringMap(_metadataStorageKey, metadata);
+      });
 
   Future<void> _forget(List<String> keys) => _serialize(() async {
-    await _removeAll(_plansStorageKey, keys);
-    await _removeAll(_couponsStorageKey, keys);
+    await _removeAll(_legacyCouponsKey, keys);
+    await _removeAll(_metadataStorageKey, [...keys, ...keys.map(_couponKey)]);
   });
-
-  /// No-op when [value] is empty, so an absent plan/coupon never overwrites a
-  /// previously stored one.
-  Future<void> _putAll(
-    String storageKey,
-    List<String> keys,
-    String value,
-  ) async {
-    if (value.isEmpty) return;
-    final map = await _storage().getStringMap(storageKey);
-    for (final key in keys) {
-      map[key] = value;
-    }
-    await _storage().setStringMap(storageKey, map);
-  }
 
   Future<void> _removeAll(String storageKey, List<String> keys) async {
     final map = await _storage().getStringMap(storageKey);
