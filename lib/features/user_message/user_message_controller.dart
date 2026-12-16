@@ -128,15 +128,22 @@ class UserMessageController extends Notifier<UserMessageState> {
   }
 
   /// Reserves the pending message so rebuilds cannot present it twice.
-  UserMessage? claimForPresentation(DateTime now) {
+  UserMessage? claimForPresentation(
+    DateTime now, {
+    bool imageCardEligible = false,
+  }) {
     if (state.displayedThisSession || state.presentationClaimed) return null;
-    final message = state.pending;
+    var message = state.pending;
+    if (!imageCardEligible &&
+        message?.surface == UserMessageSurface.imageCard) {
+      message = message?.fallback;
+    }
     if (message == null) return null;
     if (message.isExpiredAt(now.toUtc())) {
       state = state.copyWith(pending: null);
       return null;
     }
-    state = state.copyWith(presentationClaimed: true);
+    state = state.copyWith(pending: message, presentationClaimed: true);
     return message;
   }
 
@@ -184,7 +191,8 @@ class UserMessageController extends Notifier<UserMessageState> {
         final current = _unwrap(await _service.currentUserMessage());
         if (!ref.mounted) return;
         if (current?.accountId != acknowledgment.accountId ||
-            current?.displayId != acknowledgment.displayId) {
+            (current?.displayId != acknowledgment.displayId &&
+                current?.fallback?.displayId != acknowledgment.displayId)) {
           _acknowledgment = null;
           return;
         }

@@ -139,6 +139,85 @@ void main() {
   );
 
   testWidgets(
+    'uses the snackbar when the app is not ready for the native card',
+    (tester) async {
+      final service = FakeUserMessageService()
+        ..currentMessage = testUserMessage(
+          card: testImageCard(),
+          fallback: testUserMessage(
+            displayId: 'other',
+            body: 'A separate notice',
+          ),
+        );
+      addTearDown(service.dispose);
+      await tester.pumpWidget(
+        _harness(
+          service: service,
+          observer: UserMessageRouteObserver(),
+          dispatcher: _Actions().dispatcher,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('A separate notice'), findsOneWidget);
+      expect(find.byType(UserMessageImageCard), findsNothing);
+      expect(service.acknowledged, ['other']);
+    },
+  );
+
+  testWidgets('an interrupted entrance does not consume the card', (
+    tester,
+  ) async {
+    final eligible = ValueNotifier(true);
+    addTearDown(eligible.dispose);
+    final service = FakeUserMessageService()
+      ..currentMessage = testUserMessage(card: testImageCard());
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      _harness(
+        service: service,
+        observer: UserMessageRouteObserver(),
+        dispatcher: _Actions().dispatcher,
+        imageCardEligible: eligible,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 30));
+    expect(find.byType(UserMessageImageCard), findsOneWidget);
+    expect(service.acknowledged, isEmpty);
+    eligible.value = false;
+    await tester.pumpAndSettle();
+    expect(service.acknowledged, isEmpty);
+    eligible.value = true;
+    await tester.pumpAndSettle();
+    expect(service.acknowledged, hasLength(1));
+  });
+
+  testWidgets('back during the opening animation dismisses the card once', (
+    tester,
+  ) async {
+    final eligible = ValueNotifier(true);
+    addTearDown(eligible.dispose);
+    final service = FakeUserMessageService()
+      ..currentMessage = testUserMessage(card: testImageCard());
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      _harness(
+        service: service,
+        observer: UserMessageRouteObserver(),
+        dispatcher: _Actions().dispatcher,
+        imageCardEligible: eligible,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.byType(UserMessageImageCard), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(UserMessageImageCard), findsNothing);
+    expect(service.acknowledged, hasLength(1));
+  });
+
+  testWidgets(
     'waits for eligibility and dismisses the displayed card when it is lost',
     (tester) async {
       final eligible = ValueNotifier(false);
@@ -570,10 +649,7 @@ void main() {
       );
       expect(close.getSemanticsData().label, 'Close');
       expect(close.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
-      tester.binding.pipelineOwner.semanticsOwner!.performAction(
-        close.id,
-        SemanticsAction.tap,
-      );
+      close.owner!.performAction(close.id, SemanticsAction.tap);
       await tester.pump();
       expect(find.text('Take time to read this'), findsNothing);
     } finally {

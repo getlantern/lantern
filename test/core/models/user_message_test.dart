@@ -44,6 +44,15 @@ void main() {
     expect(parsed.surface, UserMessageSurface.imageCard);
     expect(parsed.card!.image, base64Decode(testCardPng));
     expect(parsed.action!.type, UserMessageActionType.openHttpsUrl);
+    final withFallback = UserMessage.tryParse(
+      jsonEncode({
+        ...message(surface: 'image_card'),
+        'card': card,
+        'fallback_message': message()..remove('account_id'),
+      }),
+    );
+    expect(withFallback?.fallback?.accountId, '12345');
+    expect(withFallback?.fallback?.surface, UserMessageSurface.snackbar);
     for (final invalid in [
       null,
       {...card, 'image': '!'},

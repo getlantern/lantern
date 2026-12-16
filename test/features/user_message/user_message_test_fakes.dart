@@ -80,6 +80,7 @@ UserMessage testUserMessage({
   String? buttonLabel,
   UserMessageAction? action,
   UserMessageCard? card,
+  UserMessage? fallback,
   DateTime? expiresAt,
 }) {
   return UserMessage(
@@ -92,6 +93,7 @@ UserMessage testUserMessage({
         ? UserMessageSurface.snackbar
         : UserMessageSurface.imageCard,
     card: card,
+    fallback: fallback,
     locale: 'en-US',
     body: body,
     buttonLabel: buttonLabel,

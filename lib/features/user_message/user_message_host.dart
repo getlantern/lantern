@@ -174,7 +174,7 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
       _retryTimer = null;
       return;
     }
-    if (!_eligible(state.pending!)) return;
+    if (!_eligible(state.pending!) && state.pending!.fallback == null) return;
     if (!_isSafeToPresent()) {
       if (widget.enabled &&
           _lifecycleState == AppLifecycleState.resumed &&
@@ -199,9 +199,10 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
       _scheduleAttempt();
       return;
     }
-    final pending = ref.read(userMessageControllerProvider).pending;
-    if (pending == null || !_eligible(pending)) return;
-    final message = _controller.claimForPresentation(_now);
+    final message = _controller.claimForPresentation(
+      _now,
+      imageCardEligible: widget.imageCardEligible,
+    );
     if (message == null) return;
     final presentation = _UserMessagePresentation(message);
     setState(() => _presentation = presentation);
@@ -240,11 +241,6 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
       clipBehavior: Clip.antiAlias,
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       builder: (context) {
-        if (!presentation.visible) {
-          WidgetsBinding.instance.addPostFrameCallback(
-            (_) => _onVisible(presentation),
-          );
-        }
         return UserMessageImageCard(
           message: presentation.message,
           onDismiss: () {
@@ -258,8 +254,22 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
     );
     presentation.sheet = sheet;
     unawaited(
-      navigator.push(sheet).then((_) => _closePresentation(presentation)),
+      navigator
+          .push(sheet)
+          .then((_) => _closePresentation(presentation, byUser: true)),
     );
+    // The sheet is still offscreen on its first frame.
+    final animation = sheet.animation!;
+    void onStatus(AnimationStatus status) {
+      if (status != AnimationStatus.completed) return;
+      animation.removeStatusListener(onStatus);
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _onVisible(presentation),
+      );
+    }
+
+    animation.addStatusListener(onStatus);
+    onStatus(animation.status);
   }
 
   bool _canPresent(_UserMessagePresentation presentation) =>
@@ -274,7 +284,7 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
     UserMessageAction action,
   ) {
     final canDispatch = _canPresent(presentation);
-    _closePresentation(presentation);
+    _closePresentation(presentation, byUser: canDispatch);
     if (canDispatch) unawaited(_dispatchAction(action));
   }
 
@@ -314,15 +324,22 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
     }
   }
 
-  void _closePresentation(_UserMessagePresentation presentation) {
+  void _closePresentation(
+    _UserMessagePresentation presentation, {
+    bool byUser = false,
+  }) {
     if (!mounted || !identical(_presentation, presentation)) return;
     presentation.expirationTimer?.cancel();
     presentation.dismissalTimer?.cancel();
-    final shouldReleaseClaim = !presentation.visible;
     setState(() => _presentation = null);
     presentation.removeSheet();
-    if (shouldReleaseClaim) {
-      _controller.releaseClaim(presentation.message.displayId, _now);
+    if (!presentation.visible) {
+      // Back or a tap during entrance is intentional. An interrupted sheet can retry.
+      if (byUser) {
+        unawaited(_controller.markPresented(presentation.message.displayId));
+      } else {
+        _controller.releaseClaim(presentation.message.displayId, _now);
+      }
     }
     _scheduleAttempt();
   }

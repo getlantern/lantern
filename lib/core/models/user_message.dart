@@ -102,6 +102,7 @@ class UserMessage {
   final String deliveryId;
   final UserMessageSurface surface;
   final UserMessageCard? card;
+  final UserMessage? fallback;
   final String locale;
   final String body;
   final String? buttonLabel;
@@ -121,6 +122,7 @@ class UserMessage {
     this.buttonLabel,
     this.action,
     this.card,
+    this.fallback,
   });
 
   bool get isExpired => isExpiredAt(DateTime.now().toUtc());
@@ -134,6 +136,14 @@ class UserMessage {
     try {
       final value = jsonDecode(encoded);
       if (value is! Map<String, dynamic>) return null;
+      return _parse(value, _requiredString(value, 'account_id'));
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static UserMessage? _parse(Map<String, dynamic> value, String accountId) {
+    try {
       final surface = switch (value['surface']) {
         'snackbar' => UserMessageSurface.snackbar,
         'image_card' => UserMessageSurface.imageCard,
@@ -145,8 +155,16 @@ class UserMessage {
           : null;
       if (surface == UserMessageSurface.imageCard && card == null) return null;
 
+      final alternative = value['fallback_message'];
+      final fallback =
+          surface == UserMessageSurface.imageCard &&
+              alternative is Map<String, dynamic> &&
+              alternative['surface'] == 'snackbar'
+          ? _parse(alternative, accountId)
+          : null;
       final message = UserMessage(
-        accountId: _requiredString(value, 'account_id'),
+        accountId: accountId,
+        fallback: fallback,
         displayId: _requiredString(value, 'display_id'),
         campaignId: _requiredString(value, 'campaign_id'),
         revisionId: _requiredString(value, 'revision_id'),
