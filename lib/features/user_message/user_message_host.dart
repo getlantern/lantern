@@ -83,14 +83,15 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
       oldWidget.routeObserver.changes.removeListener(_scheduleAttempt);
       widget.routeObserver.changes.addListener(_scheduleAttempt);
     }
-    if (oldWidget.imageCardEligible != widget.imageCardEligible &&
+    final eligibilityChanged =
+        oldWidget.imageCardEligible != widget.imageCardEligible;
+    if (eligibilityChanged &&
         widget.enabled &&
         _lifecycleState == AppLifecycleState.resumed) {
       // Radiance may now choose a different message from its local snapshot.
       unawaited(Future.microtask(_controller.loadCurrent));
     }
-    if (oldWidget.enabled != widget.enabled ||
-        oldWidget.imageCardEligible != widget.imageCardEligible) {
+    if (oldWidget.enabled != widget.enabled || eligibilityChanged) {
       _scheduleAttempt();
     }
   }
@@ -261,17 +262,20 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
     );
   }
 
+  bool _canPresent(_UserMessagePresentation presentation) =>
+      mounted &&
+      identical(_presentation, presentation) &&
+      _eligible(presentation.message) &&
+      !presentation.message.isExpiredAt(_now) &&
+      _isSafeToPresent();
+
   void _takeAction(
     _UserMessagePresentation presentation,
     UserMessageAction action,
   ) {
-    if (!identical(_presentation, presentation) ||
-        !_eligible(presentation.message) ||
-        !_isSafeToPresent()) {
-      return;
-    }
+    final canDispatch = _canPresent(presentation);
     _closePresentation(presentation);
-    unawaited(_dispatchAction(action));
+    if (canDispatch) unawaited(_dispatchAction(action));
   }
 
   Future<void> _dispatchAction(UserMessageAction action) async {
@@ -285,11 +289,7 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
 
   void _onVisible(_UserMessagePresentation presentation) {
     if (presentation.visible) return;
-    if (!mounted ||
-        !identical(_presentation, presentation) ||
-        !_eligible(presentation.message) ||
-        !_isSafeToPresent() ||
-        presentation.message.isExpiredAt(_now)) {
+    if (!_canPresent(presentation)) {
       _closePresentation(presentation);
       return;
     }

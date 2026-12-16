@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:lantern/core/models/device_limit_authorization.dart';
 import 'package:lantern/core/models/user.dart';
 import 'package:lantern/core/utils/country_code.dart';
 import 'package:lantern/core/utils/deeplink_utils.dart';
@@ -184,8 +185,6 @@ class OAuthLogin extends HookConsumerWidget {
       'OAuth login hit device limit (${devices.length} devices), '
       'starting device flow',
     );
-    // Without the token we can't load the account identity, so the
-    // device-removal request would run unauthenticated — bail out.
     final token = payload['token'];
     if (token is! String || token.isEmpty) {
       appLogger.error(
@@ -196,21 +195,12 @@ class OAuthLogin extends HookConsumerWidget {
       }
       return;
     }
-    final identityResult = await ref
-        .read(authProvider.notifier)
-        .oAuthDeviceLimitCallback(token);
-    final failure = identityResult.fold((f) => f, (_) => null);
-    if (failure != null) {
-      if (context.mounted) {
-        context.showSnackBar(failure.localizedErrorMessage);
-      }
-      return;
-    }
-    if (!context.mounted) return;
+    final auth = ref.read(authProvider.notifier);
+    final authorization = DeviceLimitAuthorization.oauth(token);
     await startDeviceLimitFlow(devices, () async {
       if (!context.mounted) return;
       await oAuthLogin(type, ref, context);
-    });
+    }, removeDevice: (id) => auth.removeDeviceForLogin(id, authorization));
   }
 
   static final _devicePattern = RegExp(r'^device\[(.+)\]$');

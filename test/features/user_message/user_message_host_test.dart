@@ -227,6 +227,39 @@ void main() {
     },
   );
 
+  testWidgets('ignores a card action if the clock passes expiry', (
+    tester,
+  ) async {
+    final expiry = DateTime.now().toUtc().add(const Duration(minutes: 5));
+    var now = expiry.subtract(const Duration(minutes: 1));
+    final actions = _Actions();
+    final eligible = ValueNotifier(true);
+    addTearDown(eligible.dispose);
+    final service = FakeUserMessageService()
+      ..currentMessage = testUserMessage(
+        expiresAt: expiry,
+        card: testImageCard(),
+        buttonLabel: 'Learn more',
+        action: const UserMessageAction(type: UserMessageActionType.openPlans),
+      );
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      _harness(
+        service: service,
+        observer: UserMessageRouteObserver(),
+        dispatcher: actions.dispatcher,
+        imageCardEligible: eligible,
+        now: () => now,
+      ),
+    );
+    await tester.pumpAndSettle();
+    now = expiry;
+    await tester.tap(find.text('Learn more'));
+    await tester.pumpAndSettle();
+    expect(actions.plans, 0);
+    expect(find.byType(UserMessageImageCard), findsNothing);
+  });
+
   testWidgets('the localized close button dismisses an actionless card', (
     tester,
   ) async {

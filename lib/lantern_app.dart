@@ -33,6 +33,8 @@ import 'core/utils/deeplink_utils.dart'
         isOAuthCallbackResult;
 import 'features/system_tray/system_tray_wrapper.dart';
 
+import 'package:lantern/features/plans/checkout_funnel.dart';
+
 final globalRouter = sl<AppRouter>();
 final RouteObserver<PageRoute> routeObserver = RouteObserver<PageRoute>();
 // Nothing opens on its own over these. The QR scanner keeps scanning under a
@@ -156,6 +158,11 @@ class _LanternAppState extends ConsumerState<LanternApp>
         appLogger.debug('DeepLink affiliate: invalid link or code');
         _showInvalidDeepLink();
         return;
+      }
+      // A skipped push must not leave the source for a later visit.
+      final stack = appRouter.stack;
+      if (stack.isEmpty || stack.last.name != Plans.name) {
+        CheckoutFunnel.source = 'referral_link';
       }
       _pushWithHome(Plans(referralCode: code));
     } else if (path.startsWith('/report-issue') ||
