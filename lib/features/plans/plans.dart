@@ -148,11 +148,12 @@ class _PlansState extends ConsumerState<Plans>
     final plansState = ref.watch(plansProvider);
     return Column(
       children: [
-        // Features fill whatever space the bottom section leaves, centered.
+        // Features fill whatever space the bottom section leaves, centered,
+        // and scroll when the plans leave too little.
         Expanded(
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: defaultSize),
-            child: Center(child: FeatureList()),
+            child: Center(child: SingleChildScrollView(child: FeatureList())),
           ),
         ),
         SizedBox(height: defaultSize),
@@ -212,10 +213,28 @@ class _PlansState extends ConsumerState<Plans>
                 SizedBox(height: 8),
                 Padding(
                   padding: const EdgeInsets.only(left: 8.0),
-                  child: Text(
-                    'subscription_renewal_info'.i18n,
-                    style: textTheme.labelMedium!.copyWith(
-                      color: context.textTertiary,
+                  child: ListenableBuilder(
+                    // A late catalog can drop the picked commitment.
+                    listenable: Listenable.merge([
+                      ref.read(plansProvider.notifier).commitmentPicked,
+                      sl<AppPurchase>().storePricesVersion,
+                    ]),
+                    builder: (context, _) => Text(
+                      switch (ref
+                          .read(plansProvider.notifier)
+                          .selectedCommitment) {
+                        final commitment? =>
+                          'subscription_commitment_info'.i18n.fill([
+                            commitment.payments,
+                            commitment.monthly,
+                            commitment.total,
+                            commitment.payments,
+                          ]),
+                        null => 'subscription_renewal_info'.i18n,
+                      },
+                      style: textTheme.labelMedium!.copyWith(
+                        color: context.textTertiary,
+                      ),
                     ),
                   ),
                 ),
@@ -871,6 +890,9 @@ class _PlansState extends ConsumerState<Plans>
       payment.complete();
     }
 
+    // Keep the billing choice from the tap even if the catalog changes
+    // while we refresh the account. The store rechecks availability.
+    final commitment = ref.read(plansProvider.notifier).commitmentSelected;
     final renewal = ref.read(appSettingProvider).userLoggedIn;
     final checkout = CheckoutPayment(
       _checkoutVisit,
@@ -919,6 +941,7 @@ class _PlansState extends ConsumerState<Plans>
     final result = await payments.startInAppPurchaseFlow(
       planId: plan.id,
       couponCode: couponCode,
+      commitment: commitment,
       onSuccess: (_) async {
         if (payment.isCompleted) return;
         payment.complete();

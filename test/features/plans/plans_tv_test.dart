@@ -54,6 +54,7 @@ class _Checkout extends Fake implements LanternService {
   Completer<bool>? retry;
   late PaymentErrorCallback reportError;
   int expiration = 100;
+  bool? requestedCommitment;
 
   @override
   Future<Either<Failure, Unit>> startInAppPurchaseFlow({
@@ -61,10 +62,12 @@ class _Checkout extends Fake implements LanternService {
     required PaymentSuccessCallback onSuccess,
     required PaymentErrorCallback onError,
     String couponCode = '',
+    bool commitment = false,
   }) async {
     if (complete != null && !(await retry?.future ?? false)) {
       onError('A purchase is already in progress.');
     } else {
+      requestedCommitment = commitment;
       complete = onSuccess;
       reportError = onError;
     }
@@ -135,6 +138,9 @@ class _DelayedRestore extends AppPurchase {
 
 class _Plans extends PlansNotifier {
   _Plans(this.data);
+
+  @override
+  bool commitmentSelected = false;
 
   final PlansData data;
 
@@ -539,6 +545,19 @@ void main() {
       );
     },
   );
+
+  testWidgets('renewal keeps the billing choice made before the account read', (
+    tester,
+  ) async {
+    final store = _Checkout();
+    final plans = await pumpPlans(tester, checkout: store, loggedIn: true);
+    plans.commitmentSelected = true;
+    final renewal = startStoreCheckout(tester);
+    plans.commitmentSelected = false;
+    await renewal;
+
+    expect(store.requestedCommitment, isTrue);
+  });
 
   testWidgets('a rejected retry publishes the original confirmed renewal', (
     tester,

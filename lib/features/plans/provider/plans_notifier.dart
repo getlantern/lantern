@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/models/plan_data.dart';
 import 'package:lantern/core/services/app_purchase.dart';
@@ -16,6 +18,16 @@ class PlansNotifier extends _$PlansNotifier {
   LocalStorageService get _storage => sl<LocalStorageService>();
 
   Plan? userSelectedPlan;
+
+  /// Whether the user picked the plan's monthly commitment card.
+  final ValueNotifier<bool> commitmentPicked = ValueNotifier<bool>(false);
+
+  /// False once the store stops selling it, e.g. after a code swaps the SKUs.
+  bool get commitmentSelected => selectedCommitment != null;
+
+  StoreCommitment? get selectedCommitment => commitmentPicked.value
+      ? sl<AppPurchase>().storeCommitmentFor(userSelectedPlan?.id ?? '')
+      : null;
 
   // build() reruns on the same notifier instance when the provider is
   // invalidated, but listenSelf subscriptions survive rebuilds — without this

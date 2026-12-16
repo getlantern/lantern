@@ -23,7 +23,13 @@ Plan _yearly({bool discounted = false}) => Plan(
 
 class _Purchases extends Fake implements AppPurchase {
   @override
-  final storePricesVersion = ValueNotifier(0);
+  final ValueNotifier<int> storePricesVersion = ValueNotifier(0);
+
+  StoreCommitment? yearlyCommitment;
+
+  @override
+  StoreCommitment? storeCommitmentFor(String planId) =>
+      planId.startsWith('1y') ? yearlyCommitment : null;
 }
 
 class _Plans extends PlansNotifier {
@@ -141,6 +147,78 @@ void main() {
       find.byKey(const Key('plans.item.1m-usd-10')).hitTestable(),
       findsOneWidget,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the commitment card is shown and picked only where sold', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final purchases = _Purchases();
+    sl.registerSingleton<AppPurchase>(purchases);
+    addTearDown(() => sl.unregister<AppPurchase>());
+    final plans = PlansData(
+      providers: Providers(android: [], desktop: []),
+      plans: [_yearly(), _yearly()..id = '1m-usd-10'],
+    );
+    late PlansNotifier notifier;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [plansProvider.overrideWith(() => notifier = _Plans(plans))],
+        child: MaterialApp(
+          theme: AppTheme.appTheme(),
+          // As on the paywall, a watcher keeps the notifier alive.
+          home: Consumer(
+            builder: (context, ref, _) {
+              ref.watch(plansProvider);
+              return Scaffold(body: PlansListView(data: plans));
+            },
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    const card = Key('plans.item.1y-usd-10.commitment');
+    expect(find.byKey(card), findsNothing);
+
+    purchases.yearlyCommitment = (
+      monthly: 'AED 19.99',
+      monthlyAmount: 19.99,
+      total: 'AED 239.88',
+      payments: 12,
+    );
+    purchases.storePricesVersion.value++;
+    await tester.pumpAndSettle();
+    expect(find.text('Yearly'), findsOneWidget);
+    expect(find.text('Paid up front'), findsOneWidget);
+    expect(find.text('Monthly'), findsNWidgets(2));
+    expect(find.text('12-month commitment'), findsOneWidget);
+    expect(find.text('Cancel anytime'), findsOneWidget);
+    expect(find.text('AED 19.99/month'), findsOneWidget);
+    expect(find.text('AED 239.88 total'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byKey(card),
+        matching: find.byKey(const Key('plans.item.badge')),
+      ),
+      findsNothing,
+    );
+    expect(notifier.commitmentSelected, isFalse);
+
+    await tester.tap(find.byKey(card));
+    await tester.pumpAndSettle();
+    expect(notifier.userSelectedPlan!.id, '1y-usd-10');
+    expect(notifier.commitmentSelected, isTrue);
+
+    // A code swaps the SKUs and the store stops selling the plan.
+    purchases.yearlyCommitment = null;
+    purchases.storePricesVersion.value++;
+    await tester.pumpAndSettle();
+    expect(find.byKey(card), findsNothing);
+    expect(find.text('Paid up front'), findsNothing);
+    expect(notifier.commitmentSelected, isFalse);
     expect(tester.takeException(), isNull);
   });
 }

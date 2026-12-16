@@ -45,6 +45,8 @@ abstract final class Telemetry {
         appLogger.info(_telemetryLine(event.tag, properties));
         return;
       }
+      // Issue reports include device logs. Keep checkout details out of them.
+      appLogger.info('telemetry event=${event.tag}');
       final service = _service;
       if (service == null) {
         appLogger.debug(
