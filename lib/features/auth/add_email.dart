@@ -16,6 +16,7 @@ import 'package:lantern/features/plans/checkout_funnel.dart';
 @RoutePage(name: 'AddEmail')
 class AddEmail extends StatefulHookConsumerWidget {
   final AuthFlow authFlow;
+  final CheckoutVisit? checkoutVisit;
 
   ///password will be used for change email flow
   /// all other times it will be null
@@ -27,6 +28,7 @@ class AddEmail extends StatefulHookConsumerWidget {
   const AddEmail({
     super.key,
     this.authFlow = AuthFlow.signUp,
+    this.checkoutVisit,
     this.password,
     this.licenseKey = '',
   });
@@ -42,13 +44,14 @@ class _AddEmailState extends ConsumerState<AddEmail> {
   @override
   void initState() {
     super.initState();
-    CheckoutFunnel.reached('email');
+    widget.checkoutVisit?.reached('email');
   }
 
   /// Reports the email step, only while a checkout is open.
   void _trackEmailSubmitted([String? reason]) {
-    if (!CheckoutFunnel.active) return;
-    Telemetry.track(CheckoutEvent.emailSubmitted, {'reason': reason});
+    widget.checkoutVisit?.track(CheckoutEvent.emailSubmitted, {
+      'reason': reason,
+    });
   }
 
   @override
@@ -461,7 +464,11 @@ class _AddEmailState extends ConsumerState<AddEmail> {
           return;
         }
         appRouter.push(
-          ChoosePaymentMethod(email: email, authFlow: AuthFlow.oauth),
+          ChoosePaymentMethod(
+            email: email,
+            authFlow: AuthFlow.oauth,
+            checkoutVisit: widget.checkoutVisit,
+          ),
         );
         break;
       case SignUpMethodType.email:
@@ -469,6 +476,7 @@ class _AddEmailState extends ConsumerState<AddEmail> {
           ConfirmEmail(
             email: email,
             authFlow: widget.authFlow,
+            checkoutVisit: widget.checkoutVisit,
             password: widget.password ?? tempPassword,
             licenseKey: widget.licenseKey,
           ),

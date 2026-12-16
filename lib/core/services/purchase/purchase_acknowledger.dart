@@ -7,18 +7,13 @@ import 'package:lantern/core/utils/failure.dart';
 
 /// Sends a purchase receipt to the backend. Returns the backend response on
 /// success, or a [Failure] to be retried.
-typedef ReceiptAcknowledger =
-    Future<Either<Failure, String>> Function({
-      required String purchaseToken,
-      required String planId,
-      required String couponCode,
-    });
+typedef ReceiptAcknowledger = Future<Either<Failure, String>> Function({
+  required String purchaseToken,
+  required String planId,
+  required String couponCode,
+});
 
-/// Resolves the plan id / coupon code to send for a purchase. Re-invoked on
-/// each retry so a background attempt reads the latest persisted attribution.
-typedef PurchaseResolver = Future<String> Function(PurchaseDetails purchase);
-
-/// Runs after a purchase is confirmed by the backend (or found already active):
+/// Runs once the backend confirms a purchase:
 /// clear its pending metadata and complete the store transaction.
 typedef PurchaseSideEffect = Future<void> Function(PurchaseDetails purchase);
 
@@ -29,6 +24,17 @@ typedef PurchaseSuccess = void Function(PurchaseDetails purchase);
 typedef PurchaseError = void Function(String message);
 
 class _RetryState {
+  _RetryState(
+    this.planId,
+    this.couponCode,
+    this.onRetrySuccess,
+    this.onRetryExhausted,
+  );
+
+  final String planId;
+  final String couponCode;
+  final PurchaseSuccess? onRetrySuccess;
+  final PurchaseError? onRetryExhausted;
   bool inFlight = false;
   int attempts = 0;
   Timer? timer;
@@ -36,31 +42,28 @@ class _RetryState {
 
 /// Owns the "get this receipt confirmed by the backend" state machine:
 /// de-duplication of concurrent attempts and background retries with backoff,
-/// until the backend confirms or the account is already active.
+/// until the backend confirms this receipt.
 ///
 /// All domain operations are injected, so it has no dependency on the service
 /// locator or store plugin and is unit-testable in isolation.
 class PurchaseAcknowledger {
   PurchaseAcknowledger({
-    required ReceiptAcknowledger acknowledgeReceipt,
-    required PurchaseResolver resolvePlanId,
-    required PurchaseResolver resolveCouponCode,
-    required RetryKey retryKeyFor,
-    required Future<bool> Function() isAlreadyActive,
-    required PurchaseSideEffect onAcknowledged,
+    required this._acknowledgeReceipt,
+    required this._retryKeyFor,
+    required this._isReceiptConfirmed,
+    required this._onAcknowledged,
     List<Duration> retryDelays = defaultRetryDelays,
     int? maxRetries,
-  }) : _acknowledgeReceipt = acknowledgeReceipt,
-       _resolvePlanId = resolvePlanId,
-       _resolveCouponCode = resolveCouponCode,
-       _retryKeyFor = retryKeyFor,
-       _isAlreadyActive = isAlreadyActive,
-       _onAcknowledged = onAcknowledged,
-       _retryDelays = retryDelays,
+  }) : _retryDelays = retryDelays,
        // Default to the backoff schedule's length so each defined delay runs
        // exactly once. Previously the final delay repeated forever; capping to
        // the schedule keeps the deliberate 5s→…→5min progression and no more.
        _maxRetries = maxRetries ?? retryDelays.length;
+
+  static const retryMessage =
+      'Purchase verification failed. We will retry in the background.';
+  static const retryExhaustedMessage =
+      'We could not verify your purchase. Please try Restore Purchases.';
 
   static const List<Duration> defaultRetryDelays = <Duration>[
     Duration(seconds: 5),
@@ -71,10 +74,8 @@ class PurchaseAcknowledger {
   ];
 
   final ReceiptAcknowledger _acknowledgeReceipt;
-  final PurchaseResolver _resolvePlanId;
-  final PurchaseResolver _resolveCouponCode;
   final RetryKey _retryKeyFor;
-  final Future<bool> Function() _isAlreadyActive;
+  final Future<bool> Function(PurchaseDetails) _isReceiptConfirmed;
   final PurchaseSideEffect _onAcknowledged;
   final List<Duration> _retryDelays;
 
@@ -87,22 +88,44 @@ class PurchaseAcknowledger {
 
   final Map<String, _RetryState> _retries = {};
 
+  bool isPending(PurchaseDetails purchase) =>
+      _retries.containsKey(_retryKeyFor(purchase));
+
+  /// A missing receipt or failed account lookup cannot confirm a payment.
+  Future<bool> isReceiptConfirmed(PurchaseDetails purchase) async {
+    if (purchase.verificationData.serverVerificationData.isEmpty) return false;
+    try {
+      return await _isReceiptConfirmed(purchase);
+    } catch (error, stackTrace) {
+      appLogger.error(
+        '[PurchaseAck] Receipt confirmation failed',
+        error,
+        stackTrace,
+      );
+      return false;
+    }
+  }
+
   /// Acknowledges a freshly delivered [purchase]. On success completes the
   /// store transaction (via `onAcknowledged`) and fires [onSuccess]. On
-  /// failure, fires [onError] once and retries in the background with backoff;
-  /// background attempts never fire the callbacks again.
+  /// failure, fires [onError] once and retries in the background with backoff.
+  /// The original checkout gets [onRetrySuccess] or [onRetryExhausted] once.
   Future<void> acknowledge(
     PurchaseDetails purchase, {
     required String planId,
     required String couponCode,
     required PurchaseSuccess onSuccess,
     required PurchaseError onError,
+    PurchaseSuccess? onRetrySuccess,
+    PurchaseError? onRetryExhausted,
   }) => _attempt(
     purchase,
     planId: planId,
     couponCode: couponCode,
     onSuccess: onSuccess,
     onError: onError,
+    onRetrySuccess: onRetrySuccess,
+    onRetryExhausted: onRetryExhausted,
     isRetry: false,
   );
 
@@ -122,10 +145,15 @@ class PurchaseAcknowledger {
     required bool isRetry,
     PurchaseSuccess? onSuccess,
     PurchaseError? onError,
+    PurchaseSuccess? onRetrySuccess,
+    PurchaseError? onRetryExhausted,
   }) async {
     final key = _retryKeyFor(purchase);
-    final state = _retries.putIfAbsent(key, () => _RetryState());
-    if (state.inFlight) {
+    final state = _retries.putIfAbsent(
+      key,
+      () => _RetryState(planId, couponCode, onRetrySuccess, onRetryExhausted),
+    );
+    if (state.inFlight || state.timer != null) {
       appLogger.info(
         '[PurchaseAck] Acknowledgment already in flight: '
         'productID=${purchase.productID} key=$key',
@@ -176,9 +204,9 @@ class PurchaseAcknowledger {
               '[PurchaseAck] Acknowledgment successful: '
               'productID=${purchase.productID} purchaseID=${purchase.purchaseID}',
             );
-            _clear(key);
             await _onAcknowledged(purchase);
-            if (!isRetry) onSuccess?.call(purchase);
+            _clear(key);
+            onSuccess?.call(purchase);
           },
         );
       } catch (e) {
@@ -210,30 +238,29 @@ class PurchaseAcknowledger {
       error,
     );
 
-    // The backend may have granted access even though this call failed (e.g. a
-    // prior attempt won the race). Trust fresh account state over the error.
-    if (await _isAlreadyActive()) {
+    // The response may have been lost. Existing Pro access alone doesn't
+    // confirm a renewal, so check the specific transaction before finishing.
+    if (await isReceiptConfirmed(purchase)) {
       appLogger.info(
-        '[PurchaseAck] Account already active after failure; finalizing: '
+        '[PurchaseAck] Receipt confirmed after failure; finalizing: '
         'productID=${purchase.productID}',
       );
-      _clear(_retryKeyFor(purchase));
       await _onAcknowledged(purchase);
-      if (!isRetry) onSuccess?.call(purchase);
+      _clear(_retryKeyFor(purchase));
+      onSuccess?.call(purchase);
       return;
     }
 
     if (!isRetry) {
-      onError?.call(
-        'Purchase verification failed. We will retry in the background.',
-      );
+      onError?.call(retryMessage);
     }
     _scheduleRetry(purchase);
   }
 
   void _scheduleRetry(PurchaseDetails purchase) {
     final key = _retryKeyFor(purchase);
-    final state = _retries.putIfAbsent(key, () => _RetryState());
+    final state = _retries[key];
+    if (state == null) return;
     if (state.timer != null) {
       appLogger.info(
         '[PurchaseAck] Retry already scheduled: '
@@ -248,7 +275,8 @@ class PurchaseAcknowledger {
         'giving up until re-delivery on next launch: '
         'productID=${purchase.productID} purchaseID=${purchase.purchaseID}',
       );
-      _clear(_retryKeyFor(purchase));
+      _clear(key);
+      state.onRetryExhausted?.call(retryExhaustedMessage);
       return;
     }
 
@@ -261,20 +289,24 @@ class PurchaseAcknowledger {
     state.timer = Timer(delay, () {
       unawaited(() async {
         try {
-          final planId = await _resolvePlanId(purchase);
-          final couponCode = await _resolveCouponCode(purchase);
           state.timer = null;
           state.attempts += 1;
           await _attempt(
             purchase,
-            planId: planId,
-            couponCode: couponCode,
+            planId: state.planId,
+            couponCode: state.couponCode,
+            onSuccess: state.onRetrySuccess,
             isRetry: true,
           );
         } catch (e, st) {
           state.timer = null;
           appLogger.error('[PurchaseAck] Retry attempt threw', e, st);
-          await _handleFailure(purchase, e, isRetry: true);
+          await _handleFailure(
+            purchase,
+            e,
+            isRetry: true,
+            onSuccess: state.onRetrySuccess,
+          );
         }
       }());
     });

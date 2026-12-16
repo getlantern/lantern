@@ -78,8 +78,9 @@ class _Store extends Fake implements InAppPurchase {
   Future<void>? pendingQuery;
   PurchaseParam? checkout;
 
+  // Keep the store connected while the test inspects the checkout request.
   @override
-  Stream<List<PurchaseDetails>> get purchaseStream => const Stream.empty();
+  Stream<List<PurchaseDetails>> get purchaseStream => Stream.multi((_) {});
 
   @override
   Future<ProductDetailsResponse> queryProductDetails(Set<String> ids) async {
