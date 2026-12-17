@@ -217,6 +217,38 @@ void main() {
     expect(service.acknowledged, hasLength(1));
   });
 
+  testWidgets('reloads a card that became eligible during checkout', (
+    tester,
+  ) async {
+    final enabled = ValueNotifier(false);
+    final eligible = ValueNotifier(false);
+    final service = FakeUserMessageService();
+    addTearDown(enabled.dispose);
+    addTearDown(eligible.dispose);
+    addTearDown(service.dispose);
+    await tester.pumpWidget(
+      _harness(
+        service: service,
+        observer: UserMessageRouteObserver(),
+        dispatcher: _Actions().dispatcher,
+        enabledListenable: enabled,
+        imageCardEligible: eligible,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    service.currentMessage = testUserMessage(card: testImageCard());
+    eligible.value = true;
+    await tester.pumpAndSettle();
+    expect(find.byType(UserMessageImageCard), findsNothing);
+    expect(service.acknowledged, isEmpty);
+
+    enabled.value = true;
+    await tester.pumpAndSettle();
+    expect(find.byType(UserMessageImageCard), findsOneWidget);
+    expect(service.acknowledged, ['campaign-1:generation-1']);
+  });
+
   testWidgets(
     'waits for eligibility and dismisses the displayed card when it is lost',
     (tester) async {
@@ -435,7 +467,7 @@ void main() {
           buttonLabel: 'Learn more',
           action: UserMessageAction(
             type: UserMessageActionType.openHttpsUrl,
-            url: Uri.parse('https://getlantern.org/learn'),
+            url: Uri.parse('https://chat.whatsapp.com/Abc123'),
           ),
         );
       addTearDown(service.dispose);
@@ -453,10 +485,11 @@ void main() {
       expect(actionFinder, findsOneWidget);
       expect(tester.widget(actionFinder), isA<TextButton>());
       expect(find.byKey(UserMessageSnackbar.closeKey), findsOneWidget);
+      expect(actions.urls, isEmpty);
       await tester.tap(actionFinder);
       await tester.tap(actionFinder);
       await tester.pump();
-      expect(actions.urls, [Uri.parse('https://getlantern.org/learn')]);
+      expect(actions.urls, [Uri.parse('https://chat.whatsapp.com/Abc123')]);
     },
   );
 

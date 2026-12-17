@@ -64,7 +64,7 @@ replace golang.getoutline.org/sdk/x => github.com/getlantern/outline-sdk/x v0.3.
 // v0.1.0 plus DNS fixes: queries end when their context is cancelled, a failed
 // DNS-over-TLS handshake closes its socket, and idle DNS-over-HTTPS
 // connections close.
-replace golang.getoutline.org/sdk => github.com/getlantern/outline-sdk v0.1.0-lantern.1
+replace golang.getoutline.org/sdk => github.com/getlantern/outline-sdk v0.1.1-lantern.2
 
 replace github.com/refraction-networking/water => github.com/getlantern/water v0.7.1-alpha.0.20260309190745-bd547c14b4aa
 
@@ -73,10 +73,10 @@ replace github.com/refraction-networking/water => github.com/getlantern/water v0
 require (
 	github.com/alecthomas/assert/v2 v2.3.0
 	github.com/getlantern/broflake v0.0.0-20261120001200-65a56bdcb295
-	github.com/getlantern/common v1.2.1-0.20261216133244-bd7425462305
+	github.com/getlantern/common v1.2.1-0.20261217122327-144c889d2deb
 	github.com/getlantern/lantern-box v0.0.276
 	github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9
-	github.com/getlantern/radiance v0.0.0-20261216173514-69e03fdcd7ad
+	github.com/getlantern/radiance v0.0.0-20261217122630-06ed32649818
 	github.com/sagernet/gvisor v0.0.0-20250325023245-7a9c0f5725fb
 	github.com/sagernet/sing-box v1.14.2
 	github.com/sagernet/sing-tun v0.9.6-0.20260924001923-ddaa4ca25e3b
@@ -235,7 +235,7 @@ require (
 	github.com/getlantern/lantern-water v0.0.0-20260520145825-958775d51395 // indirect
 	github.com/getlantern/osversion v0.0.0-20240418205916-2e84a4a4e175 // indirect
 	github.com/getlantern/pluriconfig v0.0.0-20251126214241-8cc8bc561535 // indirect
-	github.com/getlantern/publicip v0.0.0-20260328175246-2c460fe80c6b // indirect
+	github.com/getlantern/publicip v0.0.0-20261216215038-ffeaaedebe5e // indirect
 	github.com/getlantern/samizdat v0.0.3-0.20261205185717-24ab243eb2d0 // indirect
 	github.com/getlantern/semconv v0.0.0-20261103162524-c0c2ac0e0a3e // indirect
 	github.com/getlantern/soar v0.2.6 // indirect

@@ -85,13 +85,11 @@ class _UserMessageHostState extends ConsumerState<UserMessageHost>
     }
     final eligibilityChanged =
         oldWidget.imageCardEligible != widget.imageCardEligible;
-    if (eligibilityChanged &&
-        widget.enabled &&
-        _lifecycleState == AppLifecycleState.resumed) {
-      // Radiance may now choose a different message from its local snapshot.
-      unawaited(Future.microtask(_controller.loadCurrent));
-    }
     if (oldWidget.enabled != widget.enabled || eligibilityChanged) {
+      if (widget.enabled && _lifecycleState == AppLifecycleState.resumed) {
+        // Card eligibility can change while checkout suppresses messages.
+        unawaited(Future.microtask(_controller.loadCurrent));
+      }
       _scheduleAttempt();
     }
   }
