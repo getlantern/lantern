@@ -404,7 +404,7 @@ class Account extends HookConsumerWidget {
     } catch (e) {
       appLogger.error('Exception during subscription check', e);
     } finally {
-      context.hideLoadingDialog();
+      if (context.mounted) context.hideLoadingDialog();
     }
   }
 
@@ -522,6 +522,10 @@ class Account extends HookConsumerWidget {
     context.showLoadingDialog();
     final result = await ref.read(lanternServiceProvider).logout(email);
     if (!context.mounted) return;
+    if (result.isLeft()) {
+      await ref.read(homeProvider.notifier).reloadUserData(afterLogout: true);
+      if (!context.mounted) return;
+    }
     result.fold(
       (l) {
         context.hideLoadingDialog();
