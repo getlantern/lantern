@@ -81,6 +81,9 @@ open class LanternVpnService :
         // calling the instance it was set up with, so they can't live on the service.
         @Volatile
         private var appTunnelRules: AppTunnelRules = AppTunnelRules.DEFAULT
+        // Rules the live TUN was built with; a start that only switches servers keeps them.
+        @Volatile
+        private var appliedTunnelRules: AppTunnelRules = AppTunnelRules.DEFAULT
 
         // Radiance can keep a peer running across VPN service instances.
         private val peerSockets = PendingSocketProtection()
@@ -189,7 +192,7 @@ open class LanternVpnService :
         if (!Mobile.isRadianceConnected() || !Mobile.isVPNConnected()) return
         // Keep the current tunnel when the selection can't be read.
         val next = loadAppTunnelRules() ?: return
-        if (next == appTunnelRules) return
+        if (next == appliedTunnelRules) return
         AppLogger.i(TAG, "Split tunnel app rules changed, restarting the tunnel to apply them")
         // Radiance only restarts a connected tunnel and keeps the saved server.
         Mobile.restartVPN()
@@ -231,10 +234,11 @@ open class LanternVpnService :
                     AppLogger.d(TAG, "$pkg not installed; not adding it to the tunnel")
                 }
             }
+            // With no allowed app Android captures every app, so capture only ourselves.
+            if (allowed == 0) builder.addAllowedApplication(packageName)
             AppLogger.i(TAG, "Limited the tunnel to $allowed selected apps")
-            if (allowed > 0) return
+            return
         }
-        // An allow list with nothing installed would capture every app, so fall back.
         val disallowed = (rules as? AppTunnelRules.Disallow ?: AppTunnelRules.DEFAULT).packages
         var excluded = 0
         for (pkg in disallowed) {
@@ -360,7 +364,8 @@ open class LanternVpnService :
     }
 
     override fun openTun(tunOptions: TunOptions): Int {
-        val vpnBuilder = createVPNBuilder(tunOptions)
+        val rules = appTunnelRules
+        val vpnBuilder = createVPNBuilder(tunOptions, rules)
         // Protect live sockets bound before consent, while their original routes still work.
         val pfd = peerSockets.withProtectedSockets(::protect) {
             // Drop our previous TUN fd before replacement, including on restarts and upgrades.
@@ -369,6 +374,7 @@ open class LanternVpnService :
                 ?: error("android: the application is not prepared or is revoked")
         }
         mInterface = pfd
+        appliedTunnelRules = rules
         return pfd.fd
     }
 
@@ -713,7 +719,7 @@ open class LanternVpnService :
         MainActivity.receiverRegistered = false
     }
 
-    private fun createVPNBuilder(options: TunOptions): Builder {
+    private fun createVPNBuilder(options: TunOptions, rules: AppTunnelRules): Builder {
         val builder = Builder().setSession(sessionName).setMtu(options.mtu)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -732,7 +738,7 @@ open class LanternVpnService :
         }
 
         // Domestic payment apps and the user's split tunnel apps are handled by the OS.
-        applyAppTunnelRules(builder, appTunnelRules)
+        applyAppTunnelRules(builder, rules)
 
         if (options.autoRoute) {
             if (options.dnsMode.value != Libbox.DNSModeDisabled) {
