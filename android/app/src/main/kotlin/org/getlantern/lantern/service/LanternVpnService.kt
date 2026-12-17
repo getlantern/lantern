@@ -26,6 +26,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import lantern.io.libbox.Libbox
 import lantern.io.libbox.Notification
 import lantern.io.libbox.TunOptions
@@ -167,7 +168,10 @@ open class LanternVpnService :
     init {
         serviceScope.launch {
             for (change in appRulesChanges) {
-                delay(APP_RULES_SETTLE_MS)
+                // Each new edit restarts the settle window.
+                do {
+                    val edited = withTimeoutOrNull(APP_RULES_SETTLE_MS) { appRulesChanges.receive() }
+                } while (edited != null)
                 try {
                     reconnectIfAppRulesChanged()
                 } catch (e: CancellationException) {
@@ -180,12 +184,15 @@ open class LanternVpnService :
     }
 
     private suspend fun reconnectIfAppRulesChanged() {
+        // A start in flight has already read its rules, so compare once it settles.
+        vpnStartGate.awaitIdle()
         if (!Mobile.isRadianceConnected() || !Mobile.isVPNConnected()) return
         // Keep the current tunnel when the selection can't be read.
         val next = loadAppTunnelRules() ?: return
         if (next == appTunnelRules) return
-        AppLogger.i(TAG, "Split tunnel app rules changed, reconnecting to apply them")
-        launchVPN(errorCode = "restart_vpn", restart = true) { Mobile.startVPN() }
+        AppLogger.i(TAG, "Split tunnel app rules changed, restarting the tunnel to apply them")
+        // Radiance only restarts a connected tunnel and keeps the saved server.
+        Mobile.restartVPN()
     }
 
     /** Reads the split tunnel selection from radiance; null when it can't be read. */
