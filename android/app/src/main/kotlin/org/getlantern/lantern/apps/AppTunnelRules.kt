@@ -8,6 +8,12 @@ internal sealed class AppTunnelRules {
     /** Only these apps are captured by the VPN. */
     data class AllowOnly(val packages: Set<String>) : AppTunnelRules()
 
+    /** Drops packages that aren't installed, so equal rules build the same tunnel. */
+    fun installedOnly(isInstalled: (String) -> Boolean): AppTunnelRules = when (this) {
+        is Disallow -> Disallow(packages.filter(isInstalled).toSet())
+        is AllowOnly -> AllowOnly(packages.filter(isInstalled).toSet())
+    }
+
     companion object {
         const val POLICY_INCLUDE = "include"
 

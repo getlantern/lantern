@@ -1,13 +1,16 @@
 package org.getlantern.lantern.service
 
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Network
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import androidx.core.content.ContextCompat
 import java.io.IOException
 import java.util.concurrent.TimeoutException
 import kotlinx.coroutines.CancellationException
@@ -168,6 +171,13 @@ open class LanternVpnService :
 
     private val appRulesChanges = Channel<Unit>(Channel.CONFLATED)
 
+    // A selected app installed mid-session only joins the per-app rules on a new tunnel.
+    private val packageAddedReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            appRulesChanges.trySend(Unit)
+        }
+    }
+
     init {
         serviceScope.launch {
             for (change in appRulesChanges) {
@@ -192,7 +202,7 @@ open class LanternVpnService :
         if (!Mobile.isRadianceConnected() || !Mobile.isVPNConnected()) return
         // Keep the current tunnel when the selection can't be read.
         val next = loadAppTunnelRules() ?: return
-        if (next == appliedTunnelRules) return
+        if (next == appliedTunnelRules.installedOnly(::isInstalled)) return
         AppLogger.i(TAG, "Split tunnel app rules changed, restarting the tunnel to apply them")
         // Radiance only restarts a connected tunnel and keeps the saved server.
         Mobile.restartVPN()
@@ -217,10 +227,17 @@ open class LanternVpnService :
             packages = selected,
             capturesAllApps = capturesAllApps,
             ownPackage = packageName,
-        )
+        ).installedOnly(::isInstalled)
     } catch (e: Exception) {
         AppLogger.w(TAG, "Could not read split tunnel state for per-app VPN rules", e)
         null
+    }
+
+    private fun isInstalled(pkg: String): Boolean = try {
+        packageManager.getApplicationInfo(pkg, 0)
+        true
+    } catch (_: PackageManager.NameNotFoundException) {
+        false
     }
 
     private fun applyAppTunnelRules(builder: Builder, rules: AppTunnelRules) {
@@ -250,6 +267,12 @@ open class LanternVpnService :
             }
         }
         AppLogger.i(TAG, "Excluded $excluded apps from the tunnel")
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        val filter = IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") }
+        ContextCompat.registerReceiver(this, packageAddedReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onStartCommand(
@@ -320,6 +343,7 @@ open class LanternVpnService :
     override fun onDestroy() {
         try {
             AppLogger.d(TAG, "destroying LanternVpnService")
+            runCatching { unregisterReceiver(packageAddedReceiver) }
             // Only the TUN fd close stays synchronous on the main thread — it's
             // cheap and the OS should release the interface promptly.
             closeTunInterface()

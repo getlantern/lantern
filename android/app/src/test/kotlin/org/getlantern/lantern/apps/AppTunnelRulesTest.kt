@@ -50,6 +50,19 @@ class AppTunnelRulesTest {
     }
 
     @Test
+    fun installedOnlyDropsMissingPackages() {
+        val installed = setOf("com.example.app")
+        assertEquals(
+            AppTunnelRules.AllowOnly(installed),
+            AppTunnelRules.AllowOnly(installed + "com.example.gone").installedOnly(installed::contains),
+        )
+        assertEquals(
+            AppTunnelRules.Disallow(installed),
+            AppTunnelRules.Disallow(AppFilters.TUNNEL_BYPASS + installed).installedOnly(installed::contains),
+        )
+    }
+
+    @Test
     fun unknownPolicyIsTreatedAsExclude() {
         assertEquals(AppTunnelRules.Disallow(AppFilters.TUNNEL_BYPASS + auto), rules(policy = ""))
     }
