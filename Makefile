@@ -1034,6 +1034,17 @@ build-android: check-android-sdk check-gomobile $(ANDROID_ABI_STAMP) $(MAYBE_STE
 	cp $(ANDROID_LIB_BUILD) $(ANDROID_LIBS_DIR)
 	@echo "Built Android library: $(ANDROID_LIBS_DIR)/$(ANDROID_LIB)"
 
+ANDROIDBATT_BUILD_FLAGS = $(if $(radiance),-radiance "$(radiance)") $(if $(ref),-ref "$(ref)") $(if $(filter-out 0 false no,$(swap)),-swap) $(if $(base_apk),-base-apk "$(base_apk)") $(if $(filter-out undefined,$(origin log_level)),-log-level "$(log_level)") $(if $(filter-out 0 false no,$(exec_trace)),-exec-trace) -o "$(or $(apk),bin/androidbatt.apk)"
+
+.PHONY: build-androidbatt androidbatt
+build-androidbatt:
+	go build -o bin/androidbatt ./tools/androidbatt
+	bin/androidbatt build $(ANDROIDBATT_BUILD_FLAGS)
+
+androidbatt:
+	go build -o bin/androidbatt ./tools/androidbatt
+	bin/androidbatt measure $(ANDROIDBATT_BUILD_FLAGS) $(if $(serial),-serial "$(serial)") $(if $(minutes),-minutes "$(minutes)") $(if $(settle),-settle "$(settle)") $(if $(label),-label "$(label)") $(if $(runs),-out "$(runs)")
+
 .PHONY: android-obfuscated
 android-obfuscated: build-android-obfuscated
 

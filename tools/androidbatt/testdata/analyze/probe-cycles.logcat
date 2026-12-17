@@ -1,0 +1,6 @@
+12-01 00:00:10.000 42 54 I GoLog : time="2026-12-01 00:00:10.000 UTC" level=INFO msg="outbound connection to [probe.example]:443"
+12-01 00:00:40.000 42 54 I GoLog : time="2026-12-01 00:00:40.000 UTC" level=INFO msg="outbound connection to [probe.example]:443"
+12-01 00:01:05.000 42 54 I GoLog : time="2026-12-01 00:01:05.000 UTC" level=INFO msg="outbound connection to [probe.example]:443"
+12-01 00:01:19.000 42 54 I GoLog : time="2026-12-01 00:01:19.000 UTC" level=INFO msg="Fetching config"
+12-01 00:01:21.000 42 54 I GoLog : time="2026-12-01 00:01:21.000 UTC" level=INFO msg="outbound connection to 192.0.2.20:443" id=15
+12-01 00:01:35.001 42 54 I GoLog : time="2026-12-01 00:01:35.001 UTC" level=INFO msg="outbound connection to [probe.example]:443"

@@ -1,0 +1,23 @@
+--------- beginning of main
+01-01 00:00:01.000 42 54 I GoLog : time="2026-01-01 03:30:01.000 UTC" level=INFO msg="inbound connection from 192.0.2.11:1234" tag=inbound/tun[demo] id=31
+01-01 00:00:01.001 42 54 I GoLog : time="2026-01-01 03:30:01.001 UTC" level=INFO msg="outbound connection to 192.0.2.40:443" tag=outbound/hysteria2[h2.example] id=31
+01-01 00:00:02.000 42 54 I GoLog : time="2026-01-01 03:30:02.000 UTC" level=INFO msg="inbound connection from 127.0.0.1:41544" tag=inbound/mixed[bypass-in] id=40
+01-01 00:00:02.000 42 54 I GoLog : time="2026-01-01 03:30:02.000 UTC" level=INFO msg="inbound connection to [domain]:443" tag=inbound/mixed[bypass-in] id=40
+01-01 00:00:02.001 42 54 I GoLog : time="2026-01-01 03:30:02.001 UTC" level=INFO msg="outbound connection to [domain]:443" tag=outbound/direct[direct] id=40
+01-01 00:00:03.000 42 54 I GoLog : time="2026-01-01 03:30:03.000 UTC" level=DEBUG msg="User-message fetch completed" result=no_message poll_in=5m0s
+01-01 00:00:03.500 42 54 I GoLog : time="2026-01-01 03:30:03.500 UTC" level=WARN msg="User-message fetch failed" category=http
+01-01 00:00:03.600 42 54 I GoLog : time="2026-01-01 03:30:03.600 UTC" level=INFO msg="inbound packet connection to 192.0.2.42:443" tag=inbound/tun[demo] id=33
+01-01 00:00:03.601 42 54 I GoLog : time="2026-01-01 03:30:03.601 UTC" level=INFO msg="outbound packet connection to 192.0.2.42:443" tag=outbound/hysteria2[h2.example] id=33
+01-01 00:00:03.700 42 54 I GoLog : time="2026-01-01 03:30:03.700 UTC" level=ERROR msg="listen packet connection using outbound/hysteria2[h2.example]: refused" id=33
+01-01 00:00:03.800 42 54 I GoLog : time="2026-01-01 03:30:03.800 UTC" level=INFO msg="inbound connection from 192.0.2.11:1241" tag=inbound/tun[demo] id=34
+01-01 00:00:03.801 42 54 I GoLog : time="2026-01-01 03:30:03.801 UTC" level=INFO msg="outbound connection to 192.0.2.43:443" tag=outbound/hysteria2[h2.example] id=34
+01-01 00:00:03.900 42 54 I GoLog : time="2026-01-01 03:30:03.900 UTC" level=ERROR msg="connection upload handshake: reset" id=34
+01-01 00:00:04.000 42 54 I GoLog : time="2026-01-01 03:30:04.000 UTC" level=DEBUG msg="connected to datacap SSE stream"
+01-01 00:00:05.000 42 54 I GoLog : time="2026-01-01 03:30:05.000 UTC" level=DEBUG msg="datacap updated" bytesUsed=1024
+01-01 00:00:06.000 42 54 I GoLog : time="2026-01-01 03:30:06.000 UTC" level=INFO msg="inbound connection from 192.0.2.11:1240" tag=inbound/tun[demo] id=32
+01-01 00:00:06.001 42 54 I GoLog : time="2026-01-01 03:30:06.001 UTC" level=INFO msg="outbound connection to 192.0.2.41:443" tag=outbound/samizdat[sz.example] id=32
+01-01 00:00:07.001 42 54 I GoLog : time="2026-01-01 03:30:07.001 UTC" level=ERROR msg="open connection to 192.0.2.41:443 using outbound/samizdat[sz.example]: i/o timeout" id=32
+01-01 00:00:11.000 42 54 I GoLog : time="2026-01-01 03:30:11.000 UTC" level=DEBUG msg="connection upload finished" id=31
+01-01 00:00:12.000 42 54 I GoLog : time="2026-01-01 03:30:12.000 UTC" level=TRACE msg="connection download closed" id=31
+01-01 00:00:13.000 42 54 I GoLog : time="2026-01-01 03:30:13.000 UTC" level=DEBUG msg="connection download finished" id=40
+01-01 00:00:24.000 42 54 I Other : End marker

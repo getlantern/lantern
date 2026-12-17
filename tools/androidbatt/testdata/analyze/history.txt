@@ -1,0 +1,13 @@
+Battery History (synthetic):
+  0 (2) RESET:TIME: 2026-01-01-00-00-00
+  +4s500ms (2) -mobile_radio
+  +6s (2) -mobile_radio
+  +10s (2) +mobile_radio
+  +11s (2) +mobile_radio
+  +20s (2) -mobile_radio
+  +30s (2) +mobile_radio
+  +44s500ms (2) +screen
+
+Statistics since last charge:
+  +2h03m12s (1) state-change
+  Cellular kernel active time: 1m 2s 300ms (12.5%)
