@@ -19,6 +19,7 @@ import 'package:lantern/core/utils/platform_utils.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../features/home/provider/home_notifier.dart';
+import '../../lantern/lantern_service.dart';
 import '../../lantern/lantern_service_notifier.dart';
 import '../services/injection_container.dart';
 import '../services/local_storage_service.dart';
@@ -197,14 +198,37 @@ Future<bool> checkUserAccountStatus(
   String? subscriptionBefore,
   List<Duration> delays = kDefaultAccountStatusDelays,
 }) async {
+  if (!context.mounted) return false;
+  return pollForPurchase(
+    ref.read(lanternServiceProvider),
+    expirationBefore: expirationBefore,
+    subscriptionBefore: subscriptionBefore,
+    delays: delays,
+    cancelled: () => !context.mounted,
+    onConfirmed: (user) => ref.read(homeProvider.notifier).updateUserData(user),
+  );
+}
+
+/// Store payments can settle after their screen closes. Screen-bound polls
+/// can stop early by supplying [cancelled].
+Future<bool> pollForPurchase(
+  LanternService service, {
+  required void Function(UserResponseModel) onConfirmed,
+  void Function(bool succeeded)? onAccountRead,
+  int? expirationBefore,
+  String? subscriptionBefore,
+  List<Duration> delays = kDefaultAccountStatusDelays,
+  bool Function()? cancelled,
+}) async {
   for (final delay in delays) {
-    if (!context.mounted) return false;
+    if (cancelled?.call() == true) return false;
     appLogger.info("Checking user account status with delay: $delay");
     if (delay != Duration.zero) await Future.delayed(delay);
-    if (!context.mounted) return false;
+    if (cancelled?.call() == true) return false;
 
-    final result = await ref.read(lanternServiceProvider).fetchUserData();
-    if (!context.mounted) return false;
+    final result = await service.fetchUserData();
+    if (cancelled?.call() == true) return false;
+    onAccountRead?.call(result.isRight());
     final purchased = result.fold(
       (failure) {
         appLogger.error("Failed to fetch user data: $failure");
@@ -219,7 +243,7 @@ Future<bool> checkUserAccountStatus(
         );
         if (purchased) {
           appLogger.info("User account has Pro entitlement");
-          ref.read(homeProvider.notifier).updateUserData(newUser);
+          onConfirmed(newUser);
         } else if (userData.isPro) {
           appLogger.info(
             "User is Pro but expiration has not advanced past "

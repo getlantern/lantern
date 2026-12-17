@@ -66,11 +66,18 @@ extension SnackBarExtensions on BuildContext {
 }
 
 extension DialogExtensions on BuildContext {
-  void showLoadingDialog() {
+  // The overlay is shared across routes. A late callback can dismiss only
+  // the loader it opened by supplying the same owner.
+  static Object? _loaderOwner;
+
+  void showLoadingDialog({Object? owner}) {
+    _loaderOwner = owner;
     loaderOverlay.show();
   }
 
-  void hideLoadingDialog() {
+  void hideLoadingDialog({Object? owner}) {
+    if (owner != null && !identical(owner, _loaderOwner)) return;
+    _loaderOwner = null;
     loaderOverlay.hide();
   }
 }

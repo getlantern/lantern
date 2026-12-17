@@ -28,6 +28,7 @@ class PaymentNotifier extends _$PaymentNotifier {
     required PaymentSuccessCallback onSuccess,
     required PaymentErrorCallback onError,
     String couponCode = '',
+    bool commitment = false,
   }) async {
     return ref
         .read(lanternServiceProvider)
@@ -36,6 +37,7 @@ class PaymentNotifier extends _$PaymentNotifier {
           onSuccess: onSuccess,
           onError: onError,
           couponCode: couponCode,
+          commitment: commitment,
         );
   }
 
@@ -75,20 +77,6 @@ class PaymentNotifier extends _$PaymentNotifier {
           planId: planId,
           email: email,
           idempotencyKey: idempotencyKey,
-          couponCode: couponCode,
-        );
-  }
-
-  Future<Either<Failure, Map<String, dynamic>>> stripeSubscription(
-    String planId,
-    String email, {
-    String couponCode = '',
-  }) async {
-    return ref
-        .read(lanternServiceProvider)
-        .stipeSubscription(
-          planId: planId,
-          email: email,
           couponCode: couponCode,
         );
   }

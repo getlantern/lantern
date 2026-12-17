@@ -19,6 +19,7 @@ class ConfirmEmail extends HookConsumerWidget {
   /// Optional parameter for new password, used in change email flow
   final String? password;
   final AuthFlow authFlow;
+  final CheckoutVisit? checkoutVisit;
 
   /// Web-licensing key to pre-fill on the license screen.
   final String licenseKey;
@@ -28,6 +29,7 @@ class ConfirmEmail extends HookConsumerWidget {
     required this.email,
     this.password,
     this.authFlow = AuthFlow.signUp,
+    this.checkoutVisit,
     this.licenseKey = '',
   });
 
@@ -37,9 +39,9 @@ class ConfirmEmail extends HookConsumerWidget {
     final isPinCodeValid = useState(false);
     final codeController = useTextEditingController();
     useEffect(() {
-      CheckoutFunnel.reached('email_code');
+      checkoutVisit?.reached('email_code');
       return null;
-    }, const []);
+    }, [checkoutVisit]);
 
     return PopScope(
       canPop: false,
@@ -132,20 +134,14 @@ class ConfirmEmail extends HookConsumerWidget {
   void onContinueTap(BuildContext context, WidgetRef ref, String code) {
     switch (authFlow) {
       case AuthFlow.signUp:
-        validateCode(context, ref, code);
-        break;
       case AuthFlow.resetPassword:
-        validateCode(context, ref, code);
-        break;
       case AuthFlow.lanternProLicense:
+      case AuthFlow.renewSubscription:
         validateCode(context, ref, code);
-        break;
       case AuthFlow.oauth:
         throw Exception('OAuth flow should not reach this point');
       case AuthFlow.changeEmail:
         completeChangeEmail(context, ref, code);
-      case AuthFlow.renewSubscription:
-        validateCode(context, ref, code);
     }
   }
 
@@ -190,16 +186,14 @@ class ConfirmEmail extends HookConsumerWidget {
     final result = await ref
         .read(authProvider.notifier)
         .validateRecoveryCode(email, code);
-    if (CheckoutFunnel.active) {
-      Telemetry.track(CheckoutEvent.emailVerified, {
-        'reason': result.fold(
-          (failure) => failure.localizedErrorMessage == 'invalid_code'.i18n
-              ? 'invalid_code'
-              : 'verify_error',
-          (_) => null,
-        ),
-      });
-    }
+    checkoutVisit?.track(CheckoutEvent.emailVerified, {
+      'reason': result.fold(
+        (failure) => failure.localizedErrorMessage == 'invalid_code'.i18n
+            ? 'invalid_code'
+            : 'verify_error',
+        (_) => null,
+      ),
+    });
 
     result.fold(
       (failure) {
@@ -231,7 +225,12 @@ class ConfirmEmail extends HookConsumerWidget {
         }
 
         appRouter.push(
-          ChoosePaymentMethod(email: email, authFlow: authFlow, code: code),
+          ChoosePaymentMethod(
+            email: email,
+            authFlow: authFlow,
+            code: code,
+            checkoutVisit: checkoutVisit,
+          ),
         );
         break;
       case AuthFlow.lanternProLicense:
@@ -248,7 +247,12 @@ class ConfirmEmail extends HookConsumerWidget {
       case AuthFlow.renewSubscription:
         // Set the password first, then CreatePassword reopens checkout.
         appRouter.push(
-          CreatePassword(email: email, authFlow: authFlow, code: code),
+          CreatePassword(
+            email: email,
+            authFlow: authFlow,
+            code: code,
+            checkoutVisit: checkoutVisit,
+          ),
         );
     }
   }

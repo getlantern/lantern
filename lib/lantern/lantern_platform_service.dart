@@ -936,6 +936,7 @@ class LanternPlatformService implements LanternCoreService {
     required PaymentSuccessCallback onSuccess,
     required PaymentErrorCallback onError,
     String couponCode = '',
+    bool commitment = false,
   }) async {
     try {
       await sl<AppPurchase>().startSubscription(
@@ -943,6 +944,7 @@ class LanternPlatformService implements LanternCoreService {
         onSuccess: onSuccess,
         onError: onError,
         couponCode: couponCode,
+        commitment: commitment,
       );
       return Right(unit);
     } catch (e) {

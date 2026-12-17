@@ -1,5 +1,6 @@
 import 'package:lantern/core/extensions/plan.dart';
 import 'package:lantern/core/models/plan_data.dart';
+import 'package:lantern/core/services/app_purchase.dart' show StoreCommitment;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/common/common.dart';
@@ -14,6 +15,18 @@ class PlanItem extends StatelessWidget {
   /// alongside the strikethrough original price.
   final int discountPct;
 
+  /// When set, the card sells the plan as monthly payments over a commitment.
+  final StoreCommitment? commitment;
+
+  /// Replaces the plan's description as the card title.
+  final String? title;
+
+  /// How the plan bills, shown under the title.
+  final String billingNote;
+
+  /// Tightens the gap above a card that has no badge to make room for.
+  final bool dense;
+
   const PlanItem({
     super.key,
     required this.plan,
@@ -21,14 +34,22 @@ class PlanItem extends StatelessWidget {
     required this.onPressed,
     this.referralMessage = '',
     this.discountPct = 0,
+    this.commitment,
+    this.title,
+    this.billingNote = '',
+    this.dense = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final originalPrice = plan.formatOriginalPrice;
-    // Set for any store offer, a public intro or an affiliate one.
-    final offerCaption = plan.storeOfferCaption;
+    final commitment = this.commitment;
+    final originalPrice = commitment != null ? '' : plan.formatOriginalPrice;
+    // Set for any store offer, a public intro or an affiliate one. The
+    // commitment card states its payments and total there instead.
+    final offerCaption = commitment != null
+        ? 'commitment_total'.i18n.fill([commitment.total])
+        : plan.storeOfferCaption;
     final hasStoreOffer = offerCaption.isNotEmpty;
     final offerPercent = plan.storeOfferPercent;
     final showOriginalPrice =
@@ -37,7 +58,10 @@ class PlanItem extends StatelessWidget {
 
     // An offer can sit on any one plan. No badge when an affiliate discount is
     // applied, so it doesn't compete with the strikethrough pricing.
-    final showBadge = (plan.bestValue || hasStoreOffer) && discountPct == 0;
+    final showBadge =
+        commitment == null &&
+        (plan.bestValue || hasStoreOffer) &&
+        discountPct == 0;
     final badgeLabel = !hasStoreOffer
         ? 'best_value'.i18n
         : offerPercent > 0
@@ -48,7 +72,7 @@ class PlanItem extends StatelessWidget {
       clipBehavior: Clip.none,
       children: [
         Padding(
-          padding: EdgeInsets.only(top: 18),
+          padding: EdgeInsets.only(top: dense && !showBadge ? 8 : 18),
           child: AppFocusable(
             onActivate: () => onPressed.call(plan),
             borderRadius: BorderRadius.circular(16),
@@ -71,11 +95,18 @@ class PlanItem extends StatelessWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              plan.description.toTitleCase(),
+                              title ?? plan.description.toTitleCase(),
                               style: textTheme.titleMedium!.copyWith(
                                 color: context.textPrimary,
                               ),
                             ),
+                            if (billingNote.isNotEmpty)
+                              Text(
+                                billingNote,
+                                style: textTheme.labelMedium!.copyWith(
+                                  color: context.textTertiary,
+                                ),
+                              ),
                             if (referralMessage.isNotEmpty)
                               Text(
                                 referralMessage,
@@ -95,7 +126,11 @@ class PlanItem extends StatelessWidget {
                               spacing: 6,
                               children: [
                                 Text(
-                                  plan.displayPrice,
+                                  commitment != null
+                                      ? 'price_per_month'.i18n.fill([
+                                          commitment.monthly,
+                                        ])
+                                      : plan.displayPrice,
                                   style: textTheme.titleMedium!.copyWith(
                                     color: context.textLink,
                                   ),
