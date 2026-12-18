@@ -25,6 +25,8 @@ internal class VpnStartGate(
     private var activeStart: Job? = null
     private var pendingStops = 0
     private var stopGeneration = 0L
+    // A native restart callback can arrive after Stop has already left the gate.
+    private var stopped = false
 
     /** Why [run] declined a start. Decided atomically with the gate state. */
     enum class Rejection {
@@ -59,7 +61,7 @@ internal class VpnStartGate(
             synchronized(stateLock) {
                 onRequest()
                 // A restart queued before Stop must not reconnect after teardown.
-                if (pendingStops != 0 || generation != stopGeneration) {
+                if (pendingStops != 0 || generation != stopGeneration || (waitForIdle && stopped)) {
                     return@coroutineScope reject(Rejection.STOPPING, onRejected)
                 }
                 if (!waitForIdle) {
@@ -96,6 +98,7 @@ internal class VpnStartGate(
         synchronized(stateLock) {
             pendingStops++
             stopGeneration++
+            stopped = true
             activeStart?.cancel()
         }
         try {
@@ -126,6 +129,8 @@ internal class VpnStartGate(
                 // JNI is not cancellable. Keep its caller alive until it returns
                 // so success, failure, and Stop all finish through the same path.
                 withContext(dispatcher) { connect() }
+                // Only a successful connection after Stop can admit restarts again.
+                publish { stopped = false }
             } finally {
                 deadline.cancel()
             }
