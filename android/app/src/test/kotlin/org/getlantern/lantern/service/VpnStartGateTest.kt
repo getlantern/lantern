@@ -325,6 +325,7 @@ class VpnStartGateTest {
                 first.join()
                 stop.join()
                 assertEquals(listOf("disconnecting", "disconnected"), events)
+                assertFalse(gate.run(waitForIdle = true) { error("late completion undid Stop") })
                 assertTrue(gate.run {})
             } finally {
                 finishNative.countDown()
@@ -444,6 +445,20 @@ class VpnStartGateTest {
         first.join()
         idle.await()
         assertTrue(gate.run {})
+    }
+
+    @Test(timeout = 10_000)
+    fun stopRejectsLateNativeRestartUntilAnotherConnectionSucceeds() = runBlocking {
+        val gate = VpnStartGate()
+        gate.run { it.connect(1_000) {} }
+        gate.stop {}
+
+        // Radiance accepted the restart earlier, but its callback enters the gate after Stop.
+        assertFalse(gate.run(waitForIdle = true) { error("a late callback must not undo Stop") })
+        gate.run { /* a start that returned before connecting */ }
+        assertFalse(gate.run(waitForIdle = true) { error("still stopped") })
+        assertTrue(gate.run { it.connect(1_000) {} })
+        assertTrue(gate.run(waitForIdle = true) {})
     }
 
     @Test(timeout = 10_000)

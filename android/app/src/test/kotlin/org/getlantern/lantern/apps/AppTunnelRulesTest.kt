@@ -1,6 +1,9 @@
 package org.getlantern.lantern.apps
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class AppTunnelRulesTest {
@@ -50,16 +53,53 @@ class AppTunnelRulesTest {
     }
 
     @Test
-    fun installedOnlyDropsMissingPackages() {
-        val installed = setOf("com.example.app")
+    fun resolveDropsMissingPackages() {
+        val installed = mapOf("com.example.app" to 10001)
         assertEquals(
-            AppTunnelRules.AllowOnly(installed),
-            AppTunnelRules.AllowOnly(installed + "com.example.gone").installedOnly(installed::contains),
+            AppTunnelRules.AllowOnly(installed.keys),
+            AppTunnelRules.AllowOnly(installed.keys + "com.example.gone").resolve(installed::get).rules,
         )
         assertEquals(
-            AppTunnelRules.Disallow(installed),
-            AppTunnelRules.Disallow(AppFilters.TUNNEL_BYPASS + installed).installedOnly(installed::contains),
+            AppTunnelRules.Disallow(installed.keys),
+            AppTunnelRules.Disallow(AppFilters.TUNNEL_BYPASS + installed.keys).resolve(installed::get).rules,
         )
+    }
+
+    @Test
+    fun installingOrRemovingTheOnlySelectedAppChangesTheSnapshot() {
+        val selection = rules(policy = "include")
+        val missing = selection.resolve { null }
+        assertEquals(AppTunnelRules.AllowOnly(emptySet()), missing.rules)
+        assertNotEquals(missing, selection.resolve { 10001 })
+    }
+
+    @Test
+    fun reinstallChangesTheSnapshotOnlyWhenTheUidChanges() {
+        for (selection in listOf(rules(), rules(policy = "include"))) {
+            val installed = mutableMapOf(auto to 10001)
+            val applied = selection.resolve(installed::get)
+            assertEquals(applied, selection.resolve(installed::get))
+
+            installed[auto] = 10002
+            assertNotEquals(applied, selection.resolve(installed::get))
+        }
+    }
+
+    @Test
+    fun retriesTransientReadOnceAndKeepsPersistentFailuresBounded() = runBlocking {
+        var reads = 0
+        val recovered = AppTunnelRules.readWithRetry {
+            if (++reads == 1) null else rules()
+        }
+        assertEquals(rules(), recovered)
+        assertEquals(2, reads)
+
+        reads = 0
+        assertNull(AppTunnelRules.readWithRetry {
+            reads++
+            null
+        })
+        assertEquals(2, reads)
     }
 
     @Test

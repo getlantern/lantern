@@ -201,6 +201,7 @@ class MethodHandler : FlutterPlugin,
         const val channelName = "org.getlantern.lantern/method"
         private const val MAX_EXTERNAL_URL_FALLBACK_DEPTH = 3
         private const val SHARE_SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000L
+        private val splitTunnelEdits = SplitTunnelEdits { LanternVpnService.onSplitTunnelChanged() }
     }
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -303,8 +304,7 @@ class MethodHandler : FlutterPlugin,
                 scope.launch {
                     result.runCatching {
                         val enabled = call.argument<Boolean>("enabled") ?: error("Missing enabled")
-                        Mobile.setSplitTunnelingEnabled(enabled)
-                        LanternVpnService.onSplitTunnelChanged()
+                        splitTunnelEdits.write { Mobile.setSplitTunnelingEnabled(enabled) }
                         withContext(Dispatchers.Main) { success("ok") }
                     }.onFailure { e ->
                         result.error(
@@ -322,8 +322,7 @@ class MethodHandler : FlutterPlugin,
                         val filterType =
                             call.argument<String>("filterType") ?: error("Missing filterType")
                         val value = call.argument<String>("value") ?: error("Missing value")
-                        Mobile.addSplitTunnelItem(filterType, value)
-                        LanternVpnService.onSplitTunnelChanged()
+                        splitTunnelEdits.write { Mobile.addSplitTunnelItem(filterType, value) }
                         success("Item added")
                     }.onFailure { e ->
                         result.error(
@@ -341,8 +340,7 @@ class MethodHandler : FlutterPlugin,
                         val filterType =
                             call.argument<String>("filterType") ?: error("Missing filterType")
                         val value = call.argument<String>("value") ?: error("Missing value")
-                        Mobile.removeSplitTunnelItem(filterType, value)
-                        LanternVpnService.onSplitTunnelChanged()
+                        splitTunnelEdits.write { Mobile.removeSplitTunnelItem(filterType, value) }
                         success("Item removed")
                     }.onFailure { e ->
                         result.error(
@@ -1205,7 +1203,7 @@ class MethodHandler : FlutterPlugin,
                     result.runCatching {
                         val filterType =
                             call.argument<String>("filterType") ?: error("Missing filterType")
-                        val json = Mobile.getSplitTunnelItems(filterType)
+                        val json = splitTunnelEdits.read { Mobile.getSplitTunnelItems(filterType) }
                         withContext(Dispatchers.Main) { success(json) }
                     }.onFailure { e ->
                         result.error(
@@ -1218,16 +1216,16 @@ class MethodHandler : FlutterPlugin,
             }
 
             Methods.GetSplitTunnelState.method -> scope.handleValue(result, "SPLIT_TUNNEL_ERROR") {
-                Mobile.getSplitTunnelStateJSON()
+                splitTunnelEdits.read { Mobile.getSplitTunnelStateJSON() }
             }
 
             Methods.SwitchSplitTunnelPolicy.method -> scope.handleValue(result, "SPLIT_TUNNEL_ERROR") {
-                Mobile.switchSplitTunnelPolicy(requireNotNull(call.argument<String>("policy")))
-                    .also { LanternVpnService.onSplitTunnelChanged() }
+                val policy = requireNotNull(call.argument<String>("policy"))
+                splitTunnelEdits.write { Mobile.switchSplitTunnelPolicy(policy) }
             }
 
             Methods.ClearSplitTunnelApps.method -> scope.handleValue(result, "SPLIT_TUNNEL_ERROR") {
-                Mobile.clearSplitTunnelApps().also { LanternVpnService.onSplitTunnelChanged() }
+                splitTunnelEdits.write { Mobile.clearSplitTunnelApps() }
             }
 
             Methods.NormalizeSplitTunnelWebsite.method -> scope.handleValue(result, "SPLIT_TUNNEL_ERROR") {
