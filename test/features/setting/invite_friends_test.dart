@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:lantern/core/common/app_asset.dart';
 import 'package:lantern/core/common/app_theme.dart';
 import 'package:lantern/core/models/user.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
@@ -65,6 +67,28 @@ void main() {
 
     await tester.pump(const Duration(seconds: 10));
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('keyboard and remote can open and close the info tooltip', (
+    tester,
+  ) async {
+    await _pump(tester, {'bonusDays': '60'});
+    expect(find.text('months_earned'), findsOneWidget);
+
+    final icon = find.descendant(
+      of: find.byType(Tooltip),
+      matching: find.byType(AppImage),
+    );
+    Focus.of(tester.element(icon)).requestFocus();
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text(tooltip), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.text(tooltip), findsNothing);
   });
 
   testWidgets('no earned row or info icon without bonus time', (tester) async {

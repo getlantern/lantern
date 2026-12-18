@@ -24,6 +24,7 @@ class InviteFriends extends HookConsumerWidget {
         ? 'month_earned'.i18n.fill([bonusMonths])
         : 'months_earned'.i18n.fill([bonusMonths]);
     final isCopied = useState(false);
+    final bonusInfoKey = useMemoized(GlobalKey<TooltipState>.new);
     final textTheme = Theme.of(context).textTheme;
 
     return BaseScreen(
@@ -101,8 +102,7 @@ class InviteFriends extends HookConsumerWidget {
                                   ),
                                 ),
                               ),
-                              SizedBox(width: 2.0),
-                              _bonusInfoTooltip(context),
+                              _bonusInfoTooltip(context, bonusInfoKey),
                             ],
                           ),
                           trailing: AppTextButton(
@@ -141,8 +141,12 @@ class InviteFriends extends HookConsumerWidget {
   }
 
   // Tap to open: the default long-press isn't discoverable on an info icon.
-  Widget _bonusInfoTooltip(BuildContext context) {
+  Widget _bonusInfoTooltip(
+    BuildContext context,
+    GlobalKey<TooltipState> tooltipKey,
+  ) {
     return Tooltip(
+      key: tooltipKey,
       message: 'free_months_applied_after_subscription'.i18n,
       triggerMode: TooltipTriggerMode.tap,
       showDuration: Duration(seconds: 6),
@@ -156,12 +160,24 @@ class InviteFriends extends HookConsumerWidget {
       ),
       textStyle: Theme.of(context).textTheme.bodyMedium!
           .copyWith(color: context.textInverse),
-      child: Padding(
-        padding: const EdgeInsets.all(4.0),
-        child: AppImage(
-          path: AppImagePaths.info,
-          height: 18.0,
-          color: context.textSecondary,
+      child: AppFocusable(
+        // Taps go to the tooltip's own trigger; Select or Enter toggles it.
+        handlesTap: false,
+        borderRadius: BorderRadius.circular(8.0),
+        onActivate: () {
+          final shown = tooltipKey.currentState?.ensureTooltipVisible();
+          if (shown != true) Tooltip.dismissAllToolTips();
+        },
+        child: SizedBox(
+          width: 36.0,
+          height: 48.0,
+          child: Center(
+            child: AppImage(
+              path: AppImagePaths.info,
+              height: 18.0,
+              color: context.textSecondary,
+            ),
+          ),
         ),
       ),
     );
