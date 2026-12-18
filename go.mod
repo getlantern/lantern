@@ -61,9 +61,9 @@ replace github.com/tetratelabs/wazero => github.com/getlantern/wazero v1.11.0-wa
 // strategy probe's connection closes when its test times out.
 replace golang.getoutline.org/sdk/x => github.com/getlantern/outline-sdk/x v0.3.0-lantern.3
 
-// v0.1.0 plus DNS fixes: queries end when their context is cancelled, a failed
+// v0.1.1 plus DNS fixes: queries end when their context is cancelled, a failed
 // DNS-over-TLS handshake closes its socket, and idle DNS-over-HTTPS
-// connections close.
+// connections close after 5 seconds.
 replace golang.getoutline.org/sdk => github.com/getlantern/outline-sdk v0.1.1-lantern.2
 
 replace github.com/refraction-networking/water => github.com/getlantern/water v0.7.1-alpha.0.20260309190745-bd547c14b4aa
@@ -74,9 +74,9 @@ require (
 	github.com/alecthomas/assert/v2 v2.3.0
 	github.com/getlantern/broflake v0.0.0-20261120001200-65a56bdcb295
 	github.com/getlantern/common v1.2.1-0.20261217122327-144c889d2deb
-	github.com/getlantern/lantern-box v0.0.276
+	github.com/getlantern/lantern-box v0.0.277
 	github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9
-	github.com/getlantern/radiance v0.0.0-20261217122630-06ed32649818
+	github.com/getlantern/radiance v0.0.0-20261218140138-6bbf7541a48d
 	github.com/sagernet/gvisor v0.0.0-20250325023245-7a9c0f5725fb
 	github.com/sagernet/sing-box v1.14.2
 	github.com/sagernet/sing-tun v0.9.6-0.20260924001923-ddaa4ca25e3b
