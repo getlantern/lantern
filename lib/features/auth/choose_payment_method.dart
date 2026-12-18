@@ -45,6 +45,8 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     // in-app, and Plans offers license activation instead.
     final redirectToPlans = isStoreVersion() || !AppBuildInfo.enablePayments;
     final paymentRedirectInFlight = useState(false);
+    // The window and its account confirmation can outlive this screen.
+    final checkoutActive = ref.watch(paymentSessionProvider);
     useEffect(() {
       if (!redirectToPlans) return null;
 
@@ -104,7 +106,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
                   providers: providers,
                   checkoutVisit: checkoutVisit,
                   userPlan: userPlan,
-                  isSubmitting: paymentRedirectInFlight.value,
+                  isSubmitting: paymentRedirectInFlight.value || checkoutActive,
                   onSubscribe: (provider) => onSubscribe(
                     provider,
                     ref,
@@ -190,6 +192,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     BuildContext context,
     ValueNotifier<bool> paymentRedirectInFlight,
   ) async {
+    if (ref.read(paymentSessionProvider)) return;
     final isDesktop = PlatformUtils.isDesktop;
     final isAndroid = PlatformUtils.isAndroid;
     final isAndroidSideload = isAndroid && !isStoreVersion();
@@ -396,9 +399,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
           if (!UrlUtils.isSupportedWebviewUrl(normalizedStripeUrl)) {
             checkout.failed('unsupported_url', stage: 'redirect');
             context.showSnackBar('it_looks_like_something_went_wrong'.i18n);
-            appLogger.error(
-              'Error subscribing to plan: invalid redirect URL: $stripeUrl',
-            );
+            appLogger.error('Error subscribing to plan: invalid redirect URL');
             context.hideLoadingDialog();
             return;
           }
@@ -470,7 +471,7 @@ class ChoosePaymentMethod extends HookConsumerWidget {
           if (!UrlUtils.isSupportedWebviewUrl(normalizedUrl)) {
             checkout.failed('unsupported_url', stage: 'redirect');
             context.showSnackBar('it_looks_like_something_went_wrong'.i18n);
-            appLogger.error('Invalid payment redirect URL: $url');
+            appLogger.error('Invalid payment redirect URL');
             return;
           }
 
@@ -503,15 +504,16 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     String? subscriptionBefore,
     String? title,
   }) async {
-    ref.read(paymentSessionProvider.notifier).markRedirectInitiated();
+    final session = ref.read(paymentSessionProvider.notifier);
     final onResult = beginProviderCheckout(
       context,
       ref,
       checkout: checkout,
       expirationBefore: expirationBefore,
       subscriptionBefore: subscriptionBefore,
-      observesWindowClose: !PlatformUtils.isLinux,
+      isWebview: true,
     );
+    session.markRedirectInitiated(owner: checkout);
     var opened = false;
     try {
       final result = await UrlUtils.openWebview<bool>(
@@ -527,9 +529,9 @@ class ChoosePaymentMethod extends HookConsumerWidget {
         opened ? 'confirmation_error' : 'webview_error',
         stage: 'redirect',
       );
-      if (!context.mounted) return;
-      ref.read(paymentSessionProvider.notifier).clearRedirect();
-      rethrow;
+      if (context.mounted) rethrow;
+    } finally {
+      session.clearRedirect(owner: checkout);
     }
   }
 
@@ -561,15 +563,13 @@ class ChoosePaymentMethod extends HookConsumerWidget {
     required CheckoutPayment checkout,
     required int expirationBefore,
     String? subscriptionBefore,
-    bool observesWindowClose = false,
+    bool isWebview = false,
   }) {
     final service = ref.read(lanternServiceProvider);
     final route = ModalRoute.of(context);
-    final elapsed = observesWindowClose ? (Stopwatch()..start()) : null;
-    // Linux leaves the earlier window open. A new entitlement cannot tell us
-    // which of two outstanding payments succeeded.
-    final overlapping =
-        !observesWindowClose && checkoutVisit?.hasPendingPayment == true;
+    final elapsed = isWebview ? (Stopwatch()..start()) : null;
+    // A new entitlement alone cannot identify which overlapping payment won.
+    final overlapping = checkoutVisit?.hasPendingPayment == true;
     checkout.markPending();
     return (purchaseResult) async {
       final timeOpen = elapsed == null
@@ -581,7 +581,6 @@ class ChoosePaymentMethod extends HookConsumerWidget {
         });
         if (!context.mounted || route?.isCurrent != true) return;
         context.showSnackBar('purchase_not_completed'.i18n);
-        ref.read(paymentSessionProvider.notifier).clearRedirect();
         return;
       }
       // Closing a wallet webview can still leave a completed payment to confirm.
@@ -609,7 +608,6 @@ class ChoosePaymentMethod extends HookConsumerWidget {
       }
       if (confirmed == null) {
         if (!context.mounted || route?.isCurrent != true) return;
-        ref.read(paymentSessionProvider.notifier).clearRedirect();
         context.showSnackBar('it_looks_like_something_went_wrong'.i18n);
         return;
       }
@@ -617,24 +615,18 @@ class ChoosePaymentMethod extends HookConsumerWidget {
       final outcome = checkoutConfirmationEvent(
         confirmed: confirmed && !ambiguous,
         lastReadSucceeded: lastReadSucceeded,
-        unconfirmedClose: purchaseResult == null,
-        observesWindowClose: observesWindowClose,
+        unconfirmedClose: purchaseResult == null && !ambiguous,
       );
-      if (outcome != null) {
-        checkout.finish(outcome, {
-          'time_to_confirm': checkoutDurationBucket(confirmation.elapsed),
-          'time_open': timeOpen,
-          'unconfirmed_close': purchaseResult == null && observesWindowClose,
-        });
-      }
+      checkout.finish(outcome, {
+        'time_to_confirm': checkoutDurationBucket(confirmation.elapsed),
+        'time_open': timeOpen,
+        'unconfirmed_close': purchaseResult == null,
+      });
       if (!context.mounted || route?.isCurrent != true) return;
       if (confirmed) {
-        ref.read(paymentSessionProvider.notifier).clearRedirect();
         // A paid guest still needs to finish creating their account.
         if (!ambiguous || authFlow == AuthFlow.signUp) resolveRoute(context);
-      } else if (purchaseResult == null) {
-        ref.read(paymentSessionProvider.notifier).clearRedirect();
-      } else {
+      } else if (purchaseResult != null) {
         context.showSnackBar('purchase_not_completed'.i18n);
       }
     };
@@ -675,16 +667,14 @@ class ChoosePaymentMethod extends HookConsumerWidget {
   }
 }
 
-/// Linux launches checkout in a separate window and returns while it is open.
-CheckoutEvent? checkoutConfirmationEvent({
+/// A close only counts as cancellation after a successful account check.
+CheckoutEvent checkoutConfirmationEvent({
   required bool confirmed,
   required bool unconfirmedClose,
-  required bool observesWindowClose,
   bool lastReadSucceeded = true,
 }) {
   if (confirmed) return CheckoutEvent.completed;
   if (!unconfirmedClose) return CheckoutEvent.confirmationTimedOut;
-  if (!observesWindowClose) return null;
   return lastReadSucceeded
       ? CheckoutEvent.paymentCancelled
       : CheckoutEvent.confirmationTimedOut;
