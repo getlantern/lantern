@@ -66,6 +66,10 @@ msgstr "%s month earned"
 msgid "months_earned"
 msgstr "%s months earned"
 
+# Tooltip beside the months earned from referrals.
+msgid "free_months_applied_after_subscription"
+msgstr "If you have a subscription, these free months will be applied once the subscription lapses."
+
 msgid "includes_free_month_from_referrals"
 msgstr "Includes %s free month from referrals"
 

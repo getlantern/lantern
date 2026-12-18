@@ -19,7 +19,10 @@ class InviteFriends extends HookConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final user = ref.watch(homeProvider).value;
     final referralCode = user!.legacyUserData.referral.toUpperCase();
-    final bonusMonths = user.legacyUserData.referralBonusMonths;
+    final bonusMonths = user.legacyUserData.earnedBonusMonths;
+    final monthsEarned = bonusMonths == 1
+        ? 'month_earned'.i18n.fill([bonusMonths])
+        : 'months_earned'.i18n.fill([bonusMonths]);
     final isCopied = useState(false);
     final textTheme = Theme.of(context).textTheme;
 
@@ -83,9 +86,25 @@ class InviteFriends extends HookConsumerWidget {
                             Icons.emoji_events_outlined,
                             color: context.textPromoIcon,
                           ),
-                          label: bonusMonths == 1
-                              ? 'month_earned'.i18n.fill([bonusMonths])
-                              : 'months_earned'.i18n.fill([bonusMonths]),
+                          label: monthsEarned,
+                          labelWidget: Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  monthsEarned,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: textTheme.labelLarge!.copyWith(
+                                    color: context.textPrimary,
+                                    fontWeight: FontWeight.w400,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                              ),
+                              SizedBox(width: 2.0),
+                              _bonusInfoTooltip(context),
+                            ],
+                          ),
                           trailing: AppTextButton(
                             label: 'view_account'.i18n,
                             underLine: false,
@@ -117,6 +136,33 @@ class InviteFriends extends HookConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  // Tap to open: the default long-press isn't discoverable on an info icon.
+  Widget _bonusInfoTooltip(BuildContext context) {
+    return Tooltip(
+      message: 'free_months_applied_after_subscription'.i18n,
+      triggerMode: TooltipTriggerMode.tap,
+      showDuration: Duration(seconds: 6),
+      preferBelow: true,
+      constraints: BoxConstraints(maxWidth: 320.0),
+      padding: EdgeInsets.symmetric(horizontal: 16.0, vertical: 12.0),
+      margin: EdgeInsets.symmetric(horizontal: 16.0),
+      decoration: BoxDecoration(
+        color: context.textPrimary,
+        borderRadius: BorderRadius.circular(12.0),
+      ),
+      textStyle: Theme.of(context).textTheme.bodyMedium!
+          .copyWith(color: context.textInverse),
+      child: Padding(
+        padding: const EdgeInsets.all(4.0),
+        child: AppImage(
+          path: AppImagePaths.info,
+          height: 18.0,
+          color: context.textSecondary,
+        ),
       ),
     );
   }
