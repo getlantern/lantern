@@ -33,6 +33,7 @@ class HomeNotifier extends _$HomeNotifier {
       },
       (userData) {
         appLogger.debug('Loaded cached user data');
+        _clearStaleLogin(userData);
         _applyUserData(userData);
         return userData;
       },
@@ -53,19 +54,34 @@ class HomeNotifier extends _$HomeNotifier {
     );
   }
 
-  /// Re-reads cached user data from Go without a loading state.
-  Future<void> reloadUserData({bool afterLogout = false}) async {
+  /// A sign-out whose event Flutter missed leaves the saved login flag on an anonymous account.
+  void _clearStaleLogin(UserResponseModel userData) {
+    final profile = userData.legacyUserData;
+    if (userData.id.isNotEmpty ||
+        profile.email.isNotEmpty ||
+        profile.unpassRegistered ||
+        profile.isPro) {
+      return;
+    }
+    if (!ref.read(appSettingProvider).userLoggedIn) return;
+    appLogger.info('Anonymous account at startup. Clearing stale login.');
+    ref.read(appSettingProvider.notifier).setUserLoggedIn(false);
+  }
+
+  /// Re-reads cached user data from Go without a loading state. Reports whether it loaded.
+  Future<bool> reloadUserData({bool afterLogout = false}) async {
     // Let a pending build() finish first so its older read cannot overwrite
     // the fresher data.
     try {
       await future;
     } catch (_) {}
-    if (!ref.mounted) return;
+    if (!ref.mounted) return false;
     final result = await ref.read(lanternServiceProvider).getUserData();
-    if (!ref.mounted) return;
-    result.fold(
+    if (!ref.mounted) return false;
+    return result.fold(
       (failure) {
         appLogger.error('Error reloading user data: ${failure.error}');
+        return false;
       },
       (userData) {
         appLogger.debug('Reloaded cached user data');
@@ -79,6 +95,7 @@ class HomeNotifier extends _$HomeNotifier {
           clearLogoutData();
         }
         _applyUserData(userData);
+        return true;
       },
     );
   }

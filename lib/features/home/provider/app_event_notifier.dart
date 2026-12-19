@@ -81,14 +81,23 @@ class AppEventNotifier extends _$AppEventNotifier {
   bool _signedOutShown = false;
 
   /// Go signed the account out because the server keeps rejecting its token.
-  /// Tells the user once and drops the cached Pro and sign-in state.
+  /// Drops the cached Pro and sign-in state, then tells the user once.
   Future<void> _accountNotAuthorized() async {
-    if (!_signedOutShown) _signedOutShown = showSignedOut();
     final home = ref.read(homeProvider.notifier);
-    await home.reloadUserData();
+    var reloaded = false;
+    try {
+      reloaded = await home.reloadUserData();
+    } catch (e) {
+      appLogger.error('Error reloading user data after sign-out: $e');
+    }
     if (!ref.mounted) return;
     // After the reload: a startup read still in flight would log the old Pro account back in.
     home.clearLogoutData();
+    // A failed reload must not leave the rejected Pro profile on screen.
+    if (!reloaded) await home.refreshUser();
+    if (!ref.mounted) return;
+    // Last, so a sign-in started from the dialog cannot be undone by the cleanup above.
+    if (!_signedOutShown) _signedOutShown = showSignedOut();
   }
 
   /// radiance switched the friend selected on their own, who has no route

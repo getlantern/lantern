@@ -137,6 +137,63 @@ void main() {
     },
   );
 
+  group('startup login state', () {
+    Future<bool> loggedInAfterStartup(UserResponseModel user) async {
+      final service = _FakeLanternService()..ready.complete();
+      service.readUser = () async => right(user);
+      final container = ProviderContainer(
+        overrides: [
+          lanternServiceProvider.overrideWithValue(service),
+          appSettingProvider.overrideWith(_Settings.new),
+          dataCapInfoProvider.overrideWith(_DataCap.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(homeProvider.future);
+      return container.read(appSettingProvider).userLoggedIn;
+    }
+
+    test('an anonymous account clears a stale login', () async {
+      expect(await loggedInAfterStartup(UserResponseModel.fromJson({})), false);
+    });
+
+    test('a free account with an email stays logged in', () async {
+      const user = UserResponseModel(
+        legacyID: 1,
+        legacyToken: 'token',
+        emailConfirmed: true,
+        success: true,
+        legacyUserData: UserDataModel(email: 'user@example.com'),
+      );
+      expect(await loggedInAfterStartup(user), true);
+    });
+
+    test('a Pro account stays logged in', () async {
+      expect(await loggedInAfterStartup(_user), true);
+    });
+  });
+
+  test('reload reports a failed read and keeps the current account', () async {
+    final service = _FakeLanternService()..ready.complete();
+    final container = ProviderContainer(
+      overrides: [
+        lanternServiceProvider.overrideWithValue(service),
+        appSettingProvider.overrideWithValue(
+          const AppSetting(userLoggedIn: true),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(homeProvider.future);
+    final home = container.read(homeProvider.notifier);
+    expect(await home.reloadUserData(), true);
+
+    service.readUser = () async =>
+        left(Failure(error: 'read failed', localizedErrorMessage: ''));
+    expect(await home.reloadUserData(), false);
+    expect(container.read(homeProvider).value, _user);
+  });
+
   test('reload ignores a result after the provider is disposed', () async {
     final service = _FakeLanternService();
     final container = ProviderContainer(

@@ -41,6 +41,8 @@ class _Helpers extends HelpersNotifier {
 class _Home extends HomeNotifier {
   int cleared = 0;
   int reloads = 0;
+  int refreshes = 0;
+  bool reloadOk = true;
   final calls = <String>[];
   @override
   Future<UserResponseModel> build() async => const UserResponseModel(
@@ -56,12 +58,16 @@ class _Home extends HomeNotifier {
   }
 
   @override
-  Future<void> reloadUserData({bool afterLogout = false}) async {
+  Future<bool> reloadUserData({bool afterLogout = false}) async {
     // Stands in for the startup read the real reload waits for.
     await Future<void>.delayed(Duration.zero);
     reloads++;
     calls.add('reload');
+    return reloadOk;
   }
+
+  @override
+  Future<void> refreshUser() async => refreshes++;
 }
 
 class _Location extends ServerLocationNotifier {
@@ -238,13 +244,14 @@ void main() {
   group('account-not-authorized', () {
     late _Home home;
 
-    Future<int> prompts({required bool canShow}) async {
+    Future<int> prompts({required bool canShow, bool reloadOk = true}) async {
       final service = _Service();
       var told = 0;
       final original = AppEventNotifier.showSignedOut;
       addTearDown(() => AppEventNotifier.showSignedOut = original);
       AppEventNotifier.showSignedOut = () {
         told++;
+        home.calls.add('tell');
         return canShow;
       };
       final c = ProviderContainer(
@@ -256,6 +263,7 @@ void main() {
         ],
       );
       home = c.read(homeProvider.notifier) as _Home;
+      home.reloadOk = reloadOk;
       addTearDown(() async {
         c.dispose();
         await service.events.close();
@@ -276,8 +284,16 @@ void main() {
       expect(await prompts(canShow: true), 1);
       expect(home.cleared, 2);
       expect(home.reloads, 2);
-      // Clearing first would let the pending startup read log the account back in.
-      expect(home.calls.first, 'reload');
+      expect(home.refreshes, 0);
+      // Clearing first would let the pending startup read log the account back in,
+      // and telling first would let a sign-in from the dialog be undone.
+      expect(home.calls.take(3), ['reload', 'clear', 'tell']);
+    });
+
+    test('a failed reload does not keep the rejected profile', () async {
+      expect(await prompts(canShow: true, reloadOk: false), 1);
+      expect(home.cleared, 2);
+      expect(home.refreshes, 2);
     });
 
     test('tells the user again when the dialog could not be shown', () async {
