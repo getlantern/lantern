@@ -427,6 +427,26 @@ class VpnStartGateTest {
     }
 
     @Test(timeout = 10_000)
+    fun awaitIdleWaitsForCurrentStartup() = runBlocking {
+        val gate = VpnStartGate()
+        val prepared = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val first = launch {
+            gate.run {
+                prepared.complete(Unit)
+                finish.await()
+            }
+        }
+        prepared.await()
+        val idle = async(start = CoroutineStart.UNDISPATCHED) { gate.awaitIdle() }
+        assertFalse(idle.isCompleted)
+        finish.complete(Unit)
+        first.join()
+        idle.await()
+        assertTrue(gate.run {})
+    }
+
+    @Test(timeout = 10_000)
     fun stopRejectsQueuedRestarts() = runBlocking {
         val gate = VpnStartGate()
         val prepared = CompletableDeferred<Unit>()

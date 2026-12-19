@@ -304,6 +304,7 @@ class MethodHandler : FlutterPlugin,
                     result.runCatching {
                         val enabled = call.argument<Boolean>("enabled") ?: error("Missing enabled")
                         Mobile.setSplitTunnelingEnabled(enabled)
+                        LanternVpnService.onSplitTunnelChanged()
                         withContext(Dispatchers.Main) { success("ok") }
                     }.onFailure { e ->
                         result.error(
@@ -322,6 +323,7 @@ class MethodHandler : FlutterPlugin,
                             call.argument<String>("filterType") ?: error("Missing filterType")
                         val value = call.argument<String>("value") ?: error("Missing value")
                         Mobile.addSplitTunnelItem(filterType, value)
+                        LanternVpnService.onSplitTunnelChanged()
                         success("Item added")
                     }.onFailure { e ->
                         result.error(
@@ -340,6 +342,7 @@ class MethodHandler : FlutterPlugin,
                             call.argument<String>("filterType") ?: error("Missing filterType")
                         val value = call.argument<String>("value") ?: error("Missing value")
                         Mobile.removeSplitTunnelItem(filterType, value)
+                        LanternVpnService.onSplitTunnelChanged()
                         success("Item removed")
                     }.onFailure { e ->
                         result.error(
@@ -1220,10 +1223,11 @@ class MethodHandler : FlutterPlugin,
 
             Methods.SwitchSplitTunnelPolicy.method -> scope.handleValue(result, "SPLIT_TUNNEL_ERROR") {
                 Mobile.switchSplitTunnelPolicy(requireNotNull(call.argument<String>("policy")))
+                    .also { LanternVpnService.onSplitTunnelChanged() }
             }
 
             Methods.ClearSplitTunnelApps.method -> scope.handleValue(result, "SPLIT_TUNNEL_ERROR") {
-                Mobile.clearSplitTunnelApps()
+                Mobile.clearSplitTunnelApps().also { LanternVpnService.onSplitTunnelChanged() }
             }
 
             Methods.NormalizeSplitTunnelWebsite.method -> scope.handleValue(result, "SPLIT_TUNNEL_ERROR") {

@@ -81,6 +81,9 @@ internal class VpnStartGate(
         }
     }
 
+    /** Suspends while a start or stop owns the gate. */
+    suspend fun awaitIdle() = operationMutex.withLock { }
+
     private fun reject(rejection: Rejection, onRejected: (Rejection) -> Unit): Boolean {
         onRejected(rejection)
         return false
