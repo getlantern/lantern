@@ -3,7 +3,8 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:lantern/core/common/app_eum.dart';
-import 'package:lantern/core/common/common.dart' show appRouter;
+import 'package:lantern/core/common/common.dart'
+    show AppDialog, SignInEmail, appRouter;
 import 'package:lantern/core/extensions/context.dart';
 import 'package:lantern/core/models/datacap_info.dart';
 import 'package:lantern/core/models/server_location.dart';
@@ -61,6 +62,33 @@ class AppEventNotifier extends _$AppEventNotifier {
     final context = appRouter.navigatorKey.currentContext;
     if (context == null || !context.mounted) return;
     context.showSnackBar(message);
+  }
+
+  /// Tells the user they were signed out and reports whether it was shown. Tests replace it.
+  @visibleForTesting
+  static bool Function() showSignedOut = _showSignedOutDialog;
+
+  static bool _showSignedOutDialog() {
+    final context = appRouter.navigatorKey.currentContext;
+    if (context == null || !context.mounted) return false;
+    AppDialog.signedOutDialog(
+      context: context,
+      onSignIn: () => appRouter.push(const SignInEmail()),
+    );
+    return true;
+  }
+
+  bool _signedOutShown = false;
+
+  /// Go signed the account out because the server keeps rejecting its token.
+  /// Tells the user once and drops the cached Pro and sign-in state.
+  Future<void> _accountNotAuthorized() async {
+    if (!_signedOutShown) _signedOutShown = showSignedOut();
+    final home = ref.read(homeProvider.notifier);
+    await home.reloadUserData();
+    if (!ref.mounted) return;
+    // After the reload: a startup read still in flight would log the old Pro account back in.
+    home.clearLogoutData();
   }
 
   /// radiance switched the friend selected on their own, who has no route
@@ -155,6 +183,9 @@ class AppEventNotifier extends _$AppEventNotifier {
         case 'user-data':
           // Go refreshed user data from the server; re-read the cache.
           unawaited(ref.read(homeProvider.notifier).reloadUserData());
+          break;
+        case 'account-not-authorized':
+          unawaited(_accountNotAuthorized());
           break;
         case 'data-cap-event':
           try {
