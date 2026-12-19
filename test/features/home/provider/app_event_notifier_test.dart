@@ -41,6 +41,7 @@ class _Helpers extends HelpersNotifier {
 class _Home extends HomeNotifier {
   int cleared = 0;
   int reloads = 0;
+  final calls = <String>[];
   @override
   Future<UserResponseModel> build() async => const UserResponseModel(
     legacyID: 123,
@@ -49,9 +50,18 @@ class _Home extends HomeNotifier {
     success: true,
   );
   @override
-  void clearLogoutData() => cleared++;
+  void clearLogoutData() {
+    cleared++;
+    calls.add('clear');
+  }
+
   @override
-  Future<void> reloadUserData({bool afterLogout = false}) async => reloads++;
+  Future<void> reloadUserData({bool afterLogout = false}) async {
+    // Stands in for the startup read the real reload waits for.
+    await Future<void>.delayed(Duration.zero);
+    reloads++;
+    calls.add('reload');
+  }
 }
 
 class _Location extends ServerLocationNotifier {
@@ -258,6 +268,7 @@ void main() {
         );
         await Future<void>.delayed(Duration.zero);
       }
+      await _settle();
       return told;
     }
 
@@ -265,6 +276,8 @@ void main() {
       expect(await prompts(canShow: true), 1);
       expect(home.cleared, 2);
       expect(home.reloads, 2);
+      // Clearing first would let the pending startup read log the account back in.
+      expect(home.calls.first, 'reload');
     });
 
     test('tells the user again when the dialog could not be shown', () async {

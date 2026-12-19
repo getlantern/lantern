@@ -81,13 +81,14 @@ class AppEventNotifier extends _$AppEventNotifier {
   bool _signedOutShown = false;
 
   /// Go signed the account out because the server keeps rejecting its token.
-  /// Drops the cached Pro and sign-in state, then tells the user once.
-  void _accountNotAuthorized() {
+  /// Tells the user once and drops the cached Pro and sign-in state.
+  Future<void> _accountNotAuthorized() async {
+    if (!_signedOutShown) _signedOutShown = showSignedOut();
     final home = ref.read(homeProvider.notifier);
+    await home.reloadUserData();
+    if (!ref.mounted) return;
+    // After the reload: a startup read still in flight would log the old Pro account back in.
     home.clearLogoutData();
-    unawaited(home.reloadUserData());
-    if (_signedOutShown) return;
-    _signedOutShown = showSignedOut();
   }
 
   /// radiance switched the friend selected on their own, who has no route
@@ -184,7 +185,7 @@ class AppEventNotifier extends _$AppEventNotifier {
           unawaited(ref.read(homeProvider.notifier).reloadUserData());
           break;
         case 'account-not-authorized':
-          _accountNotAuthorized();
+          unawaited(_accountNotAuthorized());
           break;
         case 'data-cap-event':
           try {
