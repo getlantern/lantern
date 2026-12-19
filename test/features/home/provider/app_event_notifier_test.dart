@@ -6,6 +6,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/models/app_event.dart';
 import 'package:lantern/core/models/server_location.dart';
+import 'package:lantern/core/models/user.dart';
 import 'package:lantern/core/services/injection_container.dart';
 import 'package:lantern/core/services/local_storage_service.dart';
 import 'package:lantern/core/utils/country_code.dart';
@@ -13,6 +14,7 @@ import 'package:lantern/features/helpers/models/helpers_view.dart';
 import 'package:lantern/features/helpers/provider/helpers_notifier.dart';
 import 'package:lantern/features/home/provider/app_event_notifier.dart';
 import 'package:lantern/features/home/provider/country_code_notifier.dart';
+import 'package:lantern/features/home/provider/home_notifier.dart';
 import 'package:lantern/features/vpn/provider/server_location_notifier.dart';
 import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
 import 'package:lantern/lantern/lantern_service.dart';
@@ -34,6 +36,22 @@ class _Helpers extends HelpersNotifier {
   HelpersState build() => initial;
   @override
   Future<void> liveChanged() async => liveChanges++;
+}
+
+class _Home extends HomeNotifier {
+  int cleared = 0;
+  int reloads = 0;
+  @override
+  Future<UserResponseModel> build() async => const UserResponseModel(
+    legacyID: 123,
+    legacyToken: 'token',
+    emailConfirmed: true,
+    success: true,
+  );
+  @override
+  void clearLogoutData() => cleared++;
+  @override
+  Future<void> reloadUserData({bool afterLogout = false}) async => reloads++;
 }
 
 class _Location extends ServerLocationNotifier {
@@ -205,6 +223,54 @@ void main() {
     service.events.add(AppEvent(eventType: 'helper-live', message: '{}'));
     await Future<void>.delayed(Duration.zero);
     expect(helpers.liveChanges, 2);
+  });
+
+  group('account-not-authorized', () {
+    late _Home home;
+
+    Future<int> prompts({required bool canShow}) async {
+      final service = _Service();
+      var told = 0;
+      final original = AppEventNotifier.showSignedOut;
+      addTearDown(() => AppEventNotifier.showSignedOut = original);
+      AppEventNotifier.showSignedOut = () {
+        told++;
+        return canShow;
+      };
+      final c = ProviderContainer(
+        overrides: [
+          lanternServiceProvider.overrideWithValue(service),
+          helpersProvider.overrideWith(_Helpers.new),
+          serverLocationProvider.overrideWith(_Location.new),
+          homeProvider.overrideWith(_Home.new),
+        ],
+      );
+      home = c.read(homeProvider.notifier) as _Home;
+      addTearDown(() async {
+        c.dispose();
+        await service.events.close();
+      });
+      await c.read(appEventProvider.future);
+      await _settle();
+      for (var i = 0; i < 2; i++) {
+        service.events.add(
+          AppEvent(eventType: 'account-not-authorized', message: ''),
+        );
+        await Future<void>.delayed(Duration.zero);
+      }
+      return told;
+    }
+
+    test('drops the cached account and tells the user once', () async {
+      expect(await prompts(canShow: true), 1);
+      expect(home.cleared, 2);
+      expect(home.reloads, 2);
+    });
+
+    test('tells the user again when the dialog could not be shown', () async {
+      expect(await prompts(canShow: false), 2);
+      expect(home.cleared, 2);
+    });
   });
 
   test('a late listener, which missed the country-code event, reads the '
