@@ -217,22 +217,6 @@ class AppDialog {
     );
   }
 
-  static Future<void> signedOutDialog({
-    required BuildContext context,
-    required VoidCallback onSignIn,
-  }) {
-    return show(
-      context: context,
-      header: Center(child: AppImage(path: AppImagePaths.info, height: 40)),
-      centeredTitle: true,
-      title: 'signed_out_title'.i18n,
-      body: 'signed_out_body'.i18n,
-      primaryLabel: 'sign_in'.i18n,
-      onPrimaryPressed: onSignIn,
-      secondaryLabel: 'not_now'.i18n,
-    );
-  }
-
   static Future<void> customDialog({
     required BuildContext context,
     required Widget content,
