@@ -30,6 +30,11 @@ replace github.com/hashicorp/yamux => github.com/getlantern/yamux v0.1.3-0.20261
 // Replaces aren't inherited, so lantern repeats lantern-box's (lantern-box#476).
 replace github.com/sagernet/sing => github.com/getlantern/sing v0.9.7-lantern.7
 
+// sing-box-minimal's Shadowsocks outbound uses this fork from lantern.9 on: it
+// locks the 2022 UDP nonce draws, which upstream sing-shadowsocks2 doesn't, and
+// lantern.7's client matches sing-shadowsocks2's on the wire. Replaces aren't
+// inherited, so lantern repeats radiance's; an older version brings the nonce
+// reuse back.
 replace github.com/sagernet/sing-shadowsocks => github.com/getlantern/sing-shadowsocks v0.2.8-lantern.7
 
 // replace github.com/sagernet/wireguard-go => github.com/getlantern/wireguard-go v0.0.1-beta.7.0.20251208214020-d78e69f1eff4
