@@ -74,9 +74,9 @@ require (
 	github.com/alecthomas/assert/v2 v2.3.0
 	github.com/getlantern/broflake v0.0.0-20261120001200-65a56bdcb295
 	github.com/getlantern/common v1.2.1-0.20261210233050-4491e8abbdb4
-	github.com/getlantern/lantern-box v0.0.276
+	github.com/getlantern/lantern-box v0.0.277
 	github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9
-	github.com/getlantern/radiance v0.0.0-20261217091441-26fd68e1b6ba
+	github.com/getlantern/radiance v0.0.0-20261218180613-2a209d34da36
 	github.com/sagernet/gvisor v0.0.0-20250325023245-7a9c0f5725fb
 	github.com/sagernet/sing-box v1.14.2
 	github.com/sagernet/sing-tun v0.9.6-0.20260924001923-ddaa4ca25e3b
