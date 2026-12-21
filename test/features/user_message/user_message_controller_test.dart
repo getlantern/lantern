@@ -239,6 +239,39 @@ void main() {
     expect(service.acknowledgedAccounts, [message.accountId]);
   });
 
+  for (final fallback in [testUserMessage(displayId: 'snackbar'), null]) {
+    testWidgets('retries the displayed card when Radiance returns '
+        '${fallback == null ? 'nothing' : 'a snackbar'}', (tester) async {
+      final card = testUserMessage(
+        displayId: 'card',
+        card: testImageCard(),
+        fallback: fallback,
+      );
+      service.currentMessage = card;
+      service.acknowledgeError = Exception('IPC unavailable');
+      container.read(userMessageControllerProvider);
+      await tester.pump();
+      final controller = container.read(userMessageControllerProvider.notifier);
+      expect(
+        controller.claimForPresentation(
+          DateTime.now(),
+          imageCardEligible: true,
+        ),
+        same(card),
+      );
+      await controller.markPresented(card.displayId);
+      expect(service.acknowledgeCalls, 1);
+
+      service.currentMessage = fallback;
+      service.acknowledgeError = null;
+      await tester.pump(const Duration(seconds: 1));
+
+      expect(service.acknowledged, [card.displayId]);
+      expect(service.acknowledgedAccounts, [card.accountId]);
+      expect(controller.claimForPresentation(DateTime.now()), isNull);
+    });
+  }
+
   testWidgets('abandons a retry after switching accounts', (tester) async {
     service.currentMessage = testUserMessage();
     service.acknowledgeError = Exception('IPC unavailable');
