@@ -838,7 +838,6 @@ open class LanternVpnService :
                 locale = DeviceUtil.getLanguageCode(this@LanternVpnService)
                 timeZone = java.util.TimeZone.getDefault().id
                 env = getRadianceEnv()
-                platform = this@LanternVpnService
             }
         return opts
     }
