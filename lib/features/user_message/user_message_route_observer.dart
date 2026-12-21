@@ -12,9 +12,16 @@ class UserMessageRouteObserver extends NavigatorObserver {
 
   Listenable get changes => _changes;
 
-  bool get isReadyForMessages {
+  bool get isReadyForMessages => canPresentUnder(null);
+
+  /// A campaign's own sheet may cover an eligible page. Other dialogs still
+  /// take precedence and dismiss the campaign.
+  bool canPresentUnder(Route<dynamic>? sheet) {
     if (_routes.isEmpty) return false;
-    final top = _routes.last;
+    if (sheet != null && (_routes.length < 2 || _routes.last != sheet)) {
+      return false;
+    }
+    final top = _routes[_routes.length - (sheet == null ? 1 : 2)];
     if (top is! PageRoute<dynamic>) return false;
     if (top.fullscreenDialog) return false;
     return !_blockedRouteNames.contains(top.settings.name);
