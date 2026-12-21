@@ -1,5 +1,6 @@
 package org.getlantern.lantern.service
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -27,6 +28,8 @@ internal class VpnStartGate(
     private var stopGeneration = 0L
     // A native restart callback can arrive after Stop has already left the gate.
     private var stopped = false
+
+    class Stopped : CancellationException("VPN stopped")
 
     /** Why [run] declined a start. Decided atomically with the gate state. */
     enum class Rejection {
@@ -99,7 +102,7 @@ internal class VpnStartGate(
             pendingStops++
             stopGeneration++
             stopped = true
-            activeStart?.cancel()
+            activeStart?.cancel(Stopped())
         }
         try {
             onStopping()

@@ -412,14 +412,17 @@ open class LanternVpnService :
         closeTunInterface()
     }
 
-    override fun restartService() {
+    override fun restartService(): Boolean {
         AppLogger.i(TAG, "restartService called")
-        // Radiance treats a successful return as a completed restart, so wait
-        // for teardown and startup. It releases its mutex before this callback,
-        // which lets us call back into Mobile without deadlocking (#3297).
-        runBlocking(Dispatchers.IO) {
-            val accepted = launchVPN(errorCode = "restart_vpn", restart = true) { Mobile.startVPN() }
-            check(accepted) { "VPN restart was superseded by a stop request" }
+        // False is reserved for Stop. Radiance releases its mutex before this
+        // callback so we can wait for native teardown and startup (#3297).
+        return runBlocking(Dispatchers.IO) {
+            val accepted = try {
+                launchVPN(errorCode = "restart_vpn", restart = true) { Mobile.startVPN() }
+            } catch (_: VpnStartGate.Stopped) {
+                false
+            }
+            if (!accepted) return@runBlocking false
             // Startup reports recoverable failures without throwing. Radiance
             // needs an error here if the tunnel did not actually restart.
             if (!Mobile.isVPNConnected()) {
@@ -427,8 +430,9 @@ open class LanternVpnService :
                 AppLogger.e(TAG, msg)
                 throw IllegalStateException(msg)
             }
+            AppLogger.i(TAG, "restartService completed")
+            true
         }
-        AppLogger.i(TAG, "restartService completed")
     }
 
     override fun sendNotification(notification: Notification?) {
@@ -459,7 +463,7 @@ open class LanternVpnService :
 
             radianceState.value = RadianceState.Initializing
             try {
-                Mobile.startIPCServer(this@LanternVpnService, opts())
+                Mobile.startAndroidIPCServer(this@LanternVpnService, opts())
                 Mobile.setupRadiance(opts(), flutterEventListener)
                 radianceState.value = RadianceState.Ready
             } catch (e: Exception) {
