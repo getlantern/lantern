@@ -296,12 +296,12 @@ github.com/getlantern/semconv v0.0.0-20261103162524-c0c2ac0e0a3e h1:YuyL8jSRYD78
 github.com/getlantern/semconv v0.0.0-20261103162524-c0c2ac0e0a3e/go.mod h1:GkPT5P9JoOTIRXRmFWxYgu1hhXgTFFTNc2hoG7WQc3g=
 github.com/getlantern/sing v0.9.7-lantern.7 h1:7mCz08uphN3zpl1h+svQBxbpEl2rxqf/xeHqW+bdisM=
 github.com/getlantern/sing v0.9.7-lantern.7/go.mod h1:K3Owt3xPhHugvlnlPPxZJ/exXdaJfEPOTNorGk4AXjo=
-github.com/getlantern/sing-box-minimal v1.14.2-lantern.7 h1:VLl1ACvw8hQO4x19aRY29bgPTMCsgCcuhntLpSXG3+Y=
-github.com/getlantern/sing-box-minimal v1.14.2-lantern.7/go.mod h1:z66z4j0KXIpvwnfCLg7FfOE9bWhYvzvTOiEiSZEA+q4=
+github.com/getlantern/sing-box-minimal v1.14.2-lantern.9 h1:4Ukh3nJfJYtEvySvB7OMkA9AWLiq6NvVbKY9IBDx9qc=
+github.com/getlantern/sing-box-minimal v1.14.2-lantern.9/go.mod h1:nkJyg7zQalpuBuHmi+q9hyo9xJ+BIn8hipOzpdz4I8M=
 github.com/getlantern/sing-quic v0.7.1-lantern h1:3ZLHdyDw7BCQJ9aMwI188zCGBSFsRwCqfpbMh4zlUH0=
 github.com/getlantern/sing-quic v0.7.1-lantern/go.mod h1:rJFeVxbEej2iuyeCJ3drKW+p5rOgtLIW3XhZ6ty7Fig=
-github.com/getlantern/sing-shadowsocks v0.2.8-lantern.4 h1:JImuvpr0X8M3FA7mnnwgNm6qHe00cnJqw0r+K3n6noc=
-github.com/getlantern/sing-shadowsocks v0.2.8-lantern.4/go.mod h1:lo7TWEMDcN5/h5B8S0ew+r78ZODn6SwVaFhvB6H+PTI=
+github.com/getlantern/sing-shadowsocks v0.2.8-lantern.7 h1:zGnGC+q9bl2fEQskVOXITsIdUcDw0UCUBd+QR0lK8x0=
+github.com/getlantern/sing-shadowsocks v0.2.8-lantern.7/go.mod h1:jIdnKv37CDZOc4XQRLr6gPdKXWgJIyn6t5Ys6f/Bpck=
 github.com/getlantern/sing-tun v0.9.6-lantern h1:R3S+jfk7scBIe4fkZvDkFnDhdIxsXe8srzocSg04GaA=
 github.com/getlantern/sing-tun v0.9.6-lantern/go.mod h1:3EgPst7agntRO7D6GOsiZ1l9FoqdLeuWmKT5TnWkmf0=
 github.com/getlantern/soar v0.2.6 h1:+6yHefUB72VcdbOpKRbP9l8qVV+Wn5tH4ceiG2PYHjU=
@@ -770,8 +770,6 @@ github.com/sagernet/sing-openconnect v0.0.0-20260810065514-53aa8058f8df h1:ogyC7
 github.com/sagernet/sing-openconnect v0.0.0-20260810065514-53aa8058f8df/go.mod h1:4AKZLVcvY3r54UaK2Gbnm7aN8pOwdLz+y4EP0QFZ5Eg=
 github.com/sagernet/sing-openvpn v0.0.0-20260729104525-103eb5fe5eb6 h1:ZAvhkor0prJ8KEX9EmTEH+gJ1WlA3ffjS8GZT6KKq9c=
 github.com/sagernet/sing-openvpn v0.0.0-20260729104525-103eb5fe5eb6/go.mod h1:PWX7WygD8jpwfqfaGNySXpJYTn0SOwjBI1BKHHC2+Bw=
-github.com/sagernet/sing-shadowsocks2 v0.2.1 h1:dWV9OXCeFPuYGHb6IRqlSptVnSzOelnqqs2gQ2/Qioo=
-github.com/sagernet/sing-shadowsocks2 v0.2.1/go.mod h1:RnXS0lExcDAovvDeniJ4IKa2IuChrdipolPYWBv9hWQ=
 github.com/sagernet/sing-shadowtls v0.2.1 h1:ZiHZdnEnP+YS73NMsxiZmIFCwNd0M4k7PkGCKNXhbaM=
 github.com/sagernet/sing-shadowtls v0.2.1/go.mod h1:sWqKnGlMipCHaGsw1sTTlimyUpgzP4WP3pjhCsYt9oA=
 github.com/sagernet/sing-snell v0.0.0-20260829071736-20f2eaec77c3 h1:wjEw0lmCSC+oqh7GD4rbMB/dk7+hZ2VopUj4xM5/Jrc=
