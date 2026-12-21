@@ -67,7 +67,13 @@ class _Home extends HomeNotifier {
   }
 
   @override
-  Future<void> refreshUser() async => refreshes++;
+  void dropAccount() => calls.add('drop');
+
+  @override
+  Future<void> refreshUser() async {
+    refreshes++;
+    calls.add('refresh');
+  }
 }
 
 class _Location extends ServerLocationNotifier {
@@ -294,6 +300,8 @@ void main() {
       expect(await prompts(canShow: true, reloadOk: false), 1);
       expect(home.cleared, 2);
       expect(home.refreshes, 2);
+      // A failed refresh keeps the value it started with, so the drop comes first.
+      expect(home.calls.take(5), ['reload', 'clear', 'drop', 'refresh', 'tell']);
     });
 
     test('tells the user again when the dialog could not be shown', () async {

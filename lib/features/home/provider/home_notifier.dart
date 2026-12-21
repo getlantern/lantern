@@ -117,6 +117,12 @@ class HomeNotifier extends _$HomeNotifier {
     );
   }
 
+  /// Shows an anonymous account in place of one Go signed out. A failed read keeps the old value.
+  void dropAccount() {
+    if (!ref.mounted) return;
+    _applyUserData(UserResponseModel.fromJson({}));
+  }
+
   /// Updates the user data in state and local storage.
   /// notifies UI about changes.
   void updateUserData(UserResponseModel userData) {
