@@ -528,18 +528,6 @@ else
   SETENV = CGO_ENABLED=1 CGO_CFLAGS=-I$(CURDIR)/dart_api_dl/include
 endif
 
-# Go tag changes invalidate built Go libraries even when Make rounds mtimes to seconds.
-GO_TAGS_STAMP := $(BIN_DIR)/go-tags.stamp
-GO_TAGGED_LIBS := $(MACOS_FRAMEWORK_OUTPUT) $(IOS_FRAMEWORK_OUTPUT) $(LINUX_LIB_ARM64) $(LINUX_LIB_AMD64) $(ANDROID_LIB_BUILD)
-ifneq ($(shell cat $(GO_TAGS_STAMP) 2>/dev/null),$(TAGS))
-$(GO_TAGGED_LIBS): FORCE
-endif
-$(GO_TAGGED_LIBS): $(GO_TAGS_STAMP)
-
-$(GO_TAGS_STAMP): FORCE
-	@mkdir -p $(dir $@)
-	@if [ ! -f "$@" ] || [ "$$(cat "$@")" != "$(TAGS)" ]; then printf '%s\n' "$(TAGS)" > "$@"; fi
-
 .PHONY: desktop-lib
 desktop-lib: $(MAYBE_STEALTH_PROFILE)
 	$(SETENV) go build -v -trimpath -buildmode=c-shared \
