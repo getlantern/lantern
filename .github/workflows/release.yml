@@ -719,6 +719,12 @@ jobs:
       - name: Download build artifacts
         uses: actions/download-artifact@v4
 
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
+          aws-region: us-east-1
+
       - name: Upload to S3
         shell: bash
         run: |
@@ -730,9 +736,6 @@ jobs:
             "$VERSION" \
             "$INSTALLER_BASE_NAME" \
             "$PLATFORM"
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
 
       - name: Format GitHub job summary
         shell: bash
@@ -1069,10 +1072,14 @@ jobs:
           name: lantern-installer-exe-signature
           path: update-signatures
 
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
+          aws-region: us-east-1
+
       - name: Publish update metadata sidecars
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           GH_TOKEN: ${{ github.token }}
           BUILD_TYPE: ${{ needs.set-metadata.outputs.build_type }}
           RELEASE_TAG: ${{ needs.set-metadata.outputs.release_tag }}
@@ -1231,12 +1238,17 @@ jobs:
           gh release edit "$RELEASE_TAG" --draft=false --latest="$latest"
           echo "published=true" >> "$GITHUB_OUTPUT"
 
+      - name: Configure AWS credentials
+        if: steps.publish.outputs.published == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
+          aws-region: us-east-1
+
       - name: Promote and verify download aliases
         if: steps.publish.outputs.published == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
         run: |
           # Copy the verified objects, including their checksum metadata.
           if ! aws s3 cp "s3://${BUCKET}/releases/${BUILD_TYPE}/${STORAGE_VERSION}/" \
