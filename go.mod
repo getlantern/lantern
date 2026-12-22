@@ -61,10 +61,10 @@ replace github.com/tetratelabs/wazero => github.com/getlantern/wazero v1.11.0-wa
 // strategy probe's connection closes when its test times out.
 replace golang.getoutline.org/sdk/x => github.com/getlantern/outline-sdk/x v0.3.0-lantern.3
 
-// v0.1.0 plus DNS fixes: queries end when their context is cancelled, a failed
+// v0.1.1 plus DNS fixes: queries end when their context is cancelled, a failed
 // DNS-over-TLS handshake closes its socket, and idle DNS-over-HTTPS
-// connections close.
-replace golang.getoutline.org/sdk => github.com/getlantern/outline-sdk v0.1.0-lantern.1
+// connections close after 5 seconds.
+replace golang.getoutline.org/sdk => github.com/getlantern/outline-sdk v0.1.1-lantern.2
 
 replace github.com/refraction-networking/water => github.com/getlantern/water v0.7.1-alpha.0.20260309190745-bd547c14b4aa
 
@@ -74,9 +74,9 @@ require (
 	github.com/alecthomas/assert/v2 v2.3.0
 	github.com/getlantern/broflake v0.0.0-20261120001200-65a56bdcb295
 	github.com/getlantern/common v1.2.1-0.20261210233050-4491e8abbdb4
-	github.com/getlantern/lantern-box v0.0.276
+	github.com/getlantern/lantern-box v0.0.281
 	github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9
-	github.com/getlantern/radiance v0.0.0-20261217091441-26fd68e1b6ba
+	github.com/getlantern/radiance v0.0.0-20261221112003-d88a62ff24c5
 	github.com/sagernet/gvisor v0.0.0-20250325023245-7a9c0f5725fb
 	github.com/sagernet/sing-box v1.14.2
 	github.com/sagernet/sing-tun v0.9.6-0.20260924001923-ddaa4ca25e3b
@@ -229,13 +229,13 @@ require (
 	github.com/getlantern/algeneva v0.0.0-20260731172949-952f13725b7b // indirect
 	github.com/getlantern/amp v0.0.0-20260606002220-a8629924577c // indirect
 	github.com/getlantern/domainfront v0.0.0-20261207001523-ec3b1b0cd00b // indirect
-	github.com/getlantern/glamour v0.0.0-20261214220934-682c4b00e4ba // indirect
+	github.com/getlantern/glamour v0.0.0-20261218181610-ee2c52df8092 // indirect
 	github.com/getlantern/keepcurrent v0.0.0-20261009194109-22f33eaeac6e // indirect
 	github.com/getlantern/kindling v0.0.0-20261207231303-881a12cf5a9c // indirect
 	github.com/getlantern/lantern-water v0.0.0-20260520145825-958775d51395 // indirect
 	github.com/getlantern/osversion v0.0.0-20240418205916-2e84a4a4e175 // indirect
 	github.com/getlantern/pluriconfig v0.0.0-20251126214241-8cc8bc561535 // indirect
-	github.com/getlantern/publicip v0.0.0-20260328175246-2c460fe80c6b // indirect
+	github.com/getlantern/publicip v0.0.0-20261216215038-ffeaaedebe5e // indirect
 	github.com/getlantern/samizdat v0.0.3-0.20261205185717-24ab243eb2d0 // indirect
 	github.com/getlantern/semconv v0.0.0-20261103162524-c0c2ac0e0a3e // indirect
 	github.com/getlantern/soar v0.2.6 // indirect

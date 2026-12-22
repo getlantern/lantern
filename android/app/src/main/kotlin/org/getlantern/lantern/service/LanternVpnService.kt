@@ -86,7 +86,7 @@ open class LanternVpnService :
         private var appTunnelRules: AppTunnelRules = AppTunnelRules.DEFAULT
         // Rules the live TUN was built with; a start that only switches servers keeps them.
         @Volatile
-        private var appliedTunnelRules: AppTunnelRules = AppTunnelRules.DEFAULT
+        private var appliedTunnelRules: AppTunnelRules.Snapshot? = null
 
         // Radiance can keep a peer running across VPN service instances.
         private val peerSockets = PendingSocketProtection()
@@ -171,9 +171,13 @@ open class LanternVpnService :
 
     private val appRulesChanges = Channel<Unit>(Channel.CONFLATED)
 
-    // A selected app installed mid-session only joins the per-app rules on a new tunnel.
-    private val packageAddedReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
+    // Removing or reinstalling a selected app can change the UIDs the tunnel must cover.
+    private val packageReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent) {
+            // An update sends both events. Only compare UIDs once the new version is installed.
+            if (intent.action == Intent.ACTION_PACKAGE_REMOVED &&
+                intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+            ) return
             appRulesChanges.trySend(Unit)
         }
     }
@@ -201,8 +205,8 @@ open class LanternVpnService :
         vpnStartGate.awaitIdle()
         if (!Mobile.isRadianceConnected() || !Mobile.isVPNConnected()) return
         // Keep the current tunnel when the selection can't be read.
-        val next = loadAppTunnelRules() ?: return
-        if (next == appliedTunnelRules.installedOnly(::isInstalled)) return
+        val next = AppTunnelRules.readWithRetry(::loadAppTunnelRules) ?: return
+        if (next.resolve(::installedUid) == appliedTunnelRules) return
         AppLogger.i(TAG, "Split tunnel app rules changed, restarting the tunnel to apply them")
         // Radiance only restarts a connected tunnel and keeps the saved server.
         Mobile.restartVPN()
@@ -227,52 +231,52 @@ open class LanternVpnService :
             packages = selected,
             capturesAllApps = capturesAllApps,
             ownPackage = packageName,
-        ).installedOnly(::isInstalled)
+        )
     } catch (e: Exception) {
         AppLogger.w(TAG, "Could not read split tunnel state for per-app VPN rules", e)
         null
     }
 
-    private fun isInstalled(pkg: String): Boolean = try {
-        packageManager.getApplicationInfo(pkg, 0)
-        true
+    /** Returns the UID Android will use for this package in the VPN's routing rules. */
+    private fun installedUid(pkg: String): Int? = try {
+        packageManager.getApplicationInfo(pkg, 0).uid
     } catch (_: PackageManager.NameNotFoundException) {
-        false
+        null
     }
 
-    private fun applyAppTunnelRules(builder: Builder, rules: AppTunnelRules) {
-        if (rules is AppTunnelRules.AllowOnly) {
-            var allowed = 0
-            for (pkg in rules.packages) {
-                try {
-                    builder.addAllowedApplication(pkg)
-                    allowed++
-                } catch (_: PackageManager.NameNotFoundException) {
-                    AppLogger.d(TAG, "$pkg not installed; not adding it to the tunnel")
-                }
-            }
-            // With no allowed app Android captures every app, so capture only ourselves.
-            if (allowed == 0) builder.addAllowedApplication(packageName)
-            AppLogger.i(TAG, "Limited the tunnel to $allowed selected apps")
-            return
-        }
-        val disallowed = (rules as? AppTunnelRules.Disallow ?: AppTunnelRules.DEFAULT).packages
-        var excluded = 0
-        for (pkg in disallowed) {
+    /** Record only packages the builder accepted. An app can disappear after the UID lookup. */
+    private fun applyAppTunnelRules(builder: Builder, rules: AppTunnelRules): AppTunnelRules.Snapshot {
+        val snapshot = rules.resolve { pkg ->
+            val uid = installedUid(pkg) ?: return@resolve null
             try {
-                builder.addDisallowedApplication(pkg)
-                excluded++
+                when (rules) {
+                    is AppTunnelRules.AllowOnly -> builder.addAllowedApplication(pkg)
+                    is AppTunnelRules.Disallow -> builder.addDisallowedApplication(pkg)
+                }
+                uid
             } catch (_: PackageManager.NameNotFoundException) {
-                AppLogger.d(TAG, "$pkg not installed; nothing to exclude")
+                AppLogger.d(TAG, "$pkg is no longer installed")
+                null
             }
         }
-        AppLogger.i(TAG, "Excluded $excluded apps from the tunnel")
+        if (rules is AppTunnelRules.AllowOnly) {
+            // The system TCP stack sends replies from Lantern's local listener back through
+            // the TUN. Keep our UID in the VPN even when other apps are selected.
+            builder.addAllowedApplication(packageName)
+            AppLogger.i(TAG, "Limited the tunnel to ${snapshot.uids.size} selected apps")
+        } else {
+            AppLogger.i(TAG, "Excluded ${snapshot.uids.size} apps from the tunnel")
+        }
+        return snapshot
     }
 
     override fun onCreate() {
         super.onCreate()
-        val filter = IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply { addDataScheme("package") }
-        ContextCompat.registerReceiver(this, packageAddedReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        val filter = IntentFilter(Intent.ACTION_PACKAGE_ADDED).apply {
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addDataScheme("package")
+        }
+        ContextCompat.registerReceiver(this, packageReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
 
     override fun onStartCommand(
@@ -343,7 +347,7 @@ open class LanternVpnService :
     override fun onDestroy() {
         try {
             AppLogger.d(TAG, "destroying LanternVpnService")
-            runCatching { unregisterReceiver(packageAddedReceiver) }
+            runCatching { unregisterReceiver(packageReceiver) }
             // Only the TUN fd close stays synchronous on the main thread — it's
             // cheap and the OS should release the interface promptly.
             closeTunInterface()
@@ -388,8 +392,9 @@ open class LanternVpnService :
     }
 
     override fun openTun(tunOptions: TunOptions): Int {
-        val rules = appTunnelRules
-        val vpnBuilder = createVPNBuilder(tunOptions, rules)
+        val vpnBuilder = createVPNBuilder(tunOptions)
+        // Domestic payment apps and the user's split tunnel apps are handled by the OS.
+        val snapshot = applyAppTunnelRules(vpnBuilder, appTunnelRules)
         // Protect live sockets bound before consent, while their original routes still work.
         val pfd = peerSockets.withProtectedSockets(::protect) {
             // Drop our previous TUN fd before replacement, including on restarts and upgrades.
@@ -398,7 +403,7 @@ open class LanternVpnService :
                 ?: error("android: the application is not prepared or is revoked")
         }
         mInterface = pfd
-        appliedTunnelRules = rules
+        appliedTunnelRules = snapshot
         return pfd.fd
     }
 
@@ -407,14 +412,17 @@ open class LanternVpnService :
         closeTunInterface()
     }
 
-    override fun restartService() {
+    override fun restartService(): Boolean {
         AppLogger.i(TAG, "restartService called")
-        // Radiance treats a successful return as a completed restart, so wait
-        // for teardown and startup. It releases its mutex before this callback,
-        // which lets us call back into Mobile without deadlocking (#3297).
-        runBlocking(Dispatchers.IO) {
-            val accepted = launchVPN(errorCode = "restart_vpn", restart = true) { Mobile.startVPN() }
-            check(accepted) { "VPN restart was superseded by a stop request" }
+        // False is reserved for Stop. Radiance releases its mutex before this
+        // callback so we can wait for native teardown and startup (#3297).
+        return runBlocking(Dispatchers.IO) {
+            val accepted = try {
+                launchVPN(errorCode = "restart_vpn", restart = true) { Mobile.startVPN() }
+            } catch (_: VpnStartGate.Stopped) {
+                false
+            }
+            if (!accepted) return@runBlocking false
             // Startup reports recoverable failures without throwing. Radiance
             // needs an error here if the tunnel did not actually restart.
             if (!Mobile.isVPNConnected()) {
@@ -422,8 +430,9 @@ open class LanternVpnService :
                 AppLogger.e(TAG, msg)
                 throw IllegalStateException(msg)
             }
+            AppLogger.i(TAG, "restartService completed")
+            true
         }
-        AppLogger.i(TAG, "restartService completed")
     }
 
     override fun sendNotification(notification: Notification?) {
@@ -454,7 +463,7 @@ open class LanternVpnService :
 
             radianceState.value = RadianceState.Initializing
             try {
-                Mobile.startIPCServer(this@LanternVpnService, opts())
+                Mobile.startAndroidIPCServer(this@LanternVpnService, opts())
                 Mobile.setupRadiance(opts(), flutterEventListener)
                 radianceState.value = RadianceState.Ready
             } catch (e: Exception) {
@@ -538,7 +547,7 @@ open class LanternVpnService :
                 }
                 if (restart) stopVPNTunnel()
                 resetVpnAfterAppUpgradeIfNeeded()
-                appTunnelRules = loadAppTunnelRules() ?: AppTunnelRules.DEFAULT
+                appTunnelRules = AppTunnelRules.readWithRetry(::loadAppTunnelRules) ?: AppTunnelRules.DEFAULT
                 DefaultNetworkMonitor.start(::updateUnderlyingNetworks)
                 attempt.connect(
                     VPN_START_TIMEOUT_MS,
@@ -743,7 +752,7 @@ open class LanternVpnService :
         MainActivity.receiverRegistered = false
     }
 
-    private fun createVPNBuilder(options: TunOptions, rules: AppTunnelRules): Builder {
+    private fun createVPNBuilder(options: TunOptions): Builder {
         val builder = Builder().setSession(sessionName).setMtu(options.mtu)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -760,9 +769,6 @@ open class LanternVpnService :
             val address = inet6Address.next()
             builder.addAddress(address.address(), address.prefix())
         }
-
-        // Domestic payment apps and the user's split tunnel apps are handled by the OS.
-        applyAppTunnelRules(builder, rules)
 
         if (options.autoRoute) {
             if (options.dnsMode.value != Libbox.DNSModeDisabled) {
@@ -832,7 +838,6 @@ open class LanternVpnService :
                 locale = DeviceUtil.getLanguageCode(this@LanternVpnService)
                 timeZone = java.util.TimeZone.getDefault().id
                 env = getRadianceEnv()
-                platform = this@LanternVpnService
             }
         return opts
     }
