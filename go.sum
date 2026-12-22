@@ -250,6 +250,8 @@ github.com/getlantern/broflake v0.0.0-20261120001200-65a56bdcb295 h1:dVRz/FX4Qls
 github.com/getlantern/broflake v0.0.0-20261120001200-65a56bdcb295/go.mod h1:zWl6uq4JmhRaBTL4DqTmk8H/2qFp9hgMpB/jV9VPuHk=
 github.com/getlantern/common v1.2.1-0.20261210233050-4491e8abbdb4 h1:AcyTXvBZYUSOa51pWXNH6/btnVASGyDyy0Re5CsG/xI=
 github.com/getlantern/common v1.2.1-0.20261210233050-4491e8abbdb4/go.mod h1:onc8RLtYJudY+vr/f6yIoHkrjI2BVZzw+jiOCL3jjd8=
+github.com/getlantern/common v1.2.1-0.20261220144552-41504105047a h1:yu9gKjjfKnti7VIuLFSGQ2c6//ruX2XHbw2xR9iYHRw=
+github.com/getlantern/common v1.2.1-0.20261220144552-41504105047a/go.mod h1:onc8RLtYJudY+vr/f6yIoHkrjI2BVZzw+jiOCL3jjd8=
 github.com/getlantern/context v0.0.0-20220418194847-3d5e7a086201 h1:oEZYEpZo28Wdx+5FZo4aU7JFXu0WG/4wJWese5reQSA=
 github.com/getlantern/context v0.0.0-20220418194847-3d5e7a086201/go.mod h1:Y9WZUHEb+mpra02CbQ/QczLUe6f0Dezxaw5DCJlJQGo=
 github.com/getlantern/domainfront v0.0.0-20261207001523-ec3b1b0cd00b h1:Cvm2HlpOXuIMjngMJheLn4Y8dDg9stVT42fHkzDFflg=
@@ -260,6 +262,8 @@ github.com/getlantern/geo v0.0.0-20241129152027-2fc88c10f91e h1:vpikNz6IzvEoqVYm
 github.com/getlantern/geo v0.0.0-20241129152027-2fc88c10f91e/go.mod h1:RjQ0krF8NTCc5xo2Q1995/vZBnYg33h8svn15do7dLg=
 github.com/getlantern/glamour v0.0.0-20261214220934-682c4b00e4ba h1:Mp08yPCMrVs99YDPlGLVs3lbdxzayCvFAVM/x/omTvE=
 github.com/getlantern/glamour v0.0.0-20261214220934-682c4b00e4ba/go.mod h1:2p7xtAu4KbQV9y6LZx8V8d8YfAV5SyMPMqvxb4SbPQg=
+github.com/getlantern/glamour v0.0.0-20261218181610-ee2c52df8092 h1:WSkMcSulWnvbQAs0u5OON/trWv1PdZu4FZa5ShwMVko=
+github.com/getlantern/glamour v0.0.0-20261218181610-ee2c52df8092/go.mod h1:YoRnKG3C9hfnEYA8qBte+VSDrIoK85y0ZV570cpCvtA=
 github.com/getlantern/golog v0.0.0-20230503153817-8e72de7e0a65 h1:NlQedYmPI3pRAXJb+hLVVDGqfvvXGRPV8vp7XOjKAZ0=
 github.com/getlantern/golog v0.0.0-20230503153817-8e72de7e0a65/go.mod h1:+ZU1h+iOVqWReBpky6d5Y2WL0sF2Llxu+QcxJFs2+OU=
 github.com/getlantern/hex v0.0.0-20220104173244-ad7e4b9194dc h1:sue+aeVx7JF5v36H1HfvcGFImLpSD5goj8d+MitovDU=
@@ -272,6 +276,8 @@ github.com/getlantern/kindling v0.0.0-20261207231303-881a12cf5a9c h1:o/g+bSuPUZb
 github.com/getlantern/kindling v0.0.0-20261207231303-881a12cf5a9c/go.mod h1:STx0VqyCmhU9x0V/WAqkT5w8FyJyEmF6SzsMtURGfvU=
 github.com/getlantern/lantern-box v0.0.277 h1:2PkNBsayuKwptH1IbpSmvhZuek0oV27prWO7hhtstXE=
 github.com/getlantern/lantern-box v0.0.277/go.mod h1:J7dzix4cUau6pEVfaUL76W3xje6EADj3iySDM1mvhk0=
+github.com/getlantern/lantern-box v0.0.281 h1:fNRAFP45TAGeQ9VaLhTLCpjM7LObk1xn9/LTydFuc6o=
+github.com/getlantern/lantern-box v0.0.281/go.mod h1:P4FBKF7FqsmGCOsmOOXPuGKwooZwayhiLTUUUjHoNt8=
 github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9 h1:6seyD2f9tz2am0YQd/Qn+q7LFiiQgnmxgwWFnVceGZw=
 github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9/go.mod h1:s0VKrlJf/z+M0U8IKHFL2hfuflocRw3SINmMacrTlMA=
 github.com/getlantern/lantern-water v0.0.0-20260520145825-958775d51395 h1:grfGavAUp2E9w9ZoJuM3FyWyQ0sCJ64V4ZMKtZKRqTc=
@@ -290,6 +296,8 @@ github.com/getlantern/publicip v0.0.0-20261216215038-ffeaaedebe5e h1:WTux0OsP8bi
 github.com/getlantern/publicip v0.0.0-20261216215038-ffeaaedebe5e/go.mod h1:NpfXdK4ldEKkjQ4P1R+DBF4ua5VFOlxmgHROTnYrApg=
 github.com/getlantern/radiance v0.0.0-20261218180613-2a209d34da36 h1:ia5mKEPBDGaE3RsFwu9Oha57Mtet0isReEZi0RFaczg=
 github.com/getlantern/radiance v0.0.0-20261218180613-2a209d34da36/go.mod h1:l4ytwBhXXao2Uk6AyAHVnOqM3Eq+TPDXssMJvc71oio=
+github.com/getlantern/radiance v0.0.0-20261221181254-ea33a3b5de1f h1:X0hVYGL3mL6jUD1p11SWK4OHAiHXzmxkFBKpajqMkPM=
+github.com/getlantern/radiance v0.0.0-20261221181254-ea33a3b5de1f/go.mod h1:ZoWYcC+fYsduR9TLNg9svjCceptU14Cj2FCSw8xUJkI=
 github.com/getlantern/samizdat v0.0.3-0.20261205185717-24ab243eb2d0 h1:IOeskcllZ3xMJiegEL9IWhfaGOFBtEc00JssXZjZjgY=
 github.com/getlantern/samizdat v0.0.3-0.20261205185717-24ab243eb2d0/go.mod h1:H5zW4RxReF/kINrgQoE1hsTJKZACCyUxXjLNz2Zw2sI=
 github.com/getlantern/semconv v0.0.0-20261103162524-c0c2ac0e0a3e h1:YuyL8jSRYD782QtcnRgkK1ZRXHQqgq+Ju1H1tSh6PWo=
