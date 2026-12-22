@@ -8,7 +8,7 @@ go 1.26.12
 
 // replace github.com/sagernet/sing => github.com/getlantern/sing v0.7.18-lantern
 
-replace github.com/sagernet/sing-box => github.com/getlantern/sing-box-minimal v1.14.2-lantern.7
+replace github.com/sagernet/sing-box => github.com/getlantern/sing-box-minimal v1.14.2-lantern.9
 
 // v1.8.7 plus Config.ECHOuterServerName, which sing-box-minimal's uTLS client
 // sets for ech.outer_server_name; the sing-box-minimal replace above does not
@@ -30,7 +30,12 @@ replace github.com/hashicorp/yamux => github.com/getlantern/yamux v0.1.3-0.20261
 // Replaces aren't inherited, so lantern repeats lantern-box's (lantern-box#476).
 replace github.com/sagernet/sing => github.com/getlantern/sing v0.9.7-lantern.7
 
-replace github.com/sagernet/sing-shadowsocks => github.com/getlantern/sing-shadowsocks v0.2.8-lantern.4
+// sing-box-minimal's Shadowsocks outbound uses this fork from lantern.9 on: it
+// locks the 2022 UDP nonce draws, which upstream sing-shadowsocks2 doesn't, and
+// lantern.7's client matches sing-shadowsocks2's on the wire. Replaces aren't
+// inherited, so lantern repeats radiance's; an older version brings the nonce
+// reuse back.
+replace github.com/sagernet/sing-shadowsocks => github.com/getlantern/sing-shadowsocks v0.2.8-lantern.7
 
 // replace github.com/sagernet/wireguard-go => github.com/getlantern/wireguard-go v0.0.1-beta.7.0.20251208214020-d78e69f1eff4
 
@@ -76,7 +81,7 @@ require (
 	github.com/getlantern/common v1.2.1-0.20261220144552-41504105047a
 	github.com/getlantern/lantern-box v0.0.281
 	github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9
-	github.com/getlantern/radiance v0.0.0-20261221181254-ea33a3b5de1f
+	github.com/getlantern/radiance v0.0.0-20261221151536-ebc8b8f68c88
 	github.com/sagernet/gvisor v0.0.0-20250325023245-7a9c0f5725fb
 	github.com/sagernet/sing-box v1.14.2
 	github.com/sagernet/sing-tun v0.9.6-0.20260924001923-ddaa4ca25e3b
@@ -128,7 +133,6 @@ require (
 	github.com/sagernet/sing-mux v0.3.8 // indirect
 	github.com/sagernet/sing-quic v0.7.1-0.20260924092235-6a3a24d65b99 // indirect
 	github.com/sagernet/sing-shadowsocks v0.2.8 // indirect
-	github.com/sagernet/sing-shadowsocks2 v0.2.1 // indirect
 	github.com/sagernet/sing-shadowtls v0.2.1 // indirect
 	github.com/sagernet/sing-vmess v0.2.9-0.20260929152519-9b95ab8c9478 // indirect
 	github.com/sagernet/smux v1.5.50-sing-box-mod.1 // indirect
