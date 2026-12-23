@@ -2660,3 +2660,27 @@ msgstr "عدد الأسابيع: %s"
 
 msgid "offer_years_count"
 msgstr "عدد السنوات: %s"
+
+msgid "free_months_applied_after_subscription"
+msgstr "إذا كان لديك اشتراك، فستُطبَّق هذه الأشهر المجانية بعد انتهاء الاشتراك."
+
+msgid "plan_yearly"
+msgstr "سنوي"
+
+msgid "plan_monthly"
+msgstr "شهري"
+
+msgid "plan_paid_up_front"
+msgstr "يُدفع مقدمًا"
+
+msgid "plan_cancel_anytime"
+msgstr "إلغاء في أي وقت"
+
+msgid "plan_commitment_months"
+msgstr "التزام لمدة %s شهر"
+
+msgid "commitment_total"
+msgstr "الإجمالي: %s"
+
+msgid "subscription_commitment_info"
+msgstr "تلتزم بعدد %s من الدفعات الشهرية بقيمة %s (الإجمالي %s)، تُخصم من Apple ID الخاص بك. يتجدد الالتزام تلقائيًا لعدد %s من الأشهر الإضافية ما لم يُلغَ قبل تاريخ التجديد بيوم واحد على الأقل. إذا ألغيت مبكرًا، فستظل الدفعات المتبقية مستحقة. يمكنك الإدارة أو الإلغاء من إعدادات App Store."

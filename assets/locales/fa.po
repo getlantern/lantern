@@ -2691,3 +2691,27 @@ msgstr "%s برای %s"
 
 msgid "offer_then"
 msgstr "%s، سپس %s"
+
+msgid "free_months_applied_after_subscription"
+msgstr "اگر اشتراک دارید، این ماه‌های رایگان پس از پایان اشتراک اعمال می‌شوند."
+
+msgid "plan_yearly"
+msgstr "سالانه"
+
+msgid "plan_monthly"
+msgstr "ماهانه"
+
+msgid "plan_paid_up_front"
+msgstr "پرداخت از پیش"
+
+msgid "plan_cancel_anytime"
+msgstr "لغو در هر زمان"
+
+msgid "plan_commitment_months"
+msgstr "تعهد %s ماهه"
+
+msgid "commitment_total"
+msgstr "مجموع: %s"
+
+msgid "subscription_commitment_info"
+msgstr "شما متعهد به %s پرداخت ماهانه به مبلغ %s (مجموع %s) می‌شوید که از Apple ID شما کسر می‌شود. این تعهد به‌طور خودکار برای %s ماه دیگر تمدید می‌شود، مگر اینکه دست‌کم یک روز پیش از تاریخ تمدید لغو شود. اگر زودتر لغو کنید، پرداخت‌های باقی‌مانده همچنان کسر می‌شوند. مدیریت یا لغو را در تنظیمات App Store انجام دهید."

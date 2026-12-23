@@ -2703,3 +2703,27 @@ msgstr "Дней: %s"
 
 msgid "offer_week_count"
 msgstr "Недель: %s"
+
+msgid "free_months_applied_after_subscription"
+msgstr "Если у вас есть подписка, эти бесплатные месяцы будут начислены после её окончания."
+
+msgid "plan_yearly"
+msgstr "Ежегодно"
+
+msgid "plan_monthly"
+msgstr "Ежемесячно"
+
+msgid "plan_paid_up_front"
+msgstr "Оплата вперёд"
+
+msgid "plan_cancel_anytime"
+msgstr "Отмена в любое время"
+
+msgid "plan_commitment_months"
+msgstr "Срок обязательства (мес.): %s"
+
+msgid "commitment_total"
+msgstr "Всего: %s"
+
+msgid "subscription_commitment_info"
+msgstr "Вы обязуетесь внести ежемесячные платежи (количество: %s) по %s (всего %s), списываемые с вашего Apple ID. Обязательство автоматически продлевается ещё на срок (мес.): %s, если не отменить его не позднее чем за день до даты продления. При досрочной отмене оставшиеся платежи всё равно будут списаны. Управлять подпиской или отменить её можно в настройках App Store."

@@ -2545,3 +2545,27 @@ msgstr "%s，时长 %s"
 
 msgid "offer_then"
 msgstr "%s，之后 %s"
+
+msgid "free_months_applied_after_subscription"
+msgstr "如果您已有订阅，这些免费月份将在订阅到期后生效。"
+
+msgid "plan_yearly"
+msgstr "年付"
+
+msgid "plan_monthly"
+msgstr "月付"
+
+msgid "plan_paid_up_front"
+msgstr "一次性预付"
+
+msgid "plan_cancel_anytime"
+msgstr "随时取消"
+
+msgid "plan_commitment_months"
+msgstr "%s 个月承诺期"
+
+msgid "commitment_total"
+msgstr "共 %s"
+
+msgid "subscription_commitment_info"
+msgstr "您承诺支付 %s 期月付款，每期 %s（共 %s），从您的 Apple ID 扣款。除非在续订日期前至少一天取消，否则承诺期将自动续订 %s 个月。如提前取消，剩余款项仍会扣除。可在 App Store 设置中管理或取消。"

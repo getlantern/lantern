@@ -2715,3 +2715,27 @@ msgstr "%s، موده %s"
 
 msgid "offer_then"
 msgstr "%s، بیا %s"
+
+msgid "free_months_applied_after_subscription"
+msgstr "که تاسو ګډون لرئ، دا وړیا میاشتې به د ګډون له پای ته رسېدو وروسته پلي شي."
+
+msgid "plan_yearly"
+msgstr "کلنی"
+
+msgid "plan_monthly"
+msgstr "میاشتنی"
+
+msgid "plan_paid_up_front"
+msgstr "مخکې ورکړل شوی"
+
+msgid "plan_cancel_anytime"
+msgstr "هر وخت لغوه کړئ"
+
+msgid "plan_commitment_months"
+msgstr "د %s میاشتو ژمنه"
+
+msgid "commitment_total"
+msgstr "ټول: %s"
+
+msgid "subscription_commitment_info"
+msgstr "تاسو د %s میاشتنیو تادیاتو ژمنه کوئ، هره یوه %s (ټول %s)، چې ستاسو له Apple ID څخه اخیستل کیږي. ژمنه په اتوماتيک ډول د نورو %s میاشتو لپاره نوې کیږي، مګر دا چې د نوي کېدو له نېټې لږ تر لږه یوه ورځ مخکې لغوه شي. که مخکې یې لغوه کړئ، پاتې تادیات بیا هم اخیستل کیږي. په App Store تنظیماتو کې یې اداره یا لغوه کړئ."

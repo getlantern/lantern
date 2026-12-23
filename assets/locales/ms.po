@@ -2703,3 +2703,27 @@ msgstr "%s untuk %s"
 
 msgid "offer_then"
 msgstr "%s, kemudian %s"
+
+msgid "free_months_applied_after_subscription"
+msgstr "Jika anda mempunyai langganan, bulan percuma ini akan digunakan selepas langganan tamat."
+
+msgid "plan_yearly"
+msgstr "Tahunan"
+
+msgid "plan_monthly"
+msgstr "Bulanan"
+
+msgid "plan_paid_up_front"
+msgstr "Dibayar terlebih dahulu"
+
+msgid "plan_cancel_anytime"
+msgstr "Batal bila-bila masa"
+
+msgid "plan_commitment_months"
+msgstr "Komitmen %s bulan"
+
+msgid "commitment_total"
+msgstr "Jumlah %s"
+
+msgid "subscription_commitment_info"
+msgstr "Anda komited kepada %s bayaran bulanan sebanyak %s (jumlah %s), yang dicaj kepada Apple ID anda. Komitmen diperbaharui secara automatik untuk %s bulan lagi kecuali dibatalkan sekurang-kurangnya satu hari sebelum tarikh pembaharuan. Jika anda membatalkan lebih awal, baki bayaran tetap dicaj. Urus atau batalkan dalam Tetapan App Store."

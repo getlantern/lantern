@@ -2696,3 +2696,27 @@ msgstr "%s, süre: %s"
 
 msgid "offer_then"
 msgstr "%s, ardından %s"
+
+msgid "free_months_applied_after_subscription"
+msgstr "Aboneliğiniz varsa bu ücretsiz aylar, abonelik sona erdiğinde uygulanır."
+
+msgid "plan_yearly"
+msgstr "Yıllık"
+
+msgid "plan_monthly"
+msgstr "Aylık"
+
+msgid "plan_paid_up_front"
+msgstr "Peşin ödenir"
+
+msgid "plan_cancel_anytime"
+msgstr "İstediğiniz zaman iptal edin"
+
+msgid "plan_commitment_months"
+msgstr "%s aylık taahhüt"
+
+msgid "commitment_total"
+msgstr "Toplam %s"
+
+msgid "subscription_commitment_info"
+msgstr "Apple ID hesabınızdan tahsil edilecek, her biri %s tutarında aylık ödeme taahhüt ediyorsunuz. Ödeme sayısı: %s (toplam %s). Yenileme tarihinden en az bir gün önce iptal edilmezse taahhüt otomatik olarak %s ay daha yenilenir. Daha önce iptal ederseniz kalan ödemeler yine de tahsil edilir. App Store Ayarları'ndan yönetin veya iptal edin."
