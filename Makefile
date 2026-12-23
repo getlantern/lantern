@@ -250,6 +250,15 @@ IOS_DEBUG_BUILD := $(BUILD_DIR)/ios/iphoneos/Runner.app
 
 TAGS=with_gvisor,with_quic,with_wireguard,with_utls,with_grpc
 
+## radiance leaves credentials in its curl commands and local logs only when built with
+## with_unredacted_logs, so the tag is opt-in and never added to a build type that ships.
+UNREDACTED_LOGS ?= $(if $(filter staging,$(RADIANCE_ENV)),1,)
+ifneq ($(filter 1 true yes,$(UNREDACTED_LOGS)),)
+ifeq ($(strip $(filter production beta nightly,$(BUILD_TYPE))$(STEALTH_ACTIVE)),)
+TAGS := $(TAGS),with_unredacted_logs
+endif
+endif
+
 WINDOWS_CGO_LDFLAGS=-static-libgcc -static-libstdc++ -static -lwinpthread
 
 ifeq ($(OS),Windows_NT)

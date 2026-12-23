@@ -8,7 +8,7 @@ go 1.26.12
 
 // replace github.com/sagernet/sing => github.com/getlantern/sing v0.7.18-lantern
 
-replace github.com/sagernet/sing-box => github.com/getlantern/sing-box-minimal v1.14.2-lantern.7
+replace github.com/sagernet/sing-box => github.com/getlantern/sing-box-minimal v1.14.2-lantern.9
 
 // v1.8.7 plus Config.ECHOuterServerName, which sing-box-minimal's uTLS client
 // sets for ech.outer_server_name; the sing-box-minimal replace above does not
@@ -30,7 +30,12 @@ replace github.com/hashicorp/yamux => github.com/getlantern/yamux v0.1.3-0.20261
 // Replaces aren't inherited, so lantern repeats lantern-box's (lantern-box#476).
 replace github.com/sagernet/sing => github.com/getlantern/sing v0.9.7-lantern.7
 
-replace github.com/sagernet/sing-shadowsocks => github.com/getlantern/sing-shadowsocks v0.2.8-lantern.4
+// sing-box-minimal's Shadowsocks outbound uses this fork from lantern.9 on: it
+// locks the 2022 UDP nonce draws, which upstream sing-shadowsocks2 doesn't, and
+// lantern.7's client matches sing-shadowsocks2's on the wire. Replaces aren't
+// inherited, so lantern repeats radiance's; an older version brings the nonce
+// reuse back.
+replace github.com/sagernet/sing-shadowsocks => github.com/getlantern/sing-shadowsocks v0.2.8-lantern.7
 
 // replace github.com/sagernet/wireguard-go => github.com/getlantern/wireguard-go v0.0.1-beta.7.0.20251208214020-d78e69f1eff4
 
@@ -73,10 +78,10 @@ replace github.com/refraction-networking/water => github.com/getlantern/water v0
 require (
 	github.com/alecthomas/assert/v2 v2.3.0
 	github.com/getlantern/broflake v0.0.0-20261120001200-65a56bdcb295
-	github.com/getlantern/common v1.2.1-0.20261210233050-4491e8abbdb4
-	github.com/getlantern/lantern-box v0.0.277
+	github.com/getlantern/common v1.2.1-0.20261220144552-41504105047a
+	github.com/getlantern/lantern-box v0.0.281
 	github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9
-	github.com/getlantern/radiance v0.0.0-20261219141707-dc3f621380ad
+	github.com/getlantern/radiance v0.0.0-20261221181254-ea33a3b5de1f
 	github.com/sagernet/gvisor v0.0.0-20250325023245-7a9c0f5725fb
 	github.com/sagernet/sing-box v1.14.2
 	github.com/sagernet/sing-tun v0.9.6-0.20260924001923-ddaa4ca25e3b
@@ -128,7 +133,6 @@ require (
 	github.com/sagernet/sing-mux v0.3.8 // indirect
 	github.com/sagernet/sing-quic v0.7.1-0.20260924092235-6a3a24d65b99 // indirect
 	github.com/sagernet/sing-shadowsocks v0.2.8 // indirect
-	github.com/sagernet/sing-shadowsocks2 v0.2.1 // indirect
 	github.com/sagernet/sing-shadowtls v0.2.1 // indirect
 	github.com/sagernet/sing-vmess v0.2.9-0.20260929152519-9b95ab8c9478 // indirect
 	github.com/sagernet/smux v1.5.50-sing-box-mod.1 // indirect
@@ -229,7 +233,7 @@ require (
 	github.com/getlantern/algeneva v0.0.0-20260731172949-952f13725b7b // indirect
 	github.com/getlantern/amp v0.0.0-20260606002220-a8629924577c // indirect
 	github.com/getlantern/domainfront v0.0.0-20261207001523-ec3b1b0cd00b // indirect
-	github.com/getlantern/glamour v0.0.0-20261214220934-682c4b00e4ba // indirect
+	github.com/getlantern/glamour v0.0.0-20261218181610-ee2c52df8092 // indirect
 	github.com/getlantern/keepcurrent v0.0.0-20261009194109-22f33eaeac6e // indirect
 	github.com/getlantern/kindling v0.0.0-20261207231303-881a12cf5a9c // indirect
 	github.com/getlantern/lantern-water v0.0.0-20260520145825-958775d51395 // indirect
