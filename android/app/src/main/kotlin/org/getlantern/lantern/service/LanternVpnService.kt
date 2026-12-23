@@ -547,7 +547,10 @@ open class LanternVpnService :
                 }
                 if (restart) stopVPNTunnel()
                 resetVpnAfterAppUpgradeIfNeeded()
-                appTunnelRules = AppTunnelRules.readWithRetry(::loadAppTunnelRules) ?: AppTunnelRules.DEFAULT
+                // A restart keeps the live tunnel's rules when the selection can't be read.
+                appTunnelRules = AppTunnelRules.readWithRetry(::loadAppTunnelRules)
+                    ?: appliedTunnelRules?.rules?.takeIf { restart }
+                    ?: AppTunnelRules.DEFAULT
                 DefaultNetworkMonitor.start(::updateUnderlyingNetworks)
                 attempt.connect(
                     VPN_START_TIMEOUT_MS,
