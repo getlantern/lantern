@@ -28,7 +28,6 @@ internal object AppFilters {
     val SYSTEM_EXCLUDE_PREFIXES: Set<String> = setOf(
         "com.android.",
         "com.google.android.apps.work.",
-        "com.google.android.projection.",
         "com.samsung.android.service.",
         "com.samsung.android.knox",
         "com.huawei.",
@@ -41,6 +40,11 @@ internal object AppFilters {
         "com.google.android.youtube",
         "com.sec.android.app.sbrowser",
         "com.samsung.android.messaging",
+    )
+
+    // Apps without a launcher icon that users still need to keep off the VPN.
+    val NO_LAUNCHER_INCLUDE: Set<String> = setOf(
+        "com.google.android.projection.gearhead", // Android Auto
     )
 
     fun shouldSkip(pkg: String, ownPkg: String): Boolean {
