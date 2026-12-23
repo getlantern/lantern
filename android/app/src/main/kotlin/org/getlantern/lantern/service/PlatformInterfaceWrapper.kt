@@ -21,7 +21,7 @@ import lantern.io.libbox.PlatformUser
 import lantern.io.libbox.ShellSession
 import lantern.io.libbox.StringIterator
 import lantern.io.libbox.WIFIState
-import lantern.io.utils.PlatformInterface
+import lantern.io.mobile.AndroidPlatformInterface
 import org.getlantern.lantern.LanternApp
 import org.getlantern.lantern.utils.AppLogger
 import org.getlantern.lantern.utils.LocalResolver
@@ -30,7 +30,7 @@ import java.net.InetSocketAddress
 import java.net.InterfaceAddress
 import java.net.NetworkInterface
 
-interface PlatformInterfaceWrapper : PlatformInterface {
+interface PlatformInterfaceWrapper : AndroidPlatformInterface {
 
     override fun localDNSTransport(): LocalDNSTransport? {
         return LocalResolver

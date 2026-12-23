@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -325,6 +326,7 @@ class VpnStartGateTest {
                 first.join()
                 stop.join()
                 assertEquals(listOf("disconnecting", "disconnected"), events)
+                assertFalse(gate.run(waitForIdle = true) { error("late completion undid Stop") })
                 assertTrue(gate.run {})
             } finally {
                 finishNative.countDown()
@@ -427,6 +429,40 @@ class VpnStartGateTest {
     }
 
     @Test(timeout = 10_000)
+    fun awaitIdleWaitsForCurrentStartup() = runBlocking {
+        val gate = VpnStartGate()
+        val prepared = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val first = launch {
+            gate.run {
+                prepared.complete(Unit)
+                finish.await()
+            }
+        }
+        prepared.await()
+        val idle = async(start = CoroutineStart.UNDISPATCHED) { gate.awaitIdle() }
+        assertFalse(idle.isCompleted)
+        finish.complete(Unit)
+        first.join()
+        idle.await()
+        assertTrue(gate.run {})
+    }
+
+    @Test(timeout = 10_000)
+    fun stopRejectsLateNativeRestartUntilAnotherConnectionSucceeds() = runBlocking {
+        val gate = VpnStartGate()
+        gate.run { it.connect(1_000) {} }
+        gate.stop {}
+
+        // Radiance accepted the restart earlier, but its callback enters the gate after Stop.
+        assertFalse(gate.run(waitForIdle = true) { error("a late callback must not undo Stop") })
+        gate.run { /* a start that returned before connecting */ }
+        assertFalse(gate.run(waitForIdle = true) { error("still stopped") })
+        assertTrue(gate.run { it.connect(1_000) {} })
+        assertTrue(gate.run(waitForIdle = true) {})
+    }
+
+    @Test(timeout = 10_000)
     fun stopRejectsQueuedRestarts() = runBlocking {
         val gate = VpnStartGate()
         val prepared = CompletableDeferred<Unit>()
@@ -451,6 +487,25 @@ class VpnStartGateTest {
         assertFalse(restart.await())
         stop.join()
         assertTrue(gate.run {})
+    }
+
+    @Test(timeout = 10_000)
+    fun stopCancelsAnActiveRestartWithItsOwnCause() = runBlocking {
+        val gate = VpnStartGate()
+        val entered = CompletableDeferred<Unit>()
+        val restart = async {
+            try {
+                gate.run(waitForIdle = true) {
+                    entered.complete(Unit)
+                    awaitCancellation()
+                }
+            } catch (_: VpnStartGate.Stopped) {
+                false
+            }
+        }
+        entered.await()
+        gate.stop {}
+        assertFalse(restart.await())
     }
 
     @Test(timeout = 10_000)
