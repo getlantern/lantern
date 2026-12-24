@@ -102,8 +102,9 @@ class _PrivateServerSetupState extends ConsumerState<PrivateServerSetup> {
       if (serverState.status == 'openBrowser') {
         UrlUtils.openWebview<bool>(
           serverState.data!,
+          allowLocalhost: true,
           onWebviewResult: (ok) {
-            if (ok) {
+            if (ok && context.mounted) {
               context.showLoadingDialog();
               // Events from Go may have arrived while the webview was open.
               // Re-check the current notifier state so they aren't missed.

@@ -14,8 +14,6 @@ import 'package:lantern/core/models/plan_data.dart';
 import 'package:lantern/core/models/user.dart';
 import 'package:lantern/core/router/router.dart';
 import 'package:lantern/core/telemetry/telemetry.dart';
-import 'package:lantern/features/auth/choose_payment_method.dart'
-    show checkoutConfirmationEvent;
 import 'package:lantern/features/plans/checkout_funnel.dart';
 import 'package:lantern/lantern/lantern_service.dart';
 import 'package:lantern/lantern/lantern_service_notifier.dart';
@@ -382,25 +380,21 @@ void main() {
     });
   }
 
-  testWidgets('an unobserved Linux window is still pending when Plans closes', (
+  testWidgets('an open webview is still pending when Plans closes', (
     tester,
   ) async {
     final events = captureEvents();
     await pumpPlans(tester, pushed: true);
     final payment = CheckoutPayment(CheckoutFunnel.current, provider: 'stripe')
       ..markPending();
-    final outcome = checkoutConfirmationEvent(
-      confirmed: false,
-      unconfirmedClose: true,
-      observesWindowClose: false,
-    );
-    if (outcome != null) payment.finish(outcome);
     tester.state<NavigatorState>(find.byType(Navigator)).pop();
     await tester.pumpAndSettle();
     expect(events.sent.map((event) => event.$1), [
       'checkout.opened',
       'checkout.payment_started',
     ]);
+    payment.finish(CheckoutEvent.paymentCancelled);
+    expect(events.sent.last.$1, 'checkout.payment_cancelled');
   });
 
   // The host platform routes taps to web checkout. Exercise the store path directly.

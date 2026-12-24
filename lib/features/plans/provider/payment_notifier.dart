@@ -13,9 +13,19 @@ class PaymentSessionNotifier extends _$PaymentSessionNotifier {
   @override
   bool build() => false;
 
-  void markRedirectInitiated() => state = true;
+  Object? _owner;
 
-  void clearRedirect() => state = false;
+  void markRedirectInitiated({Object? owner}) {
+    _owner = owner;
+    state = true;
+  }
+
+  // A separate window can close after logout or after a newer checkout starts.
+  void clearRedirect({Object? owner}) {
+    if (!ref.mounted || (owner != null && !identical(owner, _owner))) return;
+    _owner = null;
+    state = false;
+  }
 }
 
 @Riverpod()
@@ -69,7 +79,7 @@ class PaymentNotifier extends _$PaymentNotifier {
     String email, {
     String couponCode = '',
   }) async {
-    final idempotencyKey = generatePaymentRedirectIdempotencyKey();
+    final idempotencyKey = generateSecureNonce();
     return ref
         .read(lanternServiceProvider)
         .stipeSubscriptionPaymentRedirect(
@@ -87,7 +97,7 @@ class PaymentNotifier extends _$PaymentNotifier {
     required String email,
     String couponCode = '',
   }) async {
-    final idempotencyKey = generatePaymentRedirectIdempotencyKey();
+    final idempotencyKey = generateSecureNonce();
     return ref
         .read(lanternServiceProvider)
         .paymentRedirect(

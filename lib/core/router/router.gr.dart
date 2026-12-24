@@ -203,6 +203,7 @@ class AppWebview extends _i49.PageRouteInfo<AppWebviewArgs> {
     required String title,
     required String url,
     _i4.AppWebViewObserver? observer,
+    bool allowLocalhost = false,
     List<_i49.PageRouteInfo>? children,
   }) : super(
          AppWebview.name,
@@ -211,6 +212,7 @@ class AppWebview extends _i49.PageRouteInfo<AppWebviewArgs> {
            title: title,
            url: url,
            observer: observer,
+           allowLocalhost: allowLocalhost,
          ),
          initialChildren: children,
        );
@@ -226,6 +228,7 @@ class AppWebview extends _i49.PageRouteInfo<AppWebviewArgs> {
         title: args.title,
         url: args.url,
         observer: args.observer,
+        allowLocalhost: args.allowLocalhost,
       );
     },
   );
@@ -237,6 +240,7 @@ class AppWebviewArgs {
     required this.title,
     required this.url,
     this.observer,
+    this.allowLocalhost = false,
   });
 
   final _i50.Key? key;
@@ -247,9 +251,11 @@ class AppWebviewArgs {
 
   final _i4.AppWebViewObserver? observer;
 
+  final bool allowLocalhost;
+
   @override
   String toString() {
-    return 'AppWebviewArgs{key: $key, title: $title, url: $url, observer: $observer}';
+    return 'AppWebviewArgs{key: $key, title: $title, url: $url, observer: $observer, allowLocalhost: $allowLocalhost}';
   }
 
   @override
@@ -259,12 +265,17 @@ class AppWebviewArgs {
     return key == other.key &&
         title == other.title &&
         url == other.url &&
-        observer == other.observer;
+        observer == other.observer &&
+        allowLocalhost == other.allowLocalhost;
   }
 
   @override
   int get hashCode =>
-      key.hashCode ^ title.hashCode ^ url.hashCode ^ observer.hashCode;
+      key.hashCode ^
+      title.hashCode ^
+      url.hashCode ^
+      observer.hashCode ^
+      allowLocalhost.hashCode;
 }
 
 /// generated route for
