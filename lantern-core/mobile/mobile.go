@@ -100,6 +100,9 @@ func SetQAEnvOverrides(outboundSocks, tz string) error {
 // will see (in practice both derive from LanternVpnService.opts()), otherwise
 // the early values silently override.
 func InitLogging(dataDir, logDir, logLevel string) error {
+	if logLevel == "" {
+		logLevel = lanterncore.DefaultLogLevel()
+	}
 	_, err := utils.RunOffCgoStack(func() (struct{}, error) {
 		return struct{}{}, common.Init(dataDir, logDir, logLevel)
 	})
@@ -123,6 +126,13 @@ func UpdateTelemetryConsent(consent bool) error {
 	slog.Info("telemetry: UpdateTelemetryConsent", "consent", consent)
 	return withCore(func(c lanterncore.Core) error {
 		return c.UpdateTelemetryConsent(consent)
+	})
+}
+
+// RecordAppEvent reports an anonymous UI funnel event. attributesJSON is a JSON object of strings.
+func RecordAppEvent(name, attributesJSON string) error {
+	return withCore(func(c lanterncore.Core) error {
+		return c.RecordAppEvent(name, attributesJSON)
 	})
 }
 
@@ -839,6 +849,14 @@ func GetDataCapInfo() (string, error) {
 	return withCoreR(func(c lanterncore.Core) (string, error) { return c.DataCapInfo() })
 }
 
+func GetUsageStats() (string, error) {
+	return withCoreR(func(c lanterncore.Core) (string, error) { return c.UsageStats() })
+}
+
+func ResetUsageStats() error {
+	return withCore(func(c lanterncore.Core) error { return c.ResetUsageStats() })
+}
+
 // Email Recovery Methods
 // This will start the email recovery process by sending a recovery code to the user's email
 func StartRecoveryByEmail(email string) error {
@@ -862,6 +880,13 @@ func RemoveDevice(deviceId string) error {
 		}
 		slog.Debug("Device removed successfully", "deviceId", deviceId)
 		return nil
+	})
+}
+
+// RemoveDeviceForLogin removes a device as part of a device-limited sign-in.
+func RemoveDeviceForLogin(deviceID, authorizationJSON string) error {
+	return withCore(func(c lanterncore.Core) error {
+		return c.RemoveDeviceForLogin(deviceID, authorizationJSON)
 	})
 }
 

@@ -87,6 +87,12 @@ class MethodHandler {
       case "getDataCapInfo":
         self.getDataCapInfo(result: result)
 
+      case "getUsageStats":
+        self.getUsageStats(result: result)
+
+      case "resetUsageStats":
+        self.resetUsageStats(result: result)
+
       case "showManageSubscriptions":
         self.showManageSubscriptions(result: result)
 
@@ -183,6 +189,13 @@ class MethodHandler {
         let data = call.arguments as? [String: Any]
         let deviceId = data?["deviceId"] as? String ?? ""
         self.deviceRemove(result: result, deviceId: deviceId)
+
+      case "removeDeviceForLogin":
+        guard let data = self.decodeDict(from: call.arguments, result: result),
+          let deviceID: String = self.decodeValue(from: data["deviceId"], result: result),
+          let authorization: String = self.decodeValue(from: data["authorization"], result: result)
+        else { return }
+        self.removeDeviceForLogin(result: result, deviceID: deviceID, authorization: authorization)
 
       case "attachReferralCode":
         let code = call.arguments as? String ?? ""
@@ -312,6 +325,12 @@ class MethodHandler {
           return
         }
         self.updateTelemetryEvents(consent: consent, result: result)
+      case "recordAppEvent":
+        let data = call.arguments as? [String: Any]
+        self.recordAppEvent(
+          name: data?["name"] as? String ?? "",
+          attributes: data?["attributes"] as? String ?? "",
+          result: result)
       case "setRoutingMode":
         guard let mode: Bool = self.decodeValue(from: call.arguments, result: result) else {
           return
@@ -688,6 +707,32 @@ class MethodHandler {
     }
   }
 
+  private func getUsageStats(result: @escaping FlutterResult) {
+    Task {
+      var error: NSError?
+      let data = MobileGetUsageStats(&error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "FETCH_USAGE_STATS_FAILED")
+        return
+      }
+      await MainActor.run {
+        result(data)
+      }
+    }
+  }
+
+  private func resetUsageStats(result: @escaping FlutterResult) {
+    Task {
+      var error: NSError?
+      MobileResetUsageStats(&error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "RESET_USAGE_STATS_FAILED")
+        return
+      }
+      await self.replyOK(result)
+    }
+  }
+
   private func fetchUserData(result: @escaping FlutterResult) {
     Task {
       var error: NSError?
@@ -974,6 +1019,20 @@ class MethodHandler {
         appLogger.info("Device removed successfully.")
         result("ok")
       }
+    }
+  }
+
+  private func removeDeviceForLogin(
+    result: @escaping FlutterResult, deviceID: String, authorization: String
+  ) {
+    Task {
+      var error: NSError?
+      MobileRemoveDeviceForLogin(deviceID, authorization, &error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "REMOVE_DEVICE_FOR_LOGIN_FAILED")
+        return
+      }
+      await self.replyOK(result)
     }
   }
 
@@ -1513,6 +1572,18 @@ class MethodHandler {
         return
       }
       await MainActor.run { result("ok") }
+    }
+  }
+
+  func recordAppEvent(name: String, attributes: String, result: @escaping FlutterResult) {
+    Task {
+      var error: NSError?
+      MobileRecordAppEvent(name, attributes, &error)
+      if let error {
+        await self.handleFlutterError(error, result: result, code: "RECORD_APP_EVENT_ERROR")
+        return
+      }
+      await self.replyOK(result)
     }
   }
 

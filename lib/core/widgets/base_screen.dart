@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../common/common.dart';
 
@@ -37,7 +37,14 @@ class BaseScreen extends StatelessWidget {
             title: Text(title),
           ),
       body: Padding(
-        padding: padded ? defaultPadding : EdgeInsets.zero,
+        // The TV shell's lists run off the bottom edge: no bottom padding
+        // here, and a list that wants its last row inside the safe area
+        // reads the panel's MediaQuery padding (a SafeArea does).
+        padding: padded
+            ? (PlatformUtils.isTv
+                ? defaultPadding.copyWith(bottom: 0)
+                : defaultPadding)
+            : EdgeInsets.zero,
         child: body,
       ),
       bottomSheet: bottomSheet,

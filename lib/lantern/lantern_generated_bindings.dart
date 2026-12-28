@@ -493,6 +493,17 @@ class LanternBindings {
   late final _getSplitTunnelState = _getSplitTunnelStatePtr
       .asFunction<ffi.Pointer<ffi.Char> Function()>();
 
+  ffi.Pointer<ffi.Char> getUsageStats() {
+    return _getUsageStats();
+  }
+
+  late final _getUsageStatsPtr =
+      _lookup<ffi.NativeFunction<ffi.Pointer<ffi.Char> Function()>>(
+        'getUsageStats',
+      );
+  late final _getUsageStats = _getUsageStatsPtr
+      .asFunction<ffi.Pointer<ffi.Char> Function()>();
+
   ffi.Pointer<ffi.Char> getUserData() {
     return _getUserData();
   }
@@ -872,6 +883,30 @@ class LanternBindings {
   );
   late final _probeUPnP = _probeUPnPPtr.asFunction<int Function()>();
 
+  ffi.Pointer<ffi.Char> recordAppEvent(
+    ffi.Pointer<ffi.Char> _name,
+    ffi.Pointer<ffi.Char> _attributesJSON,
+  ) {
+    return _recordAppEvent(_name, _attributesJSON);
+  }
+
+  late final _recordAppEventPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+          )
+        >
+      >('recordAppEvent');
+  late final _recordAppEvent = _recordAppEventPtr
+      .asFunction<
+        ffi.Pointer<ffi.Char> Function(
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Char>,
+        )
+      >();
+
   ffi.Pointer<ffi.Char> referralAttachment(
     ffi.Pointer<ffi.Char> _referralCode,
   ) {
@@ -934,6 +969,30 @@ class LanternBindings {
       >('removeDevice');
   late final _removeDevice = _removeDevicePtr
       .asFunction<ffi.Pointer<ffi.Char> Function(ffi.Pointer<ffi.Char>)>();
+
+  ffi.Pointer<ffi.Char> removeDeviceForLogin(
+    ffi.Pointer<ffi.Char> deviceID,
+    ffi.Pointer<ffi.Char> authorizationJSON,
+  ) {
+    return _removeDeviceForLogin(deviceID, authorizationJSON);
+  }
+
+  late final _removeDeviceForLoginPtr =
+      _lookup<
+        ffi.NativeFunction<
+          ffi.Pointer<ffi.Char> Function(
+            ffi.Pointer<ffi.Char>,
+            ffi.Pointer<ffi.Char>,
+          )
+        >
+      >('removeDeviceForLogin');
+  late final _removeDeviceForLogin = _removeDeviceForLoginPtr
+      .asFunction<
+        ffi.Pointer<ffi.Char> Function(
+          ffi.Pointer<ffi.Char>,
+          ffi.Pointer<ffi.Char>,
+        )
+      >();
 
   ffi.Pointer<ffi.Char> removeSplitTunnelItem(
     ffi.Pointer<ffi.Char> filterTypeC,
@@ -1005,6 +1064,17 @@ class LanternBindings {
           ffi.Pointer<ffi.Char>,
         )
       >();
+
+  ffi.Pointer<ffi.Char> resetUsageStats() {
+    return _resetUsageStats();
+  }
+
+  late final _resetUsageStatsPtr =
+      _lookup<ffi.NativeFunction<ffi.Pointer<ffi.Char> Function()>>(
+        'resetUsageStats',
+      );
+  late final _resetUsageStats = _resetUsageStatsPtr
+      .asFunction<ffi.Pointer<ffi.Char> Function()>();
 
   ffi.Pointer<ffi.Char> revokeServerManagerInvite(
     ffi.Pointer<ffi.Char> _ip,

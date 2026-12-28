@@ -9,3 +9,4 @@ MimeType=x-scheme-handler/lantern;
 Categories=Network;
 Keywords=Lantern;VPN;Proxy;Privacy;
 StartupNotify=true
+StartupWMClass=org.getlantern.lantern

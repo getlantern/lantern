@@ -4,7 +4,7 @@ import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:lantern/core/common/common.dart';
@@ -14,6 +14,7 @@ import 'package:lantern/core/services/injection_container.dart';
 import 'package:lantern/core/services/local_storage_service.dart';
 import 'package:lantern/core/services/notification_service.dart';
 import 'package:lantern/core/utils/store_utils.dart';
+import 'package:lantern/core/telemetry/telemetry.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pub_semver/pub_semver.dart';
 
@@ -29,35 +30,6 @@ enum AndroidSideloadInstallStatus {
   const AndroidSideloadInstallStatus(this.tag);
 
   final String tag;
-}
-
-enum AndroidSideloadUpdateTelemetryEvent {
-  checkResult('android_sideload_update_check_result'),
-  updateAvailable('android_sideload_update_available'),
-  downloadFailed('android_sideload_update_download_failed'),
-  checksumFailed('android_sideload_update_checksum_failed'),
-  installerLaunched('android_sideload_update_installer_launched'),
-  installerPermissionRequired(
-    'android_sideload_update_installer_permission_required',
-  ),
-  installFailed('android_sideload_update_install_failed');
-
-  const AndroidSideloadUpdateTelemetryEvent(this.tag);
-
-  final String tag;
-}
-
-void _trackTelemetry(
-  AndroidSideloadUpdateTelemetryEvent event,
-  Map<String, Object?> properties,
-) {
-  final sanitized = <String, Object?>{
-    for (final entry in properties.entries)
-      if (entry.value != null) entry.key: entry.value,
-  };
-  appLogger.info(
-    'telemetry event=${event.tag} properties=${jsonEncode(sanitized)}',
-  );
 }
 
 class AndroidSideloadUpdater {
@@ -204,7 +176,7 @@ class AndroidSideloadUpdater {
         result: 'update_available',
         version: response.version,
       );
-      _trackTelemetry(AndroidSideloadUpdateTelemetryEvent.updateAvailable, {
+      Telemetry.track(AndroidSideloadUpdateTelemetryEvent.updateAvailable, {
         'source': source.name,
         'version': response.version,
       });
@@ -385,7 +357,7 @@ class AndroidSideloadUpdater {
         appLogger.info(
           'Android sideload install needs unknown-sources permission',
         );
-        _trackTelemetry(
+        Telemetry.track(
           AndroidSideloadUpdateTelemetryEvent.installerPermissionRequired,
           {'version': update.version},
         );
@@ -396,12 +368,12 @@ class AndroidSideloadUpdater {
         appLogger.info(
           'Android sideload installer launched for ${update.version}',
         );
-        _trackTelemetry(AndroidSideloadUpdateTelemetryEvent.installerLaunched, {
+        Telemetry.track(AndroidSideloadUpdateTelemetryEvent.installerLaunched, {
           'version': update.version,
         });
       }
     } catch (e, st) {
-      _trackTelemetry(androidSideloadInstallFailureTelemetryEvent(e), {
+      Telemetry.track(androidSideloadInstallFailureTelemetryEvent(e), {
         'version': update.version,
         'error': androidSideloadErrorDescription(e),
       });
@@ -464,7 +436,7 @@ class AndroidSideloadUpdater {
     String? version,
     String? error,
   }) {
-    _trackTelemetry(AndroidSideloadUpdateTelemetryEvent.checkResult, {
+    Telemetry.track(AndroidSideloadUpdateTelemetryEvent.checkResult, {
       'source': source.name,
       'result': result,
       'version': version,

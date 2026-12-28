@@ -3,11 +3,11 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/billing_client_wrappers.dart';
 import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 import 'package:in_app_purchase_storekit/in_app_purchase_storekit.dart';
 import 'package:in_app_purchase_storekit/store_kit_2_wrappers.dart';
 import 'package:lantern/core/common/common.dart';
-import 'package:lantern/core/models/user.dart';
 import 'package:lantern/core/services/purchase/pending_purchase_store.dart';
 import 'package:lantern/core/services/purchase/purchase_acknowledger.dart';
 import 'package:lantern/core/utils/currency_utils.dart';
@@ -19,39 +19,83 @@ import 'local_storage_service.dart';
 typedef PaymentSuccessCallback = void Function(PurchaseDetails purchase);
 typedef PaymentErrorCallback = void Function(String error);
 
-/// Mutable state of the in-progress purchase/restore flow, grouped so the
-/// callbacks and pending selections have a single home and reset point.
+/// Return true only once the backend has accepted the restore.
+typedef RestoreCallback = Future<bool> Function(PurchaseDetails purchase);
+
+typedef _RestoreSession = ({
+  RestoreCallback onRestore,
+  PaymentErrorCallback onError,
+});
+
 class _PurchaseSession {
-  PaymentSuccessCallback? onSuccess;
-  PaymentErrorCallback? onError;
+  _PurchaseSession(
+    this.onSuccess,
+    this.onError, {
+    this.planId,
+    this.couponCode = '',
+  });
 
-  /// The exact plan id the user chose (e.g. "1y-usd-10").
-  String? pendingPlanId;
-
-  /// Affiliate code applied at purchase start; forwarded to the backend for
-  /// attribution. Empty when none.
-  String pendingCouponCode = '';
-
-  bool isRestoreFlow = false;
-
-  /// Set once a restored receipt arrives, so iOS can detect "nothing to
-  /// restore" (StoreKit emits no empty-stream event the way Play Billing does).
-  bool restoreReceivedAny = false;
+  final PaymentSuccessCallback onSuccess;
+  final PaymentErrorCallback onError;
+  final String? planId;
+  final String couponCode;
+  bool launched = false;
 }
 
-/// A store-quoted price: display string, amount in major units, currency
-/// code, the base SKU's display price ([regular] == [formatted] when no
-/// discount applies), and the per-month amount ([monthly] is null when the
-/// charge doesn't cover whole months, e.g. a weekly intro offer).
+enum StorePeriodUnit { day, week, month, year }
+
+typedef StoreBillingPeriod = ({int value, StorePeriodUnit unit});
+
+/// One price per billing period, for [cycles] payments or indefinitely
+/// when the store reports an ongoing renewal.
+typedef StorePricingPhase = ({
+  String formatted,
+  StoreBillingPeriod period,
+  int? cycles,
+});
+
+int? storePeriodMonths(StoreBillingPeriod period) => switch (period.unit) {
+  StorePeriodUnit.month => period.value,
+  StorePeriodUnit.year => period.value * 12,
+  _ => null,
+};
+
+/// Store quote for the selected SKU. Offer phases are in billing order,
+/// including renewal. An ordinary base plan has no offer phases.
 typedef StorePrice = ({
   String formatted,
   double amount,
   String currencyCode,
   String regular,
+  double regularAmount,
   double? monthly,
+  List<StorePricingPhase> offerPhases,
+});
+
+/// A plan paid in [payments] monthly installments over a commitment. Apple
+/// sells it per storefront, on iOS 26.4+.
+typedef StoreCommitment = ({
+  String monthly,
+  double monthlyAmount,
+  String total,
+  int payments,
+});
+
+typedef _StoreCatalog = ({
+  List<ProductDetails> products,
+  Map<String, StorePrice> prices,
+  Map<String, StoreCommitment> commitments,
 });
 
 class AppPurchase {
+  /// The error reported when the store sheet is dismissed.
+  static const purchaseCanceled = 'Purchase canceled';
+  static const purchasePending =
+      'Purchase is pending. You will be notified when it completes.';
+  static const verificationPending = PurchaseAcknowledger.retryMessage;
+  static const verificationExhausted =
+      PurchaseAcknowledger.retryExhaustedMessage;
+
   /// Tests can supply their own store, storage, and billing policy.
   AppPurchase({
     InAppPurchase? inAppPurchase,
@@ -59,8 +103,10 @@ class AppPurchase {
     PurchaseAcknowledger? acknowledger,
     bool Function()? canUseBilling,
     Future<bool> Function(String productId)? introOfferEligibility,
+    bool? isAndroid,
   }) : _inAppPurchase = inAppPurchase ?? InAppPurchase.instance,
        _canUseBilling = canUseBilling ?? canUseStoreBilling,
+       _isAndroid = isAndroid ?? Platform.isAndroid,
        _introOfferEligibility =
            introOfferEligibility ?? SK2Product.isIntroductoryOfferEligible {
     _pendingStore =
@@ -78,15 +124,20 @@ class AppPurchase {
                 planId: planId,
                 couponCode: couponCode,
               ),
-          resolvePlanId: _resolvePlanId,
-          resolveCouponCode: _resolveCouponCode,
           retryKeyFor: (purchase) => _pendingStore.retryKeyFor(purchase),
-          isAlreadyActive: _checkIfAlreadyPurchased,
+          isReceiptConfirmed: _isReceiptConfirmed,
           onAcknowledged: _onAcknowledged,
         );
   }
 
   final InAppPurchase _inAppPurchase;
+
+  /// Whether SKUs are Play offers, which are picked by tag.
+  final bool _isAndroid;
+
+  // Play Console offer tags. An offer without one of these is never bought.
+  static const String _affiliateTag = 'affiliate';
+  static const String _acquisitionTag = 'acquisition';
 
   /// Whether this Apple ID can still redeem [productId]'s introductory offer.
   /// StoreKit lists the offer on the product even when the user can't.
@@ -94,6 +145,10 @@ class AppPurchase {
 
   /// Charge price per plan family ("1y", "1m"), resolved once per SKU fetch.
   final Map<String, StorePrice> _storePrices = <String, StorePrice>{};
+
+  /// Commitment billing per plan family, only where the storefront sells it.
+  final Map<String, StoreCommitment> _storeCommitments =
+      <String, StoreCommitment>{};
 
   /// Bumped whenever [storePriceFor] results change, so price labels rebuild
   /// even when the fetch outlives the caller's timeout.
@@ -133,8 +188,21 @@ class AppPurchase {
 
   /// Mode of the fetch behind [_productsLoadedCompleter].
   bool _inFlightIncludeOffers = false;
+  Set<String> _inFlightFamilies = const {};
+  Future<void>? _catalogQueue;
 
-  final _PurchaseSession _session = _PurchaseSession();
+  // The store identifies a checkout by product until it delivers a receipt.
+  final _waiting = <String, _PurchaseSession>{};
+  // Play can omit the product on cancellation. Deferred purchases no longer own the sheet.
+  String? _openSheet;
+  final _processing = <String>{};
+  // Finishing a restore with the store doesn't acknowledge a checkout.
+  // Both sets use transaction keys only, never a product ID on its own.
+  final _acknowledged = <String>{};
+  final _finished = <String>{};
+  _RestoreSession? _restore;
+  Timer? _restoreTimeout;
+  Completer<void>? _restoring;
 
   /// Starts listening for store purchase updates without fetching product
   /// details. Product lookup stays user-initiated to keep StoreKit out of the
@@ -193,41 +261,76 @@ class AppPurchase {
 
   /// Loads the subscription SKUs to purchase from.
   ///
-  /// By default only base plans are kept ([includeOffers] false), so the first
-  /// fetch never charges a promotional offer. After a referral/affiliate code
-  /// is applied, call again with [includeOffers] true to load only the offer
-  /// SKUs — then the discounted offer is what gets charged. Either way
+  /// By default ([includeOffers] false) the base plans are kept, or the public
+  /// intro offer on them when the store grants one. After a referral/affiliate
+  /// code is applied, call again with [includeOffers] true to load only the
+  /// affiliate SKUs — then that discount is what gets charged. Either way
   /// [_normalizePlan] just matches by plan prefix, so the rest of the purchase
   /// logic is identical for plans and offers.
   Future<void> fetchSubscriptions({
     bool includeOffers = false,
     int maxAttempts = 3,
+    Set<String> requiredPlanIds = const {},
   }) async {
-    // Piggy-back only on a running fetch of the same mode. An opposite-mode
-    // request queues behind it so the SKU set and prices always end up
-    // matching the latest request; a completed fetch must re-run so the set
-    // can switch between base plans and offers.
+    final families = requiredPlanIds.map(_planPrefix).toSet();
     final inFlight = _productsLoadedCompleter;
-    final completer = Completer<void>();
-    // Callers that piggy-back await this future; when none do, its error must
-    // not surface as an unhandled async error alongside the thrown one.
-    completer.future.ignore();
-    if (inFlight != null && !inFlight.isCompleted) {
-      if (_inFlightIncludeOffers == includeOffers) {
-        return inFlight.future;
-      }
-      _productsLoadedCompleter = completer;
-      _inFlightIncludeOffers = includeOffers;
-      try {
-        await inFlight.future;
-      } catch (_) {
-        // The chained fetch below decides the outcome.
-      }
-    } else {
-      _productsLoadedCompleter = completer;
-      _inFlightIncludeOffers = includeOffers;
+    if (inFlight != null &&
+        !inFlight.isCompleted &&
+        _inFlightIncludeOffers == includeOffers &&
+        setEquals(_inFlightFamilies, families)) {
+      return inFlight.future;
     }
 
+    final previous = _catalogQueue;
+    final completer = Completer<void>();
+    _productsLoadedCompleter = completer;
+    _inFlightIncludeOffers = includeOffers;
+    _inFlightFamilies = families;
+    // Keep later requests behind earlier ones even if a queued offer times out.
+    final settled = completer.future.then<void>((_) {}, onError: (Object _) {});
+    _catalogQueue = previous == null ? settled : previous.then((_) => settled);
+    Future<_StoreCatalog> lookup() async {
+      if (previous != null) await previous;
+      if (completer.isCompleted) {
+        throw TimeoutException('Store offer expired');
+      }
+      return _queryCatalog(includeOffers, families, maxAttempts);
+    }
+
+    try {
+      // Applying a code commits the quote only when the store confirms it.
+      // A late response belongs to an abandoned request and cannot change checkout.
+      final catalog = includeOffers
+          ? await lookup().timeout(const Duration(seconds: 5))
+          : await lookup();
+      _subscriptionSku
+        ..clear()
+        ..addAll(catalog.products);
+      _storePrices
+        ..clear()
+        ..addAll(catalog.prices);
+      _storeCommitments
+        ..clear()
+        ..addAll(catalog.commitments);
+      _productsLoaded.value = true;
+      _storePricesVersion.value++;
+      completer.complete();
+    } catch (error, stack) {
+      if (!includeOffers) {
+        _subscriptionSku.clear();
+        _productsLoaded.value = false;
+        _clearStorePrices();
+      }
+      completer.completeError(error, stack);
+      rethrow;
+    }
+  }
+
+  Future<_StoreCatalog> _queryCatalog(
+    bool includeOffers,
+    Set<String> families,
+    int maxAttempts,
+  ) async {
     for (int attempt = 0; attempt < maxAttempts; attempt++) {
       try {
         appLogger.info(
@@ -257,28 +360,27 @@ class AppPurchase {
             'subscriptions, ${products.length} match '
             '(includeOffers=$includeOffers)',
           );
-          if (products.isNotEmpty) {
-            _subscriptionSku
-              ..clear()
-              ..addAll(products);
-            await _resolveStorePrices(
-              products,
-              _selectSkus(response.productDetails, includeOffers: false),
-            );
-            _productsLoaded.value = true;
-            if (!completer.isCompleted) completer.complete();
-            return;
+          final bases = _basePlans(response.productDetails);
+          final needed = families.isEmpty
+              ? bases.map((p) => _planPrefix(p.id))
+              : families;
+          final available = products.map((p) => _planPrefix(p.id)).toSet();
+          if (products.isEmpty || !needed.every(available.contains)) {
+            throw StateError('Store SKUs do not cover the requested plans');
           }
-
-          // The store is reachable and returned SKUs, but none matched the
-          // requested set (e.g. offers requested but none are active).
-          // Retrying the same query won't change that, so fail fast. Callers
-          // fall back to the base-plan fetch.
-          final error = StateError(
-            'No ${includeOffers ? 'offer' : 'base plan'} SKUs available',
+          final prices = await _resolveStorePrices(products, bases);
+          // An applied code must discount every plan it advertises.
+          if (includeOffers && !needed.every((f) => _isDiscounted(prices[f]))) {
+            throw StateError('Store did not confirm a discount on every plan');
+          }
+          return (
+            products: products,
+            prices: prices,
+            // Affiliate SKUs are separate products without a commitment plan.
+            commitments: includeOffers
+                ? const <String, StoreCommitment>{}
+                : _commitmentsFor(products),
           );
-          if (!completer.isCompleted) completer.completeError(error);
-          throw error;
         }
       } on StateError {
         rethrow;
@@ -292,23 +394,17 @@ class AppPurchase {
       }
     }
 
-    _productsLoaded.value = false;
-    // The cached prices belong to the previous SKU set; the next purchase
-    // refetches, so cards must fall back to API prices rather than quote them.
-    _clearStorePrices();
-    final error = StateError(
+    throw StateError(
       'Unable to load in-app purchase products after $maxAttempts attempts',
     );
-    if (!completer.isCompleted) completer.completeError(error);
-    throw error;
   }
 
-  /// Resolves each loaded SKU's charge price, keyed by plan family. Play can
-  /// return several SKUs per family (one per offer); the first is priced
-  /// because that is the one [_normalizePlan] purchases. The strikethrough
+  /// Resolves each loaded SKU's charge price, keyed by plan family. If a
+  /// family has several SKUs the first is priced, because that is the one
+  /// [_normalizePlan] purchases. The strikethrough
   /// comes from the matching base SKU in [baseProducts] so both prices share
   /// the storefront's currency.
-  Future<void> _resolveStorePrices(
+  Future<Map<String, StorePrice>> _resolveStorePrices(
     List<ProductDetails> products,
     List<ProductDetails> baseProducts,
   ) async {
@@ -319,23 +415,56 @@ class AppPurchase {
     final prices = await Future.wait(
       selected.values.map((product) {
         final base = baseProducts
-            .where((p) => _planPrefix(p.id) == _planPrefix(product.id))
+            .where(
+              (p) =>
+                  _planPrefix(p.id) == _planPrefix(product.id) &&
+                  _basePlanIdFor(p) == _basePlanIdFor(product),
+            )
             .firstOrNull;
-        return _chargePrice(product, regular: (base ?? product).price);
+        return _chargePrice(product, regular: base ?? product);
       }),
     );
-    _storePrices
-      ..clear()
-      ..addEntries(
-        selected.keys.indexed.map((e) => MapEntry(e.$2, prices[e.$1])),
-      );
+    return Map.fromIterables(selected.keys, prices);
+  }
+
+  static bool _isDiscounted(StorePrice? price) =>
+      price != null &&
+      (price.offerPhases.isNotEmpty || price.amount < price.regularAmount);
+
+  void _clearStorePrices() {
+    if (_storePrices.isEmpty && _storeCommitments.isEmpty) return;
+    _storePrices.clear();
+    _storeCommitments.clear();
     _storePricesVersion.value++;
   }
 
-  void _clearStorePrices() {
-    if (_storePrices.isEmpty) return;
-    _storePrices.clear();
-    _storePricesVersion.value++;
+  /// Reads each SKU's monthly commitment billing plan, keyed by plan family.
+  /// Skips terms that don't divide into whole monthly payments.
+  static Map<String, StoreCommitment> _commitmentsFor(
+    List<ProductDetails> products,
+  ) {
+    final commitments = <String, StoreCommitment>{};
+    for (final product in products) {
+      if (product is! AppStoreProduct2Details) continue;
+      final terms = product.sk2Product.subscription?.pricingTerms
+          ?.where((t) => t.billingPlanType == SK2BillingPlanType.monthly)
+          .firstOrNull;
+      final commitment = terms?.commitmentInfo;
+      if (terms == null || commitment == null) continue;
+      final billing = storePeriodMonths(_storeKitPeriod(terms.billingPeriod));
+      final total = storePeriodMonths(_storeKitPeriod(commitment.period));
+      if (billing != 1 || total == null || total <= 1) continue;
+      commitments.putIfAbsent(
+        _planPrefix(product.id),
+        () => (
+          monthly: terms.billingDisplayPrice,
+          monthlyAmount: terms.billingPrice,
+          total: commitment.displayPrice,
+          payments: total,
+        ),
+      );
+    }
+    return commitments;
   }
 
   /// Months a plan family's regular price covers, from its id ("1y_sub" → 12).
@@ -346,44 +475,90 @@ class AppPurchase {
     return match.group(2) == 'y' ? count * 12 : count;
   }
 
-  /// Months an SK2 offer's price pays for: pay-up-front charges once for all
-  /// its periods, pay-as-you-go (and free trials) per period. Null for
-  /// weekly/daily periods, which have no honest per-month figure.
-  static int? _offerMonths(SK2SubscriptionOffer offer) {
-    final perPeriod = switch (offer.period.unit) {
-      SK2SubscriptionPeriodUnit.month => offer.period.value,
-      SK2SubscriptionPeriodUnit.year => offer.period.value * 12,
-      _ => null,
+  static StoreBillingPeriod _storeKitPeriod(
+    SK2SubscriptionPeriod period, {
+    int count = 1,
+  }) => (
+    value: period.value * count,
+    unit: switch (period.unit) {
+      SK2SubscriptionPeriodUnit.day => StorePeriodUnit.day,
+      SK2SubscriptionPeriodUnit.week => StorePeriodUnit.week,
+      SK2SubscriptionPeriodUnit.month => StorePeriodUnit.month,
+      SK2SubscriptionPeriodUnit.year => StorePeriodUnit.year,
+    },
+  );
+
+  /// Reads Play's ordered charges, including renewal. If a period is
+  /// unrecognized, omit the schedule rather than quote only part of it.
+  static List<StorePricingPhase> _playPricingPhases(
+    List<PricingPhaseWrapper> phases,
+  ) {
+    const units = {
+      'D': StorePeriodUnit.day,
+      'W': StorePeriodUnit.week,
+      'M': StorePeriodUnit.month,
+      'Y': StorePeriodUnit.year,
     };
-    if (perPeriod == null) return null;
-    return offer.paymentMode == SK2SubscriptionOfferPaymentMode.payUpFront
-        ? perPeriod * offer.periodCount
-        : perPeriod;
+    final schedule = <StorePricingPhase>[];
+    for (final phase in phases) {
+      final match = RegExp(r'^P(\d+)([A-Z])$').firstMatch(phase.billingPeriod);
+      if (match == null) return const [];
+      final value = int.tryParse(match.group(1)!);
+      final unit = units[match.group(2)];
+      if (value == null || value <= 0 || unit == null) return const [];
+      final cycles = switch (phase.recurrenceMode) {
+        RecurrenceMode.finiteRecurring => phase.billingCycleCount,
+        RecurrenceMode.nonRecurring => 1,
+        RecurrenceMode.infiniteRecurring => null,
+      };
+      if (cycles != null && cycles <= 0) return const [];
+      schedule.add((
+        formatted: phase.formattedPrice,
+        period: (value: value, unit: unit),
+        cycles: cycles,
+      ));
+    }
+    return schedule;
   }
 
   static double? _perMonth(double amount, int? months) =>
       months == null || months == 0 ? null : amount / months;
 
-  /// The intro offer price of an iOS affiliate SKU when the user is eligible,
-  /// otherwise `ProductDetails.price` (Play already folds its offer into it).
-  /// A failed eligibility lookup only affects display, so it is treated as
-  /// eligible.
+  /// Quotes an iOS introductory offer only when StoreKit confirms eligibility.
+  /// Play includes the selected offer in its product details.
   Future<StorePrice> _chargePrice(
     ProductDetails product, {
-    required String regular,
+    required ProductDetails regular,
   }) async {
+    final play = _offerDetailsFor(product);
+    final playPhases = _playPricingPhases(play?.pricingPhases ?? const []);
+    final months = play == null
+        ? _planMonths(product.id)
+        : playPhases.isEmpty
+        ? null
+        : storePeriodMonths(playPhases.first.period);
     final undiscounted = (
       formatted: product.price,
       amount: product.rawPrice,
       currencyCode: product.currencyCode,
-      regular: regular,
-      monthly: _perMonth(product.rawPrice, _planMonths(product.id)),
+      regular: regular.price,
+      regularAmount: regular.rawPrice,
+      monthly: _perMonth(product.rawPrice, months),
+      offerPhases: play?.offerId == null
+          ? const <StorePricingPhase>[]
+          : playPhases,
     );
     if (product is! AppStoreProduct2Details) return undiscounted;
-    final intro = product.sk2Product.subscription?.promotionalOffers
+    final subscription = product.sk2Product.subscription;
+    if (subscription == null || subscription.subscriptionPeriod.value <= 0) {
+      return undiscounted;
+    }
+    final intro = subscription.promotionalOffers
         .where((offer) => offer.type == SK2SubscriptionOfferType.introductory)
         .firstOrNull;
-    if (intro == null) return undiscounted;
+    if (intro == null || intro.periodCount <= 0 || intro.period.value <= 0) {
+      return undiscounted;
+    }
     try {
       final eligible = await _introOfferEligibility(product.id);
       appLogger.info(
@@ -393,19 +568,48 @@ class AppPurchase {
     } catch (e) {
       appLogger.warning(
         '[AppPurchase] Intro offer eligibility check failed for '
-        '${product.id}, assuming eligible: $e',
+        '${product.id}, showing the regular price: $e',
       );
+      return undiscounted;
     }
     // SK2 offers carry no localized display string, only the amount.
     final currencyCode = product.sk2Product.priceLocale.currencyCode;
+    final formatted = CurrencyUtils.formatCurrency(
+      intro.price * 100,
+      currencyCode,
+    );
+    final recurring =
+        intro.paymentMode == SK2SubscriptionOfferPaymentMode.payAsYouGo;
+    final period = _storeKitPeriod(
+      intro.period,
+      count: recurring ? 1 : intro.periodCount,
+    );
     return (
-      formatted: CurrencyUtils.formatCurrency(intro.price * 100, currencyCode),
+      formatted: formatted,
       amount: intro.price,
       currencyCode: currencyCode,
-      regular: regular,
-      monthly: _perMonth(intro.price, _offerMonths(intro)),
+      regular: regular.price,
+      regularAmount: regular.rawPrice,
+      monthly: _perMonth(intro.price, storePeriodMonths(period)),
+      offerPhases: <StorePricingPhase>[
+        (
+          formatted: formatted,
+          period: period,
+          cycles: recurring ? intro.periodCount : 1,
+        ),
+        (
+          formatted: product.price,
+          period: _storeKitPeriod(subscription.subscriptionPeriod),
+          cycles: null,
+        ),
+      ],
     );
   }
+
+  /// The commitment billing plan for [planId]'s plan family, or null where
+  /// this storefront or OS doesn't sell one.
+  StoreCommitment? storeCommitmentFor(String planId) =>
+      _storeCommitments[_planPrefix(planId)];
 
   /// The charge price for [planId]'s plan family, or null if not loaded.
   StorePrice? storePriceFor(String planId) => _storePrices[_planPrefix(planId)];
@@ -414,11 +618,11 @@ class AppPurchase {
   Future<void> _waitForProducts() async {
     // If a fetch is already in progress, piggy-back on it so the purchase
     // uses the SKU set being loaded rather than the previous one.
-    if (_productsLoadedCompleter != null &&
-        !_productsLoadedCompleter!.isCompleted) {
-      await _productsLoadedCompleter!.future;
-      return;
-    }
+    final latest = _productsLoadedCompleter;
+    if (latest != null && !latest.isCompleted) await latest.future;
+    // A queued affiliate lookup can time out before a public refresh finishes.
+    // The committed catalog is safe to use once that refresh also settles.
+    if (_catalogQueue != null) await _catalogQueue;
     if (_productsLoaded.value) return;
 
     // No active fetch — reset so fetchSubscriptions creates a fresh completer.
@@ -436,6 +640,7 @@ class AppPurchase {
     required PaymentSuccessCallback onSuccess,
     required void Function(String error) onError,
     String couponCode = '',
+    bool commitment = false,
   }) async {
     if (!_preparePurchaseStream()) {
       onError(
@@ -444,19 +649,10 @@ class AppPurchase {
       return;
     }
 
-    _session.onSuccess = onSuccess;
-    _session.onError = onError;
-    // Store the exact plan id user chose (ex: "1y-usd-10")
-    _session.pendingPlanId = plan;
-    // Capture the applied affiliate/referral code so it can be sent with the
-    // acknowledgment. Reset to '' when none so a prior purchase's code never
-    // leaks into an unrelated one.
-    _session.pendingCouponCode = couponCode;
-
     try {
       await _waitForProducts();
     } catch (_) {
-      _session.onError?.call(
+      onError(
         "Unable to load in-app purchase products. Check your network and try again.",
       );
       return;
@@ -464,57 +660,82 @@ class AppPurchase {
 
     final product = _normalizePlan(plan);
     if (product == null) {
-      _session.onError?.call("Invalid plan: $plan");
+      onError("Invalid plan: $plan");
+      return;
+    }
+
+    if (_openSheet != null || _waiting.containsKey(product.id)) {
+      onError('A purchase is already in progress.');
       return;
     }
 
     final PurchaseParam purchaseParam;
-    if (Platform.isAndroid && product is GooglePlayProductDetails) {
+    if (_isAndroid && product is GooglePlayProductDetails) {
       purchaseParam = GooglePlayPurchaseParam(
         productDetails: product,
         offerToken: product.offerToken,
+      );
+    } else if (commitment) {
+      // The catalog can change between showing the card and the tap.
+      if (storeCommitmentFor(plan) == null) {
+        onError("This plan is no longer available.");
+        return;
+      }
+      purchaseParam = Sk2PurchaseParam(
+        productDetails: product,
+        billingPlanType: SK2BillingPlanType.monthly,
       );
     } else {
       purchaseParam = PurchaseParam(productDetails: product);
     }
 
+    final session = _PurchaseSession(
+      onSuccess,
+      onError,
+      planId: plan,
+      couponCode: couponCode,
+    );
+    _waiting[product.id] = session;
+    _openSheet = product.id;
+
+    Future<void> reject(String message) async {
+      if (_waiting[product.id] != session) return;
+      _waiting.remove(product.id);
+      if (_openSheet == product.id) _openSheet = null;
+      try {
+        await _pendingStore.forgetProduct(product.id);
+      } catch (error, stackTrace) {
+        appLogger.error(
+          '[AppPurchase] Unable to clear pending purchase metadata',
+          error,
+          stackTrace,
+        );
+      }
+      onError(message);
+    }
+
     try {
-      appLogger.info(
-        '[AppPurchase] Initiating purchase for product: ${product.id} with pendingPlanId: ${_session.pendingPlanId}',
-      );
       await _pendingStore.rememberForProduct(
         product.id,
         planId: plan,
         couponCode: couponCode,
       );
+      if (_waiting[product.id] != session) return;
       // Billing can become unavailable while we load products or save
       // purchase details.
-      if (!_canUseBilling()) {
-        clearCallbacks();
-        try {
-          await _pendingStore.forgetProduct(product.id);
-        } catch (error, stackTrace) {
-          appLogger.error(
-            '[AppPurchase] Unable to clear pending purchase metadata',
-            error,
-            stackTrace,
-          );
-        }
-        onError(
+      if (_subscription == null || !_canUseBilling()) {
+        await reject(
           "Unable to access in-app purchases. Check your network and try again.",
         );
         return;
       }
+      session.launched = true;
       final started = await _inAppPurchase.buyNonConsumable(
         purchaseParam: purchaseParam,
       );
-      if (!started) {
-        await _pendingStore.forgetProduct(product.id);
-        _session.onError?.call("Failed to initiate purchase flow.");
-      }
+      if (!started) await reject("Failed to initiate purchase flow.");
     } catch (e) {
-      await _pendingStore.forgetProduct(product.id);
-      _session.onError?.call("Error starting subscription: $e");
+      await reject("Error starting subscription: $e");
     }
   }
 
@@ -526,7 +747,7 @@ class AppPurchase {
   /// (or the user matching the receipt, if unauthenticated) is associated
   /// with the subscription.
   Future<void> restorePurchases({
-    required PaymentSuccessCallback onSuccess,
+    required RestoreCallback onRestore,
     required PaymentErrorCallback onError,
   }) async {
     if (!_preparePurchaseStream()) {
@@ -536,81 +757,98 @@ class AppPurchase {
       return;
     }
 
-    _session.onSuccess = onSuccess;
-    _session.onError = onError;
-    _session.isRestoreFlow = true;
-    _session.restoreReceivedAny = false;
-    _session.pendingPlanId = null;
-    _session.pendingCouponCode = '';
+    if (_restore != null || _restoring != null) {
+      onError('A restore is already in progress.');
+      return;
+    }
+    final session = (onRestore: onRestore, onError: onError);
+    _restore = session;
 
     try {
       appLogger.info('[AppPurchase] Initiating restore purchases');
       await _inAppPurchase.restorePurchases();
-      if (Platform.isIOS) {
-        // StoreKit doesn't emit anything via the stream when there are no
-        // purchases to restore, so the only signal "nothing to restore" is
-        // the absence of a stream event within a reasonable window.
-        Future.delayed(const Duration(seconds: 10), () {
-          if (_session.isRestoreFlow && !_session.restoreReceivedAny) {
-            appLogger.info('[AppPurchase] iOS restore: no purchases delivered');
-            _session.isRestoreFlow = false;
-            final onError = _session.onError;
-            clearCallbacks();
-            onError?.call('No previous purchases found to restore.');
-          }
+      // StoreKit can return no batch. Play can return only pending orders
+      // or transactions already being acknowledged by a checkout.
+      if (_restore == session) {
+        _restoreTimeout = Timer(const Duration(seconds: 10), () {
+          _endRestore();
+          session.onError('No previous purchases found to restore.');
         });
       }
     } catch (e, st) {
       appLogger.error('[AppPurchase] Error restoring purchases', e, st);
-      _session.isRestoreFlow = false;
-      final onError = _session.onError;
-      clearCallbacks();
-      onError?.call('Error restoring purchases: $e');
+      if (_restore == session) {
+        _endRestore();
+        onError('Error restoring purchases: $e');
+      }
     }
   }
+
+  void _endRestore() {
+    _restoreTimeout?.cancel();
+    _restoreTimeout = null;
+    _restore = null;
+  }
+
+  bool _claim(PurchaseDetails purchase) =>
+      !_acknowledger.isPending(purchase) &&
+      _processing.add(_pendingStore.retryKeyFor(purchase));
 
   Future<void> _onPurchaseUpdates(List<PurchaseDetails> purchases) async {
     appLogger.info(
       '[AppPurchase] Received purchase updates: ${purchases.length}',
     );
-    if (_session.isRestoreFlow && purchases.isEmpty) {
-      appLogger.info(
-        '[AppPurchase] Restore flow: purchase stream emitted empty list',
-      );
-      _session.isRestoreFlow = false;
-      final onError = _session.onError;
-      clearCallbacks();
-      onError?.call('No previous purchases found to restore.');
+    final restore = _restore;
+    if (restore != null && purchases.isEmpty) {
+      _endRestore();
+      restore.onError('No previous purchases found to restore.');
       return;
     }
 
-    /// During restore, if more than one restored receipt comes back, batch
-    /// them: pick one to surface and finalize the rest. Otherwise _finalize
-    /// would clear isRestoreFlow after the first item and the second
-    /// iteration would fall into the regular acknowledge path.
-    if (_session.isRestoreFlow && purchases.length > 1) {
-      final restored = purchases
-          .where(
-            (p) =>
-                p.status == PurchaseStatus.purchased ||
-                p.status == PurchaseStatus.restored,
-          )
-          .toList();
-      if (restored.length > 1) {
-        await _handleRestoreBatch(restored);
-        return;
+    // A checkout owns its product until the store delivers its result.
+    // Restore queries can include that same order or even unpaid Play orders.
+    if (restore != null) {
+      final restored = purchases.where((purchase) {
+        if (purchase.status != PurchaseStatus.restored ||
+            _waiting.containsKey(purchase.productID)) {
+          return false;
+        }
+        if (purchase is GooglePlayPurchaseDetails &&
+            purchase.billingClientPurchase.purchaseState !=
+                PurchaseStateWrapper.purchased) {
+          return false;
+        }
+        return _claim(purchase);
+      }).toList();
+      if (restored.isNotEmpty) {
+        _endRestore();
+        final restoring = _restoring = Completer<void>();
+        try {
+          await _handleRestoreBatch(restored, restore);
+        } catch (error, stackTrace) {
+          appLogger.error('[AppPurchase] Restore failed', error, stackTrace);
+          restore.onError('Unable to restore purchase.');
+        } finally {
+          _processing.removeAll(restored.map(_pendingStore.retryKeyFor));
+          _restoring = null;
+          restoring.complete();
+        }
       }
     }
-
+    // A late restore result must never take a new checkout's callback.
     for (final purchase in purchases) {
-      await _handlePurchase(purchase);
+      if (purchase.status != PurchaseStatus.restored) {
+        await _handlePurchase(purchase);
+      }
     }
   }
 
-  /// Picks the latest restored receipt, finalizes every restored receipt
-  /// with the store, and fires `onSuccess` once.
-  Future<void> _handleRestoreBatch(List<PurchaseDetails> restored) async {
-    ///Pick the latest purchase
+  /// Restoring can switch the signed-in account, so submit only the newest
+  /// receipt. Leave the others untouched and finish only an accepted order.
+  Future<void> _handleRestoreBatch(
+    List<PurchaseDetails> restored,
+    _RestoreSession session,
+  ) async {
     restored.sort((a, b) {
       final aDate = int.tryParse(a.transactionDate ?? '') ?? 0;
       final bDate = int.tryParse(b.transactionDate ?? '') ?? 0;
@@ -618,69 +856,107 @@ class AppPurchase {
     });
 
     final chosen = restored.first;
-    appLogger.info(
-      '[AppPurchase] Restore batch: ${restored.length} purchases, choosing ${chosen.productID}',
-    );
-
-    _session.restoreReceivedAny = true;
-
-    // Complete each receipt inline (don't call _finalize — its `finally`
-    // clears isRestoreFlow, which would mis-route any re-entrant stream
-    // emissions through the regular acknowledge path mid-batch and fire
-    // a stray error before our success callback.
-    for (final purchase in restored) {
-      try {
-        if (purchase.pendingCompletePurchase) {
-          await _inAppPurchase.completePurchase(purchase);
-        }
-      } catch (e) {
-        appLogger.error('[AppPurchase] Error completing restored purchase: $e');
-      }
-    }
-
-    final onSuccess = _session.onSuccess;
-    _session.isRestoreFlow = false;
-    _session.pendingPlanId = null;
-    clearCallbacks();
-    onSuccess?.call(chosen);
+    if (await session.onRestore(chosen)) await _finalize(chosen);
   }
 
-  Future<void> _handlePurchase(PurchaseDetails purchaseDetails) async {
-    appLogger.info(
-      '[AppPurchase] Handling purchase: ${purchaseDetails.productID} with status: ${purchaseDetails.status}',
-    );
+  Future<void> _handlePurchase(PurchaseDetails purchase) async {
+    // Play can report OK with no orders. Only an error or cancellation
+    // without a SKU belongs to the currently visible sheet.
+    final purchased = purchase.status == PurchaseStatus.purchased;
+    if (purchased &&
+        (purchase.productID.isEmpty ||
+            purchase.verificationData.serverVerificationData.isEmpty)) {
+      return;
+    }
+    final key = _pendingStore.retryKeyFor(purchase);
+    final product =
+        purchase.productID.isEmpty &&
+            (purchase.status == PurchaseStatus.error ||
+                purchase.status == PurchaseStatus.canceled)
+        ? _openSheet
+        : purchase.productID;
+    final waiting = _waiting[product];
+    // Record ownership before any await. A reservation made while saving
+    // metadata hasn't opened the store and can't own an incoming receipt.
+    final launched = waiting?.launched == true;
+    if (waiting != null &&
+        !launched &&
+        purchase.status != PurchaseStatus.purchased) {
+      return;
+    }
+    // Play can deliver the purchase while restore still holds its key.
+    // Snapshot attribution before another checkout can replace the product.
+    final restore = purchased && _processing.contains(key) ? _restoring : null;
+    final beforeRestore = restore == null
+        ? null
+        : await _pendingStore.metadataFor(purchase);
+    if (restore != null) await restore.future;
+    if (!_claim(purchase)) return;
+    _PurchaseSession? session;
     try {
-      switch (purchaseDetails.status) {
+      if (_acknowledged.contains(key)) {
+        await _finalize(purchase);
+        return;
+      }
+
+      switch (purchase.status) {
         case PurchaseStatus.error:
-          await _handlePurchaseError(purchaseDetails);
         case PurchaseStatus.canceled:
-          await _handlePurchaseCanceled(purchaseDetails);
+          if (product == _openSheet) _openSheet = null;
+          session = _waiting.remove(product);
+          final onError = session?.onError ?? _restore?.onError;
+          if (session == null) _endRestore();
+          final canceled = purchase.status == PurchaseStatus.canceled;
+          if (canceled) _logCanceled(purchase);
+          if (purchase.productID.isEmpty && product != null) {
+            await _pendingStore.forgetProduct(product);
+          } else {
+            await _forgetPurchase(purchase);
+          }
+          onError?.call(
+            canceled
+                ? purchaseCanceled
+                : purchase.error?.message ?? 'Unknown error',
+          );
         case PurchaseStatus.pending:
-          _handlePurchasePending(purchaseDetails);
+          if (product == _openSheet) _openSheet = null;
+          waiting?.onError(purchasePending);
         case PurchaseStatus.purchased:
+          final saved =
+              beforeRestore ?? await _pendingStore.metadataFor(purchase);
+          // A persisted transaction belongs to a prior checkout, even if
+          // another checkout is waiting for the same SKU after a restart.
+          if (!saved.hasTransaction &&
+              launched &&
+              _waiting[product] == waiting) {
+            session = _waiting.remove(product);
+            if (product == _openSheet) _openSheet = null;
+          }
+          final savedForReceipt = saved.hasTransaction || waiting == null;
+          await _handleCompletedPurchase(
+            purchase,
+            session,
+            planId:
+                session?.planId ??
+                (savedForReceipt ? saved.planId : null) ??
+                _resolvePlanId(purchase),
+            couponCode:
+                session?.couponCode ??
+                (savedForReceipt ? saved.couponCode : null) ??
+                '',
+          );
         case PurchaseStatus.restored:
-          await _handleCompletedPurchase(purchaseDetails);
+          break;
       }
     } catch (e) {
       appLogger.error('[AppPurchase] Error handling purchase: $e', e);
-      // Capture-clear-fire: clear the session before surfacing the error so a
-      // stale onSuccess/onError can't fire again when Apple re-delivers this
-      // pending transaction on the next launch (matches the restore paths).
-      final onError = _session.onError;
-      clearCallbacks();
-      onError?.call(e.toString());
+      session?.onError(e.toString());
+    } finally {
+      _processing.remove(key);
     }
   }
 
-  Future<void> _handlePurchaseError(PurchaseDetails purchase) async {
-    appLogger.error('Purchase error: ${purchase.error}');
-    final errorMessage = purchase.error?.message ?? 'Unknown error';
-    await _pendingStore.forgetPurchase(purchase);
-    _session.pendingPlanId = null;
-    _session.onError?.call(errorMessage);
-  }
-
-  Future<void> _handlePurchaseCanceled(PurchaseDetails purchase) async {
+  void _logCanceled(PurchaseDetails purchase) {
     // `canceled` is not necessarily a real user cancel — the in_app_purchase
     // plugin also maps several silent Google Play rejections (offer
     // ineligibility, missing payment method, region mismatch, billing-service
@@ -695,52 +971,31 @@ class AppPurchase {
       ' message=${purchase.error?.message}'
       ' details=${purchase.error?.details}',
     );
-    await _pendingStore.forgetPurchase(purchase);
-    _session.pendingPlanId = null;
-    _session.onError?.call('Purchase canceled');
   }
 
-  void _handlePurchasePending(PurchaseDetails purchase) {
-    // Deferred payment method (e.g. on Android): the purchase completes
-    // asynchronously when the payment is confirmed; just inform the user.
-    appLogger.info('[AppPurchase] Purchase is pending: ${purchase.productID}');
-    _session.onError?.call(
-      'Purchase is pending. You will be notified when it completes.',
-    );
-  }
-
-  /// Handles a `purchased`/`restored` receipt: during an explicit restore just
-  /// finalize and report success; otherwise verify it with the backend (unless
-  /// the account is already active) through the acknowledger.
-  Future<void> _handleCompletedPurchase(PurchaseDetails purchase) async {
-    if (_session.isRestoreFlow) {
-      appLogger.info('[AppPurchase] Found restore purchase calling success');
-      _session.restoreReceivedAny = true;
-      await _finalize(purchase);
-      final onSuccess = _session.onSuccess;
-      clearCallbacks();
-      onSuccess?.call(purchase);
-      return;
-    }
-
-    // Apple re-delivers previously purchased items at launch; trust fresh
-    // backend state so the same subscription isn't processed twice.
-    if (await _checkIfAlreadyPurchased()) {
-      appLogger.info(
-        '[AppPurchase] User has already purchased the subscription. '
-        'Finalizing purchase without processing.',
+  Future<void> _forgetPurchase(PurchaseDetails purchase) =>
+      _pendingStore.forgetPurchase(
+        purchase,
+        includeProduct: !_waiting.containsKey(purchase.productID),
       );
-      await _pendingStore.forgetPurchase(purchase);
-      await _finalize(purchase);
-      _session.onError?.call('You have already purchased this subscription.');
+
+  Future<void> _handleCompletedPurchase(
+    PurchaseDetails purchase,
+    _PurchaseSession? session, {
+    required String planId,
+    required String couponCode,
+  }) async {
+    // StoreKit can redeliver a confirmed transaction at launch. Always
+    // submit a new checkout, including renewals for existing Pro users.
+    if (session == null && await _acknowledger.isReceiptConfirmed(purchase)) {
+      await _onAcknowledged(purchase);
       return;
     }
 
     appLogger.info('[AppPurchase] Purchase successful: ${purchase.productID}');
-    final planId = await _resolvePlanId(purchase);
-    final couponCode = await _resolveCouponCode(purchase);
     await _pendingStore.rememberForPurchase(
       purchase,
+      includeProduct: !_waiting.containsKey(purchase.productID),
       planId: planId,
       couponCode: couponCode,
     );
@@ -748,93 +1003,133 @@ class AppPurchase {
       purchase,
       planId: planId,
       couponCode: couponCode,
-      onSuccess: _onAckSuccess,
-      onError: _onAckError,
+      onSuccess: (receipt) => session?.onSuccess(receipt),
+      onError: (message) => session?.onError(message),
+      onRetrySuccess: session?.onSuccess,
+      onRetryExhausted: session?.onError,
     );
   }
 
-  void _onAckSuccess(PurchaseDetails purchase) =>
-      _session.onSuccess?.call(purchase);
-
-  /// Surfaces the "will retry in the background" message and clears the
-  /// in-memory session, so a later background retry resolves the plan from
-  /// persisted metadata and a stray success can't fire the now-stale callback.
-  void _onAckError(String message) {
-    final onError = _session.onError;
-    _session.onSuccess = null;
-    _session.onError = null;
-    _session.pendingPlanId = null;
-    onError?.call(message);
-  }
-
-  /// Runs once the backend confirms a purchase (or the account is found already
-  /// active): drop its pending metadata and complete the store transaction.
+  /// Drop pending metadata and finish the confirmed transaction in the store.
   Future<void> _onAcknowledged(PurchaseDetails purchase) async {
-    await _pendingStore.forgetPurchase(purchase);
+    await _forgetPurchase(purchase);
+    final key = _pendingStore.transactionKeyFor(purchase);
+    if (key != null) _acknowledged.add(key);
     await _finalize(purchase);
   }
 
   Future<void> _finalize(PurchaseDetails purchaseDetails) async {
+    final key = _pendingStore.transactionKeyFor(purchaseDetails);
+    if (_finished.contains(key)) return;
     try {
       if (purchaseDetails.pendingCompletePurchase) {
         appLogger.info(
           '[AppPurchase] Completing store transaction: '
           'productID=${purchaseDetails.productID} purchaseID=${purchaseDetails.purchaseID}',
         );
-        await _inAppPurchase.completePurchase(purchaseDetails);
+        // The facade declares Future<void>, but Play returns its billing
+        // result through that future, including rejections that don't throw.
+        final completion = _inAppPurchase.completePurchase(purchaseDetails);
+        if (completion is Future<BillingResultWrapper>) {
+          final result = await completion;
+          if (result.responseCode != BillingResponse.ok) {
+            appLogger.warning(
+              '[AppPurchase] Store completion failed: ${result.responseCode}',
+            );
+            return;
+          }
+        } else {
+          await completion;
+        }
       }
+      if (key != null) _finished.add(key);
     } catch (e) {
       appLogger.error('[AppPurchase] Error finalizing purchase: $e', e);
-    } finally {
-      _session.pendingPlanId = null;
-      _session.pendingCouponCode = '';
-      _session.isRestoreFlow = false;
     }
   }
 
   void _updateStreamOnDone() {
     _subscription?.cancel();
     _subscription = null;
+    final callbacks = [
+      ..._waiting.values.map((s) => s.onError),
+      ?_restore?.onError,
+    ];
+    _waiting.clear();
+    _openSheet = null;
+    _endRestore();
+    for (final onError in callbacks) {
+      onError('Purchase updates stopped before the store responded.');
+    }
   }
 
   void _updateStreamOnError(Object error) {
+    // The stream stays open. A later receipt still belongs to its checkout.
     appLogger.error('[AppPurchase] Purchase stream error: $error');
-    _session.onError?.call(error.toString());
   }
 
-  /// Keeps only the SKUs matching the requested mode.
+  /// Keeps only the SKUs to sell for the requested mode.
   ///
   /// On Android each Play Console offer comes back as its own
-  /// [GooglePlayProductDetails]: base plans have a null (or empty) offerId,
-  /// discount offers have a non-null offerId. When [includeOffers] is false we
-  /// keep base plans (a normal purchase), when true we keep only offers (an
-  /// applied affiliate/referral discount).
+  /// [GooglePlayProductDetails] and is picked by tag, never by position:
+  /// with [includeOffers] (an applied affiliate code) only offers tagged
+  /// [_affiliateTag]; otherwise the base plans, each swapped for its
+  /// [_acquisitionTag] offer when Play returns one (it only does for users
+  /// who qualify).
   ///
-  /// iOS has no per-offer concept, so the discount lives on a dedicated
-  /// affiliate product ([_iosAffiliateIds]). We apply the same split there:
-  /// keep only the affiliate SKUs when an offer was requested, otherwise only
-  /// the base SKUs. Either way `_subscriptionSku` ends up holding just one set,
-  /// so the downstream `_normalizePlan` prefix match resolves unambiguously.
+  /// iOS has no per-offer concept, so the affiliate discount lives on a
+  /// dedicated product ([_iosAffiliateIds]); a public intro offer sits on the
+  /// base SKU itself. Either way `_subscriptionSku` holds one SKU per plan
+  /// family, so `_normalizePlan` resolves unambiguously.
   List<ProductDetails> _selectSkus(
     List<ProductDetails> products, {
     required bool includeOffers,
   }) {
-    if (!Platform.isAndroid) {
-      return products.where((product) {
-        final isAffiliate = _iosAffiliateIds.contains(product.id);
-        return includeOffers ? isAffiliate : !isAffiliate;
-      }).toList();
+    if (!_isAndroid) {
+      return includeOffers
+          ? products.where((p) => _iosAffiliateIds.contains(p.id)).toList()
+          : _basePlans(products);
     }
-    return products.where((product) {
-      final offerId = _offerIdFor(product);
-      final isOffer = offerId != null && offerId.isNotEmpty;
-      return includeOffers ? isOffer : !isOffer;
+    if (includeOffers) {
+      return products.where((p) => _hasTag(p, _affiliateTag)).toList();
+    }
+    return _basePlans(products).map((plan) {
+      final offer = products
+          .where(
+            (p) =>
+                p.id == plan.id &&
+                _basePlanIdFor(p) == _basePlanIdFor(plan) &&
+                _hasTag(p, _acquisitionTag),
+          )
+          .firstOrNull;
+      return offer ?? plan;
     }).toList();
   }
 
-  /// The Play Console offerId backing [product], or null when it's a base plan
-  /// (or not an Android subscription product).
-  String? _offerIdFor(ProductDetails product) {
+  /// The undiscounted SKUs: Play base plans, or the non-affiliate iOS SKUs.
+  List<ProductDetails> _basePlans(List<ProductDetails> products) {
+    if (!_isAndroid) {
+      return products.where((p) => !_iosAffiliateIds.contains(p.id)).toList();
+    }
+    return products
+        .where((p) => (_offerDetailsFor(p)?.offerId ?? '').isEmpty)
+        .toList();
+  }
+
+  String? _basePlanIdFor(ProductDetails product) =>
+      _offerDetailsFor(product)?.basePlanId;
+
+  bool _hasTag(ProductDetails product, String tag) {
+    final offer = _offerDetailsFor(product);
+    return offer != null &&
+        (offer.offerId?.isNotEmpty ?? false) &&
+        offer.offerTags.contains(tag) &&
+        _playPricingPhases(offer.pricingPhases).isNotEmpty;
+  }
+
+  /// The Play offer (or base plan) entry backing [product]; null when it's
+  /// not an Android subscription product.
+  SubscriptionOfferDetailsWrapper? _offerDetailsFor(ProductDetails product) {
     if (product is! GooglePlayProductDetails) {
       return null;
     }
@@ -843,7 +1138,7 @@ class AppPurchase {
     if (index == null || offers == null || index >= offers.length) {
       return null;
     }
-    return offers[index].offerId;
+    return offers[index];
   }
 
   /// The plan-family prefix shared by a plan id and its store product id:
@@ -869,57 +1164,31 @@ class AppPurchase {
     return null;
   }
 
-  /// Apple sends purchase updates for previously purchased items when the app
-  /// starts. Only fresh backend state is trusted here so we don't complete a
-  /// pending StoreKit transaction based on stale cached account data.
-  Future<bool> _checkIfAlreadyPurchased() async {
-    final lanternService = sl<LanternPlatformService>();
-
-    final fetchResult = await lanternService.fetchUserData();
-    final user = fetchResult.fold((failure) {
-      appLogger.warning(
-        '[AppPurchase] Failed to fetch latest user data for purchase check: ${failure.error}',
-      );
-      return null;
-    }, (user) => user);
-
-    if (user == null) {
+  /// StoreKit renewals share their original transaction ID. The backend
+  /// must also cover this particular period before we can skip a retry.
+  Future<bool> _isReceiptConfirmed(PurchaseDetails purchase) async {
+    if (purchase is! SK2PurchaseDetails) return false;
+    final originalId = purchase.sk2Transaction?.originalId;
+    final expirationMs = int.tryParse(purchase.expirationDate ?? '');
+    if (originalId == null ||
+        originalId.isEmpty ||
+        expirationMs == null ||
+        expirationMs <= 0) {
       return false;
     }
 
-    return _userHasActivePurchase(user);
+    final result = await sl<LanternPlatformService>().fetchUserData();
+    return result.fold((_) => false, (user) {
+      final sub = user.legacyUserData.subscriptionData;
+      return sub.provider == 'apple' &&
+          sub.subscriptionID == originalId &&
+          sub.status == 'active' &&
+          sub.endAt >= expirationMs ~/ 1000;
+    });
   }
 
-  /// Deliberately wider than [UserDataProX.isPro]: a subscription can read as
-  /// active before the account level flips, and wrongly telling someone their
-  /// payment failed is worse than being early. Entitlement decisions must still
-  /// use isPro — this only gates post-purchase messaging.
-  bool _userHasActivePurchase(UserResponseModel user) {
-    if (user.legacyUserData.isPro) return true;
-    return user.legacyUserData.subscriptionData.status.toLowerCase() ==
-        'active';
-  }
-
-  /// Determines the plan id to send to the backend for acknowledgment.
-  ///
-  /// Prefers the exact plan the user selected, then the value persisted for
-  /// this purchase (so background retries and post-restart re-delivery still
-  /// resolve it), then a cached plan matching the product prefix, then a
-  /// default.
-  Future<String> _resolvePlanId(PurchaseDetails purchase) async {
-    final pendingPlanId = _session.pendingPlanId;
-    if (pendingPlanId != null && pendingPlanId.isNotEmpty) {
-      return pendingPlanId;
-    }
-
-    final pendingPlan = await _pendingStore.planFor(purchase);
-    if (pendingPlan != null) {
-      appLogger.info(
-        '[AppPurchase] Resolved plan from pending purchase metadata: $pendingPlan',
-      );
-      return pendingPlan;
-    }
-
+  /// Resolves a redelivered receipt after the original checkout has gone away.
+  String _resolvePlanId(PurchaseDetails purchase) {
     final prefix = _planPrefix(purchase.productID); // "1y" or "1m"
     final localPlans = sl<LocalStorageService>().getPlans();
     if (localPlans != null) {
@@ -935,26 +1204,5 @@ class AppPurchase {
       '[AppPurchase] No cached plan for prefix=$prefix, using default',
     );
     return '$prefix-usd-10';
-  }
-
-  /// Resolves the affiliate/referral code to send with acknowledgment.
-  ///
-  /// Prefers the code captured for the in-flight purchase; falls back to the
-  /// value persisted for this purchase so background retries and store
-  /// re-delivery after a restart still attribute the sale. Returns '' when no
-  /// code was applied.
-  Future<String> _resolveCouponCode(PurchaseDetails purchase) async {
-    if (_session.pendingCouponCode.isNotEmpty) {
-      return _session.pendingCouponCode;
-    }
-    return await _pendingStore.couponFor(purchase) ?? '';
-  }
-
-  void clearCallbacks() {
-    _session.onSuccess = null;
-    _session.onError = null;
-    _session.pendingPlanId = null;
-    _session.pendingCouponCode = '';
-    _session.isRestoreFlow = false;
   }
 }

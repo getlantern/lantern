@@ -12,6 +12,7 @@ import 'package:lantern/core/common/common.dart' hide DeveloperMode;
 import 'package:lantern/core/models/app_data.dart';
 import 'package:lantern/core/models/app_event.dart';
 import 'package:lantern/core/models/datacap_info.dart';
+import 'package:lantern/core/models/usage_stats.dart';
 import 'package:lantern/core/models/lantern_status.dart';
 import 'package:lantern/core/models/private_server_status.dart';
 import 'package:lantern/core/services/app_purchase.dart';
@@ -25,6 +26,7 @@ import 'package:lantern/lantern/lantern_core_service.dart';
 import 'package:lantern/lantern/lantern_generated_bindings.dart';
 import 'package:lantern/lantern/lantern_service.dart';
 import 'package:lantern/core/models/user.dart';
+import 'package:lantern/core/models/device_limit_authorization.dart';
 import 'package:lantern/core/models/user_message.dart';
 import 'package:path/path.dart' as p;
 
@@ -321,6 +323,35 @@ class LanternFFIService implements LanternCoreService {
       return right(unit);
     } catch (e, st) {
       appLogger.error('Error updating telemetry events', e, st);
+      return Left(e.toFailure());
+    }
+  }
+
+  @override
+  Future<Either<Failure, Unit>> recordAppEvent(
+    String name,
+    Map<String, String> attributes,
+  ) async {
+    try {
+      final result = await runInBackground<String>(() async {
+        final namePtr = name.toCharPtr;
+        final attributesPtr = jsonEncode(attributes).toCharPtr;
+        try {
+          final resultPtr = _ffiService.recordAppEvent(namePtr, attributesPtr);
+          try {
+            return resultPtr.toDartString();
+          } finally {
+            _ffiService.freeCString(resultPtr);
+          }
+        } finally {
+          malloc.free(namePtr);
+          malloc.free(attributesPtr);
+        }
+      });
+      checkAPIError(result);
+      return right(unit);
+    } catch (e) {
+      appLogger.warning('Error recording app event $name: $e');
       return Left(e.toFailure());
     }
   }
@@ -637,6 +668,44 @@ class LanternFFIService implements LanternCoreService {
     }
   }
 
+  @override
+  Future<Either<Failure, UsageStats>> getUsageStats() async {
+    try {
+      final result = await runInBackground<String>(() async {
+        final resultPtr = _ffiService.getUsageStats();
+        try {
+          return resultPtr.toDartString();
+        } finally {
+          _ffiService.freeCString(resultPtr);
+        }
+      });
+      checkAPIError(result);
+      return right(UsageStats.fromJson(jsonDecode(result)));
+    } catch (e, st) {
+      appLogger.error('Failed to get usage stats', e, st);
+      return Left(e.toFailure());
+    }
+  }
+
+  @override
+  Future<Either<Failure, Unit>> resetUsageStats() async {
+    try {
+      final result = await runInBackground<String>(() async {
+        final resultPtr = _ffiService.resetUsageStats();
+        try {
+          return resultPtr.toDartString();
+        } finally {
+          _ffiService.freeCString(resultPtr);
+        }
+      });
+      checkAPIError(result);
+      return right(unit);
+    } catch (e, st) {
+      appLogger.error('Failed to reset usage stats', e, st);
+      return Left(e.toFailure());
+    }
+  }
+
   static Future<Either<Failure, Unit>> _runSplitTunnelCall(
     SplitTunnelFilterType type,
     String value,
@@ -793,6 +862,12 @@ class LanternFFIService implements LanternCoreService {
   @override
   Future<bool> checkVpnConflict() async => false;
 
+  @override
+  Future<bool> checkLocalNetworkAccess() async => true;
+
+  @override
+  Future<void> openAppSettings() async {}
+
   /// connectToServer is used to connect to a server
   /// this will work with lantern customer and private server
   /// requires location and tag
@@ -878,6 +953,7 @@ class LanternFFIService implements LanternCoreService {
     required PaymentSuccessCallback onSuccess,
     required PaymentErrorCallback onError,
     String couponCode = '',
+    bool commitment = false,
   }) {
     throw UnimplementedError("This not supported on desktop");
   }
@@ -1570,6 +1646,32 @@ class LanternFFIService implements LanternCoreService {
       return Right('ok');
     } catch (e, stackTrace) {
       appLogger.error('Error removing device', e, stackTrace);
+      return Left(e.toFailure());
+    }
+  }
+
+  @override
+  Future<Either<Failure, String>> removeDeviceForLogin({
+    required String deviceId,
+    required DeviceLimitAuthorization authorization,
+  }) async {
+    try {
+      final result = await runInBackground<String>(() async {
+        return using((arena) {
+          final response = _ffiService.removeDeviceForLogin(
+            deviceId.toNativeUtf8(allocator: arena).cast(),
+            jsonEncode(authorization).toNativeUtf8(allocator: arena).cast(),
+          );
+          try {
+            return response.toDartString();
+          } finally {
+            _ffiService.freeCString(response);
+          }
+        });
+      });
+      checkAPIError(result);
+      return Right(result);
+    } catch (e) {
       return Left(e.toFailure());
     }
   }

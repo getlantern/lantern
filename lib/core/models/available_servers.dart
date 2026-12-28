@@ -24,7 +24,7 @@ class AvailableServers {
       .toList();
 
   /// One representative Lantern server per country/city. If any server for the
-  /// location has a successful probe, use the fastest one; otherwise prefer a
+  /// location passed its latest probe, use the fastest one; otherwise prefer a
   /// server still awaiting its first probe over one already probed-and-failing,
   /// falling back to a deterministic representative.
   List<Server> get lanternServerLocations {
@@ -47,18 +47,14 @@ class AvailableServers {
     return null;
   }
 
-  /// Lantern server with the lowest usable successful probe delay. Null when no
-  /// Lantern server has a successful probe that is not currently hard-failing.
+  /// The fastest Lantern server among those that passed their latest probe.
   Server? get fastestLanternServer {
-    final ranked =
-        lanternServers
-            .where((s) => s.hasSuccessfulProbe && !s.isProbedUnreachable)
-            .toList()
-          ..sort(
-            (a, b) => a.selectionHistory!.lastSuccessDelayMs.compareTo(
-              b.selectionHistory!.lastSuccessDelayMs,
-            ),
-          );
+    final ranked = lanternServers.where((s) => s.lastProbeSucceeded).toList()
+      ..sort(
+        (a, b) => a.selectionHistory!.lastSuccessDelayMs.compareTo(
+          b.selectionHistory!.lastSuccessDelayMs,
+        ),
+      );
     return ranked.isEmpty ? null : ranked.first;
   }
 }
@@ -78,9 +74,7 @@ String _locationKey(Server server) {
 }
 
 Server _bestServerForLocation(List<Server> servers) {
-  final successful = servers
-      .where((s) => s.hasSuccessfulProbe && !s.isProbedUnreachable)
-      .toList();
+  final successful = servers.where((s) => s.lastProbeSucceeded).toList();
   if (successful.isNotEmpty) {
     successful.sort((a, b) {
       final delay = a.selectionHistory!.lastSuccessDelayMs.compareTo(
@@ -92,7 +86,7 @@ Server _bestServerForLocation(List<Server> servers) {
     return successful.first;
   }
 
-  // No successful probe for this location. Prefer a server still awaiting its
+  // No server here passed its latest probe. Prefer a server still awaiting its
   // first probe, then any server not yet ruled unreachable, falling back to the
   // failed pool only when every server has sustained enough failures — so a
   // location is "unavailable" only once all of its servers are.
@@ -155,21 +149,21 @@ class Server {
   String get serverIP =>
       outbound?['server'] as String? ?? endpoint?['server'] as String? ?? '';
 
+  /// Includes a previous success even when a later probe failed.
   bool get hasSuccessfulProbe =>
       (selectionHistory?.lastSuccessDelayMs ?? 0) > 0;
+
+  bool get lastProbeFailed => (selectionHistory?.consecutiveFailures ?? 0) > 0;
+
+  bool get lastProbeSucceeded => hasSuccessfulProbe && !lastProbeFailed;
 
   /// True once a probe has returned a verdict for this server — either a
   /// success, or at least one recorded failure
   /// ([SelectionHistory.consecutiveFailures]). Until then the server is still
   /// awaiting its first probe and must not be presented as unreachable.
-  bool get hasProbeVerdict =>
-      hasSuccessfulProbe || (selectionHistory?.consecutiveFailures ?? 0) > 0;
+  bool get hasProbeVerdict => hasSuccessfulProbe || lastProbeFailed;
 
-  /// Sustained probe failures past [_manualSelectionFailureWarningThreshold] —
-  /// enough current evidence to treat the server as unreachable rather than
-  /// merely uncertain. One or two failures are still "unknown", not
-  /// "unavailable". A prior success can still provide historical latency, but
-  /// it does not override repeated current failures.
+  /// Sustained failures since the last successful probe.
   bool get hasFailedProbeEvidence =>
       (selectionHistory?.consecutiveFailures ?? 0) >=
       _manualSelectionFailureWarningThreshold;
@@ -179,9 +173,7 @@ class Server {
   /// not unavailable.
   bool get isAwaitingProbe => isLantern && !hasProbeVerdict;
 
-  /// Probed and sustained-failing: failures have passed the warning threshold.
-  /// This is the only state that surfaces the unreachable warning; a server
-  /// failing only once or twice is shown normally (uncertain, not unavailable).
+  /// The unreachable warning applies only to Lantern servers.
   bool get isProbedUnreachable => isLantern && hasFailedProbeEvidence;
 
   /// Manual mode pins traffic to exactly this server. Warn before pinning only

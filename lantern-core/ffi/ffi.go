@@ -127,7 +127,7 @@ func setup(_logDir, _dataDir, _locale, _env *C.char, logP, appsP, statusP, priva
 			Locale:           locale,
 			Env:              env,
 			Deviceid:         "",
-			LogLevel:         lanterncore.DefaultLogLevel,
+			LogLevel:         lanterncore.DefaultLogLevel(),
 			TelemetryConsent: consent == 1,
 		}
 		// Desktop has no debug-build signal here, so staging stands in for it.
@@ -162,6 +162,24 @@ func updateTelemetryConsent(consent C.int) *C.char {
 			return errStr
 		}
 		if err := c.UpdateTelemetryConsent(consent != 0); err != nil {
+			return SendError(err)
+		}
+		return C.CString("ok")
+	})
+}
+
+// recordAppEvent reports an anonymous UI funnel event.
+//
+//export recordAppEvent
+func recordAppEvent(_name, _attributesJSON *C.char) *C.char {
+	name := C.GoString(_name)
+	attributesJSON := C.GoString(_attributesJSON)
+	return runOnGoStack(func() *C.char {
+		c, errStr := requireCore()
+		if errStr != nil {
+			return errStr
+		}
+		if err := c.RecordAppEvent(name, attributesJSON); err != nil {
 			return SendError(err)
 		}
 		return C.CString("ok")
@@ -397,6 +415,35 @@ func getDataCapInfo() *C.char {
 			return SendError(err)
 		}
 		return C.CString(info)
+	})
+}
+
+//export getUsageStats
+func getUsageStats() *C.char {
+	return runOnGoStack(func() *C.char {
+		c, errStr := requireCore()
+		if errStr != nil {
+			return errStr
+		}
+		usage, err := c.UsageStats()
+		if err != nil {
+			return SendError(err)
+		}
+		return C.CString(usage)
+	})
+}
+
+//export resetUsageStats
+func resetUsageStats() *C.char {
+	return runOnGoStack(func() *C.char {
+		c, errStr := requireCore()
+		if errStr != nil {
+			return errStr
+		}
+		if err := c.ResetUsageStats(); err != nil {
+			return SendError(err)
+		}
+		return C.CString("ok")
 	})
 }
 
@@ -971,6 +1018,23 @@ func removeDevice(deviceId *C.char) *C.char {
 			return errStr
 		}
 		if _, err := c.RemoveDevice(id); err != nil {
+			return SendError(err)
+		}
+		return C.CString("ok")
+	})
+}
+
+// removeDeviceForLogin removes a device as part of a device-limited sign-in.
+//
+//export removeDeviceForLogin
+func removeDeviceForLogin(deviceID, authorizationJSON *C.char) *C.char {
+	id, auth := C.GoString(deviceID), C.GoString(authorizationJSON)
+	return runOnGoStack(func() *C.char {
+		c, errStr := requireCore()
+		if errStr != nil {
+			return errStr
+		}
+		if err := c.RemoveDeviceForLogin(id, auth); err != nil {
 			return SendError(err)
 		}
 		return C.CString("ok")

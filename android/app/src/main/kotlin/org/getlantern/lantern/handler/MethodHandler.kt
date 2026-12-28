@@ -14,6 +14,7 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.PersistableBundle
+import android.provider.Settings
 import androidx.core.app.ShareCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -35,6 +36,7 @@ import org.getlantern.lantern.updater.AndroidSideloadUpdateRequest
 import org.getlantern.lantern.utils.AppLogger
 import org.getlantern.lantern.utils.PrivateServerListener
 import org.getlantern.lantern.utils.VpnStatusManager
+import org.getlantern.lantern.utils.hasLocalNetworkAccess
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -92,6 +94,7 @@ enum class Methods(val method: String) {
 
     //Device
     RemoveDevice("removeDevice"),
+    RemoveDeviceForLogin("removeDeviceForLogin"),
     AttachReferralCode("attachReferralCode"),
     AttachReferralCodeV2("attachReferralCodeV2"),
 
@@ -134,6 +137,8 @@ enum class Methods(val method: String) {
     //App Methods
     FeatureFlag("featureFlag"),
     GetDataCapInfo("getDataCapInfo"),
+    GetUsageStats("getUsageStats"),
+    ResetUsageStats("resetUsageStats"),
     UpdateLocale("updateLocale"),
     UpdateTimeZone("updateTimeZone"),
     CurrentUserMessage("currentUserMessage"),
@@ -141,6 +146,7 @@ enum class Methods(val method: String) {
     AcknowledgeUserMessage("acknowledgeUserMessage"),
     SetUserMessageActivity("setUserMessageActivity"),
     UpdateTelemetryEvents("updateTelemetryEvents"),
+    RecordAppEvent("recordAppEvent"),
     InstallSideloadUpdate("installSideloadUpdate"),
 
     // Smart routing
@@ -170,6 +176,10 @@ enum class Methods(val method: String) {
     // VPN conflict detection
     CheckVpnConflict("checkVpnConflict"),
 
+    // Android 17 local network ("Nearby devices") permission
+    CheckLocalNetworkAccess("checkLocalNetworkAccess"),
+    OpenAppSettings("openAppSettings"),
+
     // Developer mode
     PatchSettings("patchSettings"),
     GetSettings("getSettings"),
@@ -191,6 +201,7 @@ class MethodHandler : FlutterPlugin,
         const val channelName = "org.getlantern.lantern/method"
         private const val MAX_EXTERNAL_URL_FALLBACK_DEPTH = 3
         private const val SHARE_SNAPSHOT_TTL_MS = 24 * 60 * 60 * 1000L
+        private val splitTunnelEdits = SplitTunnelEdits { LanternVpnService.onSplitTunnelChanged() }
     }
 
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -219,7 +230,7 @@ class MethodHandler : FlutterPlugin,
                         MainActivity.instance.startVPN()
                         success("VPN started")
                     }.onFailure { e ->
-                        result.error("start_vpn", e.localizedMessage ?: "Please try again", e)
+                        result.error("start_vpn", e.localizedMessage ?: "Please try again", null)
                     }
                 }
             }
@@ -240,13 +251,13 @@ class MethodHandler : FlutterPlugin,
                     result.runCatching {
                         val map = call.arguments as Map<*, *>
                         val tag = map["serverName"] as String? ?: error("Missing serverName")
-                        MainActivity.instance.connectToServer(tag)
+                        MainActivity.instance.startVPN(tag)
                         success("ok")
                     }.onFailure { e ->
                         result.error(
                             "set_private_server",
                             e.localizedMessage ?: "Please try again",
-                            e
+                            null,
                         )
                     }
                 }
@@ -293,7 +304,7 @@ class MethodHandler : FlutterPlugin,
                 scope.launch {
                     result.runCatching {
                         val enabled = call.argument<Boolean>("enabled") ?: error("Missing enabled")
-                        Mobile.setSplitTunnelingEnabled(enabled)
+                        splitTunnelEdits.write { Mobile.setSplitTunnelingEnabled(enabled) }
                         withContext(Dispatchers.Main) { success("ok") }
                     }.onFailure { e ->
                         result.error(
@@ -311,7 +322,7 @@ class MethodHandler : FlutterPlugin,
                         val filterType =
                             call.argument<String>("filterType") ?: error("Missing filterType")
                         val value = call.argument<String>("value") ?: error("Missing value")
-                        Mobile.addSplitTunnelItem(filterType, value)
+                        splitTunnelEdits.write { Mobile.addSplitTunnelItem(filterType, value) }
                         success("Item added")
                     }.onFailure { e ->
                         result.error(
@@ -329,7 +340,7 @@ class MethodHandler : FlutterPlugin,
                         val filterType =
                             call.argument<String>("filterType") ?: error("Missing filterType")
                         val value = call.argument<String>("value") ?: error("Missing value")
-                        Mobile.removeSplitTunnelItem(filterType, value)
+                        splitTunnelEdits.write { Mobile.removeSplitTunnelItem(filterType, value) }
                         success("Item removed")
                     }.onFailure { e ->
                         result.error(
@@ -652,6 +663,18 @@ class MethodHandler : FlutterPlugin,
                 }
             }
 
+            Methods.GetUsageStats.method -> {
+                scope.handleValue(result, "GetUsageStats") {
+                    Mobile.getUsageStats()
+                }
+            }
+
+            Methods.ResetUsageStats.method -> {
+                scope.handleResult(result, "ResetUsageStats") {
+                    Mobile.resetUsageStats()
+                }
+            }
+
             Methods.UpdateLocale.method -> {
                 scope.handleResult(result, "UpdateLocale") {
                     val locale = call.arguments<String>()
@@ -891,6 +914,16 @@ class MethodHandler : FlutterPlugin,
                             e
                         )
                     }
+                }
+            }
+
+            Methods.RemoveDeviceForLogin.method -> {
+                scope.handleResult(result, "RemoveDeviceForLogin") {
+                    val deviceId = requireNotNull(call.argument<String>("deviceId")) { "Missing device ID" }
+                    val authorization = requireNotNull(call.argument<String>("authorization")) {
+                        "Missing device-limit authorization"
+                    }
+                    Mobile.removeDeviceForLogin(deviceId, authorization)
                 }
             }
 
@@ -1170,7 +1203,7 @@ class MethodHandler : FlutterPlugin,
                     result.runCatching {
                         val filterType =
                             call.argument<String>("filterType") ?: error("Missing filterType")
-                        val json = Mobile.getSplitTunnelItems(filterType)
+                        val json = splitTunnelEdits.read { Mobile.getSplitTunnelItems(filterType) }
                         withContext(Dispatchers.Main) { success(json) }
                     }.onFailure { e ->
                         result.error(
@@ -1183,15 +1216,16 @@ class MethodHandler : FlutterPlugin,
             }
 
             Methods.GetSplitTunnelState.method -> scope.handleValue(result, "SPLIT_TUNNEL_ERROR") {
-                Mobile.getSplitTunnelStateJSON()
+                splitTunnelEdits.read { Mobile.getSplitTunnelStateJSON() }
             }
 
             Methods.SwitchSplitTunnelPolicy.method -> scope.handleValue(result, "SPLIT_TUNNEL_ERROR") {
-                Mobile.switchSplitTunnelPolicy(requireNotNull(call.argument<String>("policy")))
+                val policy = requireNotNull(call.argument<String>("policy"))
+                splitTunnelEdits.write { Mobile.switchSplitTunnelPolicy(policy) }
             }
 
             Methods.ClearSplitTunnelApps.method -> scope.handleValue(result, "SPLIT_TUNNEL_ERROR") {
-                Mobile.clearSplitTunnelApps()
+                splitTunnelEdits.write { Mobile.clearSplitTunnelApps() }
             }
 
             Methods.NormalizeSplitTunnelWebsite.method -> scope.handleValue(result, "SPLIT_TUNNEL_ERROR") {
@@ -1351,6 +1385,15 @@ class MethodHandler : FlutterPlugin,
                 }
             }
 
+            Methods.RecordAppEvent.method -> {
+                scope.handleResult(result, "RecordAppEvent") {
+                    Mobile.recordAppEvent(
+                        call.argument<String>("name") ?: "",
+                        call.argument<String>("attributes") ?: "",
+                    )
+                }
+            }
+
             Methods.SetRoutingMode.method -> {
                 scope.handleResult(result, "SetRoutingMode") {
                     val enable = call.arguments as Boolean
@@ -1496,6 +1539,18 @@ class MethodHandler : FlutterPlugin,
                         }
                     }
                 }
+            }
+
+            Methods.CheckLocalNetworkAccess.method -> {
+                result.success(hasLocalNetworkAccess(appContext))
+            }
+
+            Methods.OpenAppSettings.method -> {
+                val intent = Intent(
+                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", appContext.packageName, null),
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                result.success(runCatching { appContext.startActivity(intent) }.isSuccess)
             }
 
             Methods.PatchSettings.method -> {

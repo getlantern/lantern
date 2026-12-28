@@ -1,6 +1,6 @@
 import 'package:auto_route/annotations.dart';
 import 'package:auto_size_text/auto_size_text.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/widgets/split_tunneling_tile.dart';
@@ -30,8 +30,15 @@ class VPNSetting extends HookConsumerWidget {
     final splitTunnel = showSplitTunneling
         ? ref.watch(splitTunnelProvider)
         : null;
-    final personalProxies = ref.watch(personalProxiesTabVisibleProvider);
-    final invites = ref.watch(helperInvitesAvailableProvider);
+    // Manage Private Locations hides its Personal Proxies tab on TV, so the
+    // tab alone does not earn the row there.
+    final personalProxies =
+        ref.watch(personalProxiesTabVisibleProvider) &&
+        !PlatformUtils.isTv;
+    // Not in the TV shell, where the invite flow has no entry points.
+    final invites =
+        ref.watch(helperInvitesAvailableProvider) &&
+        !PlatformUtils.isTv;
     final routingMode = ref.watch(
       radianceSettingsProvider.select((s) => s.routingMode),
     );

@@ -23,6 +23,7 @@
         <td>
             <a href="https://github.com/getlantern/lantern/releases/latest/download/lantern-installer.exe">Windows 10&#43;</a> <br>
             <a href="https://s3.amazonaws.com/lantern.io/releases/production/latest/lantern-installer.exe">Windows 10&#43;</a> <br>
+            <a href="https://gitlab.com/getlantern/lantern/-/releases/permalink/latest/downloads/lantern-installer.exe">Windows 10&#43;</a> <br>
             <a href="https://github.com/getlantern/lantern-binaries/raw/main/lantern-installer-win7.exe">Windows 7</a>    
         </td>
         <td></td>
@@ -35,8 +36,10 @@
         <td>
             <a href="https://s3.amazonaws.com/lantern.io/releases/production/latest/lantern-installer.apk">Android 7&#43; (ARM64)</a> <br>
             <a href="https://github.com/getlantern/lantern/releases/latest/download/lantern-installer.apk">Android 7&#43; (ARM64)</a> <br>
+            <a href="https://gitlab.com/getlantern/lantern/-/releases/permalink/latest/downloads/lantern-installer.apk">Android 7&#43; (ARM64)</a> <br>
             <a href="https://s3.amazonaws.com/lantern.io/releases/production/latest/lantern-installer-armv7.apk">Android 7&#43; (32-bit / ARMv7)</a> <br>
-            <a href="https://github.com/getlantern/lantern/releases/latest/download/lantern-installer-armv7.apk">Android 7&#43; (32-bit / ARMv7)</a>
+            <a href="https://github.com/getlantern/lantern/releases/latest/download/lantern-installer-armv7.apk">Android 7&#43; (32-bit / ARMv7)</a> <br>
+            <a href="https://gitlab.com/getlantern/lantern/-/releases/permalink/latest/downloads/lantern-installer-armv7.apk">Android 7&#43; (32-bit / ARMv7)</a>
         </td>
         <td>
             <a href="https://play.google.com/store/apps/details?id=org.getlantern.lantern">Android 7&#43;</a>
@@ -50,7 +53,8 @@
         <th>نظام التشغيل macOS</th>
         <td>
             <a href="https://github.com/getlantern/lantern/releases/latest/download/lantern-installer.dmg">macOS 10.13&#43;</a> <br>
-            <a href="https://s3.amazonaws.com/lantern.io/releases/production/latest/lantern-installer.dmg">macOS 10.13&#43;</a>
+            <a href="https://s3.amazonaws.com/lantern.io/releases/production/latest/lantern-installer.dmg">macOS 10.13&#43;</a> <br>
+            <a href="https://gitlab.com/getlantern/lantern/-/releases/permalink/latest/downloads/lantern-installer.dmg">macOS 10.13&#43;</a>
         </td>
         <td></td>
         <td>
@@ -61,7 +65,8 @@
         <th>نظام iOS</th>
         <td>
             <a href="https://github.com/getlantern/lantern/releases/latest/download/lantern-installer.ipa">ipa</a> <br>
-            <a href="https://s3.amazonaws.com/lantern.io/releases/production/latest/lantern-installer.ipa">ipa</a>
+            <a href="https://s3.amazonaws.com/lantern.io/releases/production/latest/lantern-installer.ipa">ipa</a> <br>
+            <a href="https://gitlab.com/getlantern/lantern/-/releases/permalink/latest/downloads/lantern-installer.ipa">ipa</a>
         </td>
         <td>
             <a href="https://apps.apple.com/app/id1457872372?l">iOS 11&#43;</a>
@@ -75,8 +80,10 @@
         <td>
             <a href="https://github.com/getlantern/lantern/releases/latest/download/lantern-installer.deb">deb</a> <br>
             <a href="https://s3.amazonaws.com/lantern.io/releases/production/latest/lantern-installer.deb">deb</a> <br>
+            <a href="https://gitlab.com/getlantern/lantern/-/releases/permalink/latest/downloads/lantern-installer.deb">deb</a> <br>
             <a href="https://github.com/getlantern/lantern/releases/latest/download/lantern-installer.rpm">rpm</a> <br>
-            <a href="https://s3.amazonaws.com/lantern.io/releases/production/latest/lantern-installer.rpm">rpm</a>
+            <a href="https://s3.amazonaws.com/lantern.io/releases/production/latest/lantern-installer.rpm">rpm</a> <br>
+            <a href="https://gitlab.com/getlantern/lantern/-/releases/permalink/latest/downloads/lantern-installer.rpm">rpm</a>
         </td>
         <td></td>
         <td>
@@ -89,8 +96,10 @@
         <td>
             <a href="https://github.com/getlantern/lantern/releases/latest/download/lantern-installer-arm64.deb">deb</a> <br>
             <a href="https://s3.amazonaws.com/lantern.io/releases/production/latest/lantern-installer-arm64.deb">deb</a> <br>
+            <a href="https://gitlab.com/getlantern/lantern/-/releases/permalink/latest/downloads/lantern-installer-arm64.deb">deb</a> <br>
             <a href="https://github.com/getlantern/lantern/releases/latest/download/lantern-installer-arm64.rpm">rpm</a> <br>
-            <a href="https://s3.amazonaws.com/lantern.io/releases/production/latest/lantern-installer-arm64.rpm">rpm</a>
+            <a href="https://s3.amazonaws.com/lantern.io/releases/production/latest/lantern-installer-arm64.rpm">rpm</a> <br>
+            <a href="https://gitlab.com/getlantern/lantern/-/releases/permalink/latest/downloads/lantern-installer-arm64.rpm">rpm</a>
         </td>
         <td></td>
         <td>
@@ -103,6 +112,8 @@
 - إن كان متجر التطبيقات غير متاح في منطقتك، بإمكانك اتباع [هذه الخطوات](https://lantern.io/faq#use-2) لتنزيل أداة لانترن.
 - بالنسبة للإصدارات المستقرة، توجد روابط متعددة لاستضافة عمليات التكرار والاختيار.
 - جرب الإصدار الأولي &#34;التجريبي&#34;. في حين أن هذا الإصدار قد يكون غير مستقر، فإن التعليقات تساعد على التحسن. انضم إلى [منتدياتنا](#links) للمساهمة.
+
+<a name="links"></a>
 
 ## روابط
 - [موقع إلكتروني](https://lantern.io)

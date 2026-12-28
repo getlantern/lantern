@@ -8,6 +8,7 @@ import android.os.Process
 import android.system.Os
 import android.system.OsConstants
 import androidx.annotation.RequiresApi
+import kotlinx.coroutines.runBlocking
 import lantern.io.libbox.BridgeOptions
 import lantern.io.libbox.BridgeSession
 import lantern.io.libbox.ConnectionOwner
@@ -20,7 +21,7 @@ import lantern.io.libbox.PlatformUser
 import lantern.io.libbox.ShellSession
 import lantern.io.libbox.StringIterator
 import lantern.io.libbox.WIFIState
-import lantern.io.utils.PlatformInterface
+import lantern.io.mobile.AndroidPlatformInterface
 import org.getlantern.lantern.LanternApp
 import org.getlantern.lantern.utils.AppLogger
 import org.getlantern.lantern.utils.LocalResolver
@@ -29,7 +30,7 @@ import java.net.InetSocketAddress
 import java.net.InterfaceAddress
 import java.net.NetworkInterface
 
-interface PlatformInterfaceWrapper : PlatformInterface {
+interface PlatformInterfaceWrapper : AndroidPlatformInterface {
 
     override fun localDNSTransport(): LocalDNSTransport? {
         return LocalResolver
@@ -73,12 +74,12 @@ interface PlatformInterfaceWrapper : PlatformInterface {
         }
     }
 
-    override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
-        DefaultNetworkMonitor.setListener(listener)
+    override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener) = runBlocking {
+        DefaultNetworkMonitor.startInterfaceMonitor(listener)
     }
 
-    override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {
-        DefaultNetworkMonitor.setListener(null)
+    override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) = runBlocking {
+        DefaultNetworkMonitor.stopInterfaceMonitor()
     }
 
     override fun getInterfaces(): NetworkInterfaceIterator {

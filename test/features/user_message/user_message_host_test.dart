@@ -1,8 +1,7 @@
 import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/models/user_message.dart';
@@ -45,11 +44,7 @@ Widget _harness({
       scaffoldMessengerKey: scaffoldMessengerKey,
       locale: locale,
       supportedLocales: const [Locale('en'), Locale('ar')],
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       navigatorObservers: [observer],
       builder: (context, child) {
         final appChild = child ?? const SizedBox.shrink();
@@ -138,7 +133,7 @@ void main() {
           buttonLabel: 'Learn more',
           action: UserMessageAction(
             type: UserMessageActionType.openHttpsUrl,
-            url: Uri.parse('https://getlantern.org/learn'),
+            url: Uri.parse('https://chat.whatsapp.com/Abc123'),
           ),
         );
       addTearDown(service.dispose);
@@ -156,10 +151,11 @@ void main() {
       expect(actionFinder, findsOneWidget);
       expect(tester.widget(actionFinder), isA<TextButton>());
       expect(find.byKey(UserMessageSnackbar.closeKey), findsOneWidget);
+      expect(actions.urls, isEmpty);
       await tester.tap(actionFinder);
       await tester.tap(actionFinder);
       await tester.pump();
-      expect(actions.urls, [Uri.parse('https://getlantern.org/learn')]);
+      expect(actions.urls, [Uri.parse('https://chat.whatsapp.com/Abc123')]);
     },
   );
 
@@ -352,10 +348,7 @@ void main() {
       );
       expect(close.getSemanticsData().label, 'Close');
       expect(close.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
-      tester.binding.pipelineOwner.semanticsOwner!.performAction(
-        close.id,
-        SemanticsAction.tap,
-      );
+      close.owner!.performAction(close.id, SemanticsAction.tap);
       await tester.pump();
       expect(find.text('Take time to read this'), findsNothing);
     } finally {

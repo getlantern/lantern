@@ -3,8 +3,10 @@ package lanterncore
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -25,6 +27,7 @@ import (
 	"github.com/getlantern/radiance/issue"
 	"github.com/getlantern/radiance/peer"
 	"github.com/getlantern/radiance/servers"
+	"github.com/getlantern/radiance/telemetry"
 	"github.com/getlantern/radiance/unbounded"
 	"github.com/getlantern/radiance/vpn"
 
@@ -66,10 +69,6 @@ const (
 	// message from Radiance, which keeps copy out of event logs and makes a
 	// missed event harmless.
 	EventTypeUserMessageAvailable EventType = "user-message-available"
-	// Release default. Trace in production kept always-on tunnels writing
-	// per-read log lines around the clock (battery + disk, FD #184449);
-	// debug builds and staging opt back into trace at the call sites.
-	DefaultLogLevel = "info"
 )
 
 // Backoff between startup user-data fetch retries; the first attempt is
@@ -133,6 +132,7 @@ type App interface {
 	AcknowledgeUserMessage(displayID, accountID string) error
 	SetUserMessageActivity(active bool) error
 	UpdateTelemetryConsent(consent bool) error
+	RecordAppEvent(name, attributesJSON string) error
 	IsTelemetryEnabled() bool
 	IsOAuthLogin() bool
 	GetOAuthProvider() string
@@ -155,6 +155,7 @@ type User interface {
 	CompleteRecoveryByEmail(email, password, code string) error
 	DeleteAccount(email, password string) ([]byte, error)
 	RemoveDevice(deviceId string) (*account.LinkResponse, error)
+	RemoveDeviceForLogin(deviceID, authorizationJSON string) error
 	VerifyPassword(email, password string) error
 	StartChangeEmail(newEmail, password string) error
 	CompleteChangeEmail(email, password, code string) error
@@ -258,6 +259,10 @@ type VPN interface {
 	DisconnectVPN() error
 	VPNStatus() (vpn.VPNStatus, error)
 	VPNStatusEvents(ctx context.Context, callback func(evt vpn.StatusUpdateEvent)) error
+	// UsageStats returns the on-device byte totals per tunnel path as the
+	// JSON of vpn.Usage.
+	UsageStats() (string, error)
+	ResetUsageStats() error
 }
 
 type Helper interface {
@@ -293,7 +298,7 @@ func New(opts *utils.Opts, eventEmitter utils.FlutterEventEmitter) (Core, error)
 
 	core.initOnce.Do(func() {
 		if opts.LogLevel == "" {
-			opts.LogLevel = DefaultLogLevel
+			opts.LogLevel = DefaultLogLevel()
 		}
 		slog.Debug("Initializing LanternCore with opts: ", "opts", opts)
 		if err := core.initialize(opts, eventEmitter); err != nil {
@@ -370,6 +375,17 @@ func (lc *LanternCore) initialize(opts *utils.Opts, eventEmitter utils.FlutterEv
 	go lc.listenPeerStatusEvents()
 	go lc.listenUserMessageAvailability()
 	go lc.fetchUserDataIfNeeded()
+	var migrateLocal func() error
+	switch runtime.GOOS {
+	case "windows", "linux":
+		migrateLocal = migrateLocalLogLevel
+	case "darwin", "ios":
+		// The app shares the extension's settings file but keeps its own
+		// snapshot, so reload it to pick up the extension's write.
+		migrateLocal = settings.Reload
+	}
+	go migrateNightlyLogLevel(ctx, client, migrateLocal, opts.DataDir, nightlyLogLevelMigrationDelays)
+	go disableSigNozLogUploadOffNightly(ctx, client, nightlyLogLevelMigrationDelays)
 
 	slog.Debug("LanternCore initialized successfully")
 	return nil
@@ -693,6 +709,17 @@ func (lc *LanternCore) settings() settings.Settings {
 
 func (lc *LanternCore) UpdateTelemetryConsent(consent bool) error {
 	return lc.client.EnableTelemetry(lc.ctx, consent)
+}
+
+// RecordAppEvent reports an anonymous UI funnel event. attributesJSON is a JSON object of strings.
+func (lc *LanternCore) RecordAppEvent(name, attributesJSON string) error {
+	var attributes map[string]string
+	if attributesJSON != "" {
+		if err := json.Unmarshal([]byte(attributesJSON), &attributes); err != nil {
+			return fmt.Errorf("decoding app event attributes: %w", err)
+		}
+	}
+	return lc.client.RecordAppEvent(lc.ctx, telemetry.AppEvent{Name: name, Attributes: attributes})
 }
 
 func (lc *LanternCore) SetBlockAdsEnabled(enabled bool) error {
@@ -1160,6 +1187,66 @@ func (lc *LanternCore) DataCapInfo() (string, error) {
 	return string(jsonBytes), nil
 }
 
+// usageBusyRetries is how long to wait before each retry of a usage call the
+// daemon answers 503 to: it does while a save or reset holds the store.
+var usageBusyRetries = []time.Duration{300 * time.Millisecond, 300 * time.Millisecond}
+
+// Deadlines for a usage call, retries included. A reset can wait about 4 s
+// for the store on each attempt (radiance's usageResetWait plus its file
+// lock), so its budget covers every attempt.
+var (
+	usageReadTimeout  = ipcStatusTimeout
+	usageResetTimeout = 20 * time.Second
+)
+
+// retryUsageBusy runs fn, and again after each of usageBusyRetries while it
+// fails with 503.
+func retryUsageBusy(ctx context.Context, fn func() error) error {
+	err := fn()
+	for _, d := range usageBusyRetries {
+		var ipcErr *ipc.Error
+		if !errors.As(err, &ipcErr) || ipcErr.Status != http.StatusServiceUnavailable {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(d):
+		}
+		err = fn()
+	}
+	return err
+}
+
+// usageCall runs fn under a timeout deadline, retrying while the store is
+// busy.
+func usageCall(parent context.Context, timeout time.Duration, fn func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(parent, timeout)
+	defer cancel()
+	return retryUsageBusy(ctx, func() error { return fn(ctx) })
+}
+
+func (lc *LanternCore) UsageStats() (string, error) {
+	var usage vpn.Usage
+	err := usageCall(lc.ctx, usageReadTimeout, func(ctx context.Context) error {
+		var err error
+		usage, err = lc.client.VPNUsage(ctx)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	jsonBytes, err := json.Marshal(usage)
+	if err != nil {
+		return "", fmt.Errorf("error marshalling usage stats: %w", err)
+	}
+	return string(jsonBytes), nil
+}
+
+func (lc *LanternCore) ResetUsageStats() error {
+	return usageCall(lc.ctx, usageResetTimeout, lc.client.ResetVPNUsage)
+}
+
 func (lc *LanternCore) UserData() ([]byte, error) {
 	userData, err := lc.client.UserData(lc.ctx)
 	if err != nil {
@@ -1238,6 +1325,16 @@ func (lc *LanternCore) DeleteAccount(email, password string) ([]byte, error) {
 
 func (lc *LanternCore) RemoveDevice(deviceID string) (*account.LinkResponse, error) {
 	return lc.client.RemoveDevice(lc.ctx, deviceID)
+}
+
+// RemoveDeviceForLogin uses the authorization supplied by the blocked login.
+func (lc *LanternCore) RemoveDeviceForLogin(deviceID, authorizationJSON string) error {
+	var auth account.DeviceLimitAuthorization
+	if err := json.Unmarshal([]byte(authorizationJSON), &auth); err != nil {
+		return errors.New("invalid device-limit authorization")
+	}
+	_, err := lc.client.RemoveDeviceForLogin(lc.ctx, deviceID, auth)
+	return err
 }
 
 func (lc *LanternCore) VerifyPassword(email, password string) error {

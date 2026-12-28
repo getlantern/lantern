@@ -5,6 +5,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:lantern/core/models/app_data.dart';
 import 'package:lantern/core/models/app_event.dart';
 import 'package:lantern/core/models/datacap_info.dart';
+import 'package:lantern/core/models/usage_stats.dart';
 import 'package:lantern/core/models/lantern_status.dart';
 import 'package:lantern/core/models/server_location.dart';
 import 'package:lantern/core/models/split_tunnel_state.dart';
@@ -19,6 +20,7 @@ import 'package:lantern/lantern/lantern_ffi_service.dart';
 import 'package:lantern/lantern/lantern_platform_service.dart';
 import 'package:lantern/features/report_issue/models/report_issue_attachment.dart';
 import 'package:lantern/core/models/user.dart';
+import 'package:lantern/core/models/device_limit_authorization.dart';
 import 'package:lantern/core/models/user_message.dart';
 
 import '../core/common/common.dart' hide DeveloperMode;
@@ -220,6 +222,17 @@ class LanternService implements LanternCoreService {
   }
 
   @override
+  Future<Either<Failure, Unit>> recordAppEvent(
+    String name,
+    Map<String, String> attributes,
+  ) {
+    if (PlatformUtils.isFFISupported) {
+      return _ffiService.recordAppEvent(name, attributes);
+    }
+    return _platformService.recordAppEvent(name, attributes);
+  }
+
+  @override
   Future<Either<Failure, Unit>> setRoutingMode(bool mode) {
     if (PlatformUtils.isFFISupported) {
       return _ffiService.setRoutingMode(mode);
@@ -257,6 +270,7 @@ class LanternService implements LanternCoreService {
     required PaymentSuccessCallback onSuccess,
     required PaymentErrorCallback onError,
     String couponCode = '',
+    bool commitment = false,
   }) {
     if (PlatformUtils.isFFISupported) {
       throw UnimplementedError();
@@ -266,6 +280,7 @@ class LanternService implements LanternCoreService {
       onSuccess: onSuccess,
       onError: onError,
       couponCode: couponCode,
+      commitment: commitment,
     );
   }
 
@@ -275,6 +290,22 @@ class LanternService implements LanternCoreService {
       return _ffiService.getDataCapInfo();
     }
     return _platformService.getDataCapInfo();
+  }
+
+  @override
+  Future<Either<Failure, UsageStats>> getUsageStats() {
+    if (PlatformUtils.isFFISupported) {
+      return _ffiService.getUsageStats();
+    }
+    return _platformService.getUsageStats();
+  }
+
+  @override
+  Future<Either<Failure, Unit>> resetUsageStats() {
+    if (PlatformUtils.isFFISupported) {
+      return _ffiService.resetUsageStats();
+    }
+    return _platformService.resetUsageStats();
   }
 
   @override
@@ -815,6 +846,15 @@ class LanternService implements LanternCoreService {
   }
 
   @override
+  Future<Either<Failure, String>> removeDeviceForLogin({
+    required String deviceId,
+    required DeviceLimitAuthorization authorization,
+  }) => _core.removeDeviceForLogin(
+    deviceId: deviceId,
+    authorization: authorization,
+  );
+
+  @override
   Future<Either<Failure, String>> completeChangeEmail({
     required String newEmail,
     required String password,
@@ -1096,6 +1136,22 @@ class LanternService implements LanternCoreService {
       return _ffiService.checkVpnConflict();
     }
     return _platformService.checkVpnConflict();
+  }
+
+  @override
+  Future<bool> checkLocalNetworkAccess() {
+    if (PlatformUtils.isFFISupported) {
+      return _ffiService.checkLocalNetworkAccess();
+    }
+    return _platformService.checkLocalNetworkAccess();
+  }
+
+  @override
+  Future<void> openAppSettings() {
+    if (PlatformUtils.isFFISupported) {
+      return _ffiService.openAppSettings();
+    }
+    return _platformService.openAppSettings();
   }
 
   @override

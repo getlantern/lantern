@@ -1,5 +1,5 @@
 import 'package:auto_route/annotations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -9,6 +9,7 @@ import 'package:lantern/core/widgets/password_criteria.dart';
 import 'package:lantern/core/keys/app_keys.dart';
 import 'package:lantern/features/auth/provider/auth_notifier.dart';
 import 'package:lantern/features/home/provider/app_setting_notifier.dart';
+import 'package:lantern/features/plans/checkout_funnel.dart';
 import 'package:lantern/features/plans/provider/payment_notifier.dart';
 
 @RoutePage(name: 'CreatePassword')
@@ -16,12 +17,14 @@ class CreatePassword extends HookConsumerWidget {
   final String email;
   final String code;
   final AuthFlow authFlow;
+  final CheckoutVisit? checkoutVisit;
 
   const CreatePassword({
     super.key,
     required this.email,
     required this.authFlow,
     required this.code,
+    this.checkoutVisit,
   });
 
   @override
@@ -137,6 +140,18 @@ class CreatePassword extends HookConsumerWidget {
       context.hideLoadingDialog();
     }
     if (!context.mounted) return;
+    // Renewal paused to collect an email: go back to Plans and reopen checkout.
+    if (authFlow == AuthFlow.renewSubscription) {
+      appRouter.popUntil((route) => route.settings.name == Plans.name);
+      appRouter.push(
+        ChoosePaymentMethod(
+          email: email,
+          authFlow: authFlow,
+          checkoutVisit: checkoutVisit,
+        ),
+      );
+      return;
+    }
     AppDialog.showLanternProDialog(
       context: context,
       onPressed: () {

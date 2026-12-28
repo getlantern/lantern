@@ -32,6 +32,14 @@ on:
         required: true
       KEYSTORE:
         required: true
+      PLAY_UPLOAD_KEYSTORE:
+        required: true
+      PLAY_UPLOAD_KEYSTORE_PWD:
+        required: true
+      PLAY_UPLOAD_KEY_ALIAS:
+        required: true
+      PLAY_UPLOAD_KEY_PWD:
+        required: true
       STEALTH_GARBLE_SEED:
         required: false
       SOAR_ZONE:
@@ -47,6 +55,8 @@ jobs:
       VERSION: ${{ inputs.version }}
       SOAR_ZONE: ${{ secrets.SOAR_ZONE }}
       SOAR_PUBLIC_KEY: ${{ vars.SOAR_PUBLIC_KEY }}
+      # Upload certificate registered in Play Console under App signing.
+      PLAY_UPLOAD_CERT_SHA1: "86:2A:3B:F4:C2:A2:9F:16:08:4E:43:6B:AC:02:DF:7D:73:F1:22:12"
     # Android needs no Apple tooling. Public Linux runners have 4 CPUs/16 GB,
     # versus 3 CPUs/7 GB on macOS ARM64, leaving more headroom for Gradle/R8.
     runs-on: ubuntu-24.04
@@ -96,6 +106,16 @@ jobs:
           fileDir: "./android/app"
           encodedString: ${{ secrets.KEYSTORE }}
 
+      - name: Decode and check Play upload key
+        env:
+          PLAY_UPLOAD_KEYSTORE: ${{ secrets.PLAY_UPLOAD_KEYSTORE }}
+          STORE_PWD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PWD }}
+          KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+        run: |
+          keystore="$RUNNER_TEMP/play-upload.keystore"
+          (umask 077 && printf '%s' "$PLAY_UPLOAD_KEYSTORE" | base64 --decode > "$keystore")
+          bash scripts/ci/verify_android_signing.sh keystore "$keystore" "$KEY_ALIAS" "$PLAY_UPLOAD_CERT_SHA1"
+
       - name: Install dependencies (gomobile)
         run: |
           make install-android-deps
@@ -118,6 +138,10 @@ jobs:
           INSTALLER_NAME: ${{ inputs.installer_base_name }}
           ANDROID_IDENTITY_SEED: ${{ inputs.android_identity_seed }}
           GOMOBILECACHE: ${{ env.GOMOBILECACHE }}
+          ORG_GRADLE_PROJECT_PLAY_UPLOAD_KEYSTORE_FILE: ${{ runner.temp }}/play-upload.keystore
+          ORG_GRADLE_PROJECT_PLAY_UPLOAD_KEYSTORE_PWD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PWD }}
+          ORG_GRADLE_PROJECT_PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_PLAY_UPLOAD_KEY_PWD: ${{ secrets.PLAY_UPLOAD_KEY_PWD }}
           STEALTH_GARBLE_SEED: ${{ secrets.STEALTH_GARBLE_SEED }}
 
       - name: Build Android (APK + AAB)
@@ -129,6 +153,10 @@ jobs:
           INSTALLER_NAME: ${{ inputs.installer_base_name }}
           ANDROID_IDENTITY_SEED: ${{ inputs.android_identity_seed }}
           GOMOBILECACHE: ${{ env.GOMOBILECACHE }}
+          ORG_GRADLE_PROJECT_PLAY_UPLOAD_KEYSTORE_FILE: ${{ runner.temp }}/play-upload.keystore
+          ORG_GRADLE_PROJECT_PLAY_UPLOAD_KEYSTORE_PWD: ${{ secrets.PLAY_UPLOAD_KEYSTORE_PWD }}
+          ORG_GRADLE_PROJECT_PLAY_UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          ORG_GRADLE_PROJECT_PLAY_UPLOAD_KEY_PWD: ${{ secrets.PLAY_UPLOAD_KEY_PWD }}
 
       - name: Stealth leakage check
         id: stealth_leakage_check
@@ -155,6 +183,14 @@ jobs:
           "${check[@]}" --aab "${INSTALLER_PATH}.aab"
           "${check[@]}" --app-abis arm64-v8a --apk "${INSTALLER_PATH}.apk"
           "${check[@]}" --app-abis armeabi-v7a --apk "${INSTALLER_PATH}-armv7.apk"
+
+      - name: Verify signing certificates
+        env:
+          INSTALLER_PATH: ${{ inputs.installer_base_name }}${{ inputs.build_type != 'production' && format('-{0}', inputs.build_type) || '' }}
+        run: |
+          bash scripts/ci/verify_android_signing.sh aab "${INSTALLER_PATH}.aab" "$PLAY_UPLOAD_CERT_SHA1"
+          bash scripts/ci/verify_android_signing.sh apk "${INSTALLER_PATH}.apk"
+          bash scripts/ci/verify_android_signing.sh apk "${INSTALLER_PATH}-armv7.apk"
 
       - name: Verify APK version names
         env:

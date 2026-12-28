@@ -11,6 +11,7 @@ import 'package:lantern/core/models/app_data_event.dart';
 import 'package:lantern/core/models/app_event.dart';
 import 'package:lantern/core/models/available_servers.dart';
 import 'package:lantern/core/models/datacap_info.dart';
+import 'package:lantern/core/models/usage_stats.dart';
 import 'package:lantern/core/models/macos_extension_state.dart';
 import 'package:lantern/core/models/plan_data.dart';
 import 'package:lantern/core/models/private_server_status.dart';
@@ -19,6 +20,7 @@ import 'package:lantern/core/models/restore_subscription_response.dart';
 import 'package:lantern/core/models/server_location.dart';
 import 'package:lantern/core/models/split_tunnel_state.dart';
 import 'package:lantern/core/models/user.dart';
+import 'package:lantern/core/models/device_limit_authorization.dart';
 import 'package:lantern/core/models/user_message.dart';
 import 'package:lantern/core/services/app_purchase.dart';
 import 'package:lantern/core/services/injection_container.dart';
@@ -230,6 +232,23 @@ class LanternPlatformService implements LanternCoreService {
   }
 
   @override
+  Future<Either<Failure, Unit>> recordAppEvent(
+    String name,
+    Map<String, String> attributes,
+  ) async {
+    try {
+      await _methodChannel.invokeMethod('recordAppEvent', {
+        'name': name,
+        'attributes': jsonEncode(attributes),
+      });
+      return Right(unit);
+    } catch (e) {
+      appLogger.warning('Error recording app event $name: $e');
+      return Left(e.toFailure());
+    }
+  }
+
+  @override
   Future<Either<Failure, Unit>> setRoutingMode(bool mode) async {
     try {
       final _ = await _methodChannel.invokeMethod('setRoutingMode', mode);
@@ -360,6 +379,35 @@ class LanternPlatformService implements LanternCoreService {
     } catch (e, stackTrace) {
       appLogger.error('Error waking up LanternPlatformService', e, stackTrace);
       return Left(e.toFailure());
+    }
+  }
+
+  @override
+  Future<bool> checkLocalNetworkAccess() async {
+    if (!Platform.isAndroid) return true;
+    try {
+      final result = await _methodChannel
+          .invokeMethod<bool>('checkLocalNetworkAccess')
+          .timeout(const Duration(seconds: 5));
+      appLogger.info('checkLocalNetworkAccess returned $result');
+      return result ?? true;
+    } catch (e, stackTrace) {
+      // A failed check must not block connecting.
+      appLogger.error('checkLocalNetworkAccess failed', e, stackTrace);
+      return true;
+    }
+  }
+
+  @override
+  Future<void> openAppSettings() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final opened = await _methodChannel.invokeMethod<bool>('openAppSettings');
+      if (opened != true) {
+        appLogger.warning('Could not open Android app settings');
+      }
+    } catch (e, stackTrace) {
+      appLogger.error('openAppSettings failed', e, stackTrace);
     }
   }
 
@@ -651,7 +699,10 @@ class LanternPlatformService implements LanternCoreService {
       await for (final ev in nativeStream) {
         if (ev is! Map) continue;
         final e = AppDataEvent.fromMap(ev);
-        await _refreshEnabledAppsSnapshot();
+        // Icon updates don't change which apps are selected.
+        if (e.type != AppDataEventType.iconReady) {
+          await _refreshEnabledAppsSnapshot();
+        }
         final enabled = enabledAppsSnapshot;
         _applyAppDataEvent(
           type: e.type,
@@ -885,6 +936,7 @@ class LanternPlatformService implements LanternCoreService {
     required PaymentSuccessCallback onSuccess,
     required PaymentErrorCallback onError,
     String couponCode = '',
+    bool commitment = false,
   }) async {
     try {
       await sl<AppPurchase>().startSubscription(
@@ -892,6 +944,7 @@ class LanternPlatformService implements LanternCoreService {
         onSuccess: onSuccess,
         onError: onError,
         couponCode: couponCode,
+        commitment: commitment,
       );
       return Right(unit);
     } catch (e) {
@@ -1225,6 +1278,28 @@ class LanternPlatformService implements LanternCoreService {
   }
 
   @override
+  Future<Either<Failure, UsageStats>> getUsageStats() async {
+    try {
+      final json = await _methodChannel.invokeMethod<String>('getUsageStats');
+      return Right(UsageStats.fromJson(jsonDecode(json!)));
+    } catch (e, st) {
+      appLogger.error('getUsageStats failed', e, st);
+      return Left(e.toFailure());
+    }
+  }
+
+  @override
+  Future<Either<Failure, Unit>> resetUsageStats() async {
+    try {
+      await _methodChannel.invokeMethod<void>('resetUsageStats');
+      return right(unit);
+    } catch (e, st) {
+      appLogger.error('resetUsageStats failed', e, st);
+      return Left(e.toFailure());
+    }
+  }
+
+  @override
   Future<Either<Failure, String>> featureFlag() async {
     try {
       final featureFlag = await _methodChannel.invokeMethod<String>(
@@ -1248,6 +1323,22 @@ class LanternPlatformService implements LanternCoreService {
       return Right(result!);
     } catch (e, stackTrace) {
       appLogger.error('Error removing device', e, stackTrace);
+      return Left(e.toFailure());
+    }
+  }
+
+  @override
+  Future<Either<Failure, String>> removeDeviceForLogin({
+    required String deviceId,
+    required DeviceLimitAuthorization authorization,
+  }) async {
+    try {
+      final result = await _methodChannel.invokeMethod<String>(
+        'removeDeviceForLogin',
+        {'deviceId': deviceId, 'authorization': jsonEncode(authorization)},
+      );
+      return Right(result!);
+    } catch (e) {
       return Left(e.toFailure());
     }
   }

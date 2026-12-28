@@ -6,14 +6,16 @@ import (
 )
 
 type Opts struct {
-	LogDir           string
-	DataDir          string
-	Deviceid         string
-	AppVersion       string
-	LogLevel         string
-	Locale           string
-	TimeZone         string
-	Env              string
+	LogDir     string
+	DataDir    string
+	Deviceid   string
+	AppVersion string
+	LogLevel   string
+	Locale     string
+	TimeZone   string
+	Env        string
+	// TelemetryConsent is ignored: the backend keeps the saved
+	// telemetry_enabled setting.
 	TelemetryConsent bool
 	Platform         PlatformInterface
 }

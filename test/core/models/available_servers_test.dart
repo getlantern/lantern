@@ -11,7 +11,7 @@ void main() {
         final slow = _server(tag: 'slow', delay: 320);
         final failed = _server(tag: 'failed', delay: 0, failures: 3);
         final noProbe = _server(tag: 'no-probe');
-        final staleFast = _server(tag: 'stale-fast', delay: 10, failures: 3);
+        final staleFast = _server(tag: 'stale-fast', delay: 10, failures: 1);
         final fast = _server(tag: 'fast', delay: 85);
         final private = _server(tag: 'private', isLantern: false, delay: 40);
 
@@ -161,41 +161,32 @@ void main() {
       },
     );
 
-    test(
-      'lanternServerLocations does not prefer stale latency from a hard-failed server',
-      () {
-        final staleFailed = _server(
-          tag: 'paris-fast-stale',
-          delay: 10,
-          failures: 3,
-          city: 'Paris',
-          country: 'France',
-          countryCode: 'FR',
-        );
-        final usable = _server(
-          tag: 'paris-usable',
-          delay: 100,
-          city: 'Paris',
-          country: 'France',
-          countryCode: 'FR',
-        );
+    for (final failures in [1, 3]) {
+      test(
+        'city and fastest selection ignore a stale RTT at failure count $failures',
+        () {
+          final stale = _server(tag: 'a', delay: 10, failures: failures);
+          final untested = _server(tag: 'b');
+          final measured = _server(tag: 'c', delay: 180);
+          final servers = AvailableServers([stale, untested, measured]);
 
-        final locations = AvailableServers([
-          staleFailed,
-          usable,
-        ]).lanternServerLocations;
+          expect(servers.lanternServerLocations.single, measured);
+          expect(servers.fastestLanternServer, measured);
 
-        expect(locations, hasLength(1));
-        expect(locations.single, usable);
-        expect(locations.single.shouldWarnBeforeManualSelection, isFalse);
-      },
-    );
+          final withoutMeasurement = AvailableServers([stale, untested]);
+          expect(withoutMeasurement.lanternServerLocations.single, untested);
+          expect(withoutMeasurement.fastestLanternServer, isNull);
+        },
+      );
+    }
   });
 
   group('Server probe state', () {
     test('reachable: successful probe', () {
       final s = _server(tag: 'reachable', delay: 100);
       expect(s.hasSuccessfulProbe, isTrue);
+      expect(s.lastProbeSucceeded, isTrue);
+      expect(s.lastProbeFailed, isFalse);
       expect(s.hasProbeVerdict, isTrue);
       expect(s.isAwaitingProbe, isFalse);
       expect(s.isProbedUnreachable, isFalse);
@@ -212,26 +203,25 @@ void main() {
       expect(s.shouldWarnBeforeManualSelection, isTrue);
     });
 
-    test(
-      'stale successful probe with current sustained failures: warns and is unreachable',
-      () {
-        final s = _server(tag: 'stale-failed', delay: 100, failures: 3);
-        expect(s.hasSuccessfulProbe, isTrue);
-        expect(s.hasProbeVerdict, isTrue);
-        expect(s.hasFailedProbeEvidence, isTrue);
-        expect(s.isAwaitingProbe, isFalse);
-        expect(s.isProbedUnreachable, isTrue);
-        expect(s.shouldWarnBeforeManualSelection, isTrue);
-      },
-    );
+    test('stale successful probe with current sustained failures: warns and is unreachable', () {
+      final s = _server(tag: 'stale-failed', delay: 100, failures: 3);
+      expect(s.hasSuccessfulProbe, isTrue);
+      expect(s.lastProbeSucceeded, isFalse);
+      expect(s.lastProbeFailed, isTrue);
+      expect(s.hasProbeVerdict, isTrue);
+      expect(s.hasFailedProbeEvidence, isTrue);
+      expect(s.isAwaitingProbe, isFalse);
+      expect(s.isProbedUnreachable, isTrue);
+      expect(s.shouldWarnBeforeManualSelection, isTrue);
+    });
 
     test('transient failure below threshold: uncertain, not unreachable', () {
-      final s = _server(tag: 'flapping', delay: 0, failures: 2);
-      expect(s.hasSuccessfulProbe, isFalse);
+      final s = _server(tag: 'flapping', delay: 106, failures: 1);
+      expect(s.hasSuccessfulProbe, isTrue);
+      expect(s.lastProbeSucceeded, isFalse);
+      expect(s.lastProbeFailed, isTrue);
       expect(s.hasProbeVerdict, isTrue);
       expect(s.hasFailedProbeEvidence, isFalse);
-      // Has a verdict, so not unknown; below threshold, so not "unreachable":
-      // shown as a normal row, no spinner and no warning.
       expect(s.isAwaitingProbe, isFalse);
       expect(s.isProbedUnreachable, isFalse);
       expect(s.shouldWarnBeforeManualSelection, isFalse);
@@ -239,6 +229,8 @@ void main() {
 
     test('untested (no history): unknown, never unreachable', () {
       final s = _server(tag: 'no-probe');
+      expect(s.lastProbeSucceeded, isFalse);
+      expect(s.lastProbeFailed, isFalse);
       expect(s.hasSuccessfulProbe, isFalse);
       expect(s.hasProbeVerdict, isFalse);
       expect(s.isAwaitingProbe, isTrue);

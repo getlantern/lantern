@@ -1,4 +1,5 @@
 import 'package:fpdart/fpdart.dart';
+import 'package:lantern/core/models/device_limit_authorization.dart';
 import 'package:lantern/core/utils/failure.dart';
 import 'package:lantern/lantern/lantern_service_notifier.dart';
 import 'package:lantern/core/models/user.dart';
@@ -25,12 +26,6 @@ class AuthNotifier extends _$AuthNotifier {
     String authToken,
   ) async {
     return ref.read(lanternServiceProvider).oAuthLoginCallback(authToken);
-  }
-
-  Future<Either<Failure, Unit>> oAuthDeviceLimitCallback(
-    String authToken,
-  ) async {
-    return ref.read(lanternServiceProvider).oAuthDeviceLimitCallback(authToken);
   }
 
   Future<Either<Failure, UserResponseModel>> signInWithEmail(
@@ -123,5 +118,14 @@ class AuthNotifier extends _$AuthNotifier {
 
   Future<Either<Failure, String>> deviceRemove(String deviceID) async {
     return ref.read(lanternServiceProvider).deviceRemove(deviceId: deviceID);
+  }
+
+  Future<Either<Failure, String>> removeDeviceForLogin(
+    String deviceId,
+    DeviceLimitAuthorization authorization,
+  ) {
+    return ref
+        .read(lanternServiceProvider)
+        .removeDeviceForLogin(deviceId: deviceId, authorization: authorization);
   }
 }

@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
@@ -423,7 +423,10 @@ class AppRow extends ConsumerWidget {
       appPath: app.appPath,
       existingBytes: app.iconBytes,
     );
-    final iconAsync = ref.watch(appIconBytesProvider(key));
+    // Android rows render straight from iconPath, so skip the bytes lookup.
+    final iconAsync = Platform.isAndroid
+        ? const AsyncData<Uint8List?>(null)
+        : ref.watch(appIconBytesProvider(key));
 
     Widget iconWidget() {
       if (app.iconBytes != null && app.iconBytes!.isNotEmpty) {

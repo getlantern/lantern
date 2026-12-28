@@ -38,6 +38,9 @@ extension ErrorExetension on Object {
       if (description.contains("wrong-reseller-code")) {
         return "wrong_seller_code".i18n;
       }
+      if (description.contains('logging out: unexpected status 403 body')) {
+        return "an_error_occurred".i18n;
+      }
       if (description.contains(
             "unexpected status 400 body missing verifier or salt ",
           ) ||

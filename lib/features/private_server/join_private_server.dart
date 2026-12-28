@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:auto_route/annotations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
@@ -142,7 +142,9 @@ class _JoinPrivateServerState extends ConsumerState<JoinPrivateServer> {
                           (value.isNotEmpty && nameController.text.isNotEmpty);
                     },
                     suffixIcon:
-                        PlatformUtils.isMobile && AppBuildInfo.enableQrScanner
+                        PlatformUtils.isMobile &&
+                            !PlatformUtils.isTv &&
+                            AppBuildInfo.enableQrScanner
                         ? GestureDetector(
                             onTap: () {
                               appRouter.push(QrCodeScanner()).then((value) {

@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
@@ -95,6 +95,23 @@ void main() {
     await tester.pump();
 
     expect(await result, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('store confirmation keeps polling after its route closes', (
+    tester,
+  ) async {
+    await tester.pumpWidget(harness());
+    UserResponseModel? confirmed;
+    final result = pollForPurchase(
+      screenRef.read(lanternServiceProvider),
+      onConfirmed: (user) => confirmed = user,
+    );
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+    expect(await result, isTrue);
+    expect(confirmed, _proUser);
+    expect(service.fetchCalls, 1);
     expect(tester.takeException(), isNull);
   });
 

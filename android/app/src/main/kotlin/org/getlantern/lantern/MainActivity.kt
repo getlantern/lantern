@@ -13,11 +13,14 @@ import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import lantern.io.mobile.Mobile
 import org.getlantern.lantern.constant.VPNStatus
 import org.getlantern.lantern.handler.EventHandler
@@ -60,7 +63,6 @@ class MainActivity : FlutterFragmentActivity() {
 
     // Pending tag replayed after the VPN-consent dialog so consent can't collapse the
     // selection into auto. Null = auto.
-    @Volatile
     private var pendingTag: String? = null
 
 
@@ -84,7 +86,7 @@ class MainActivity : FlutterFragmentActivity() {
         // disappear and the format diverges from the rest. common.Init is
         // idempotent — the later call from backend.NewLocalBackend is a no-op.
         try {
-            Mobile.initLogging(initConfigDir(), logDir(), if (BuildConfig.DEBUG) "trace" else "info")
+            Mobile.initLogging(initConfigDir(), logDir(), if (BuildConfig.DEBUG) "trace" else "")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to init Go logging: ${e.message}")
         }
@@ -162,84 +164,35 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
 
-    fun startVPN() {
-        pendingTag = null
-        if (!isVPNServiceReady()) {
-            AppLogger.d(TAG, "VPN service not ready")
-            return
-        }
-
-        // Check if VPN is already connected
-        // if so then user already have vpn on now wish to switch server
-        // Do not need to create service again just switch server
-        if (Mobile.isVPNConnected()) {
-            AppLogger.d(TAG, "VPN is already connected, switching auto server")
-            CoroutineScope(Dispatchers.Main).launch {
-                LanternVpnService.instance.connectToServer("auto")
+    /** Starts the service for a new tunnel or waits for the selection on the live tunnel. */
+    suspend fun startVPN(tag: String? = null) {
+        val connected = Mobile.isVPNConnected()
+        val switchLive = withContext(Dispatchers.Main.immediate) {
+            if (!isVPNServiceReady(connected)) {
+                pendingTag = tag
+                return@withContext false
             }
-            return
-        }
-
-        try {
-            val vpnIntent = Intent(this, LanternVpnService::class.java).apply {
-                action = LanternVpnService.ACTION_START_VPN
-            }
-            ContextCompat.startForegroundService(this, vpnIntent)
-            AppLogger.d(TAG, "VPN service started")
-        } catch (e: Exception) {
-            e.printStackTrace()
-            AppLogger.e(TAG, "Error starting VPN service", e)
-            throw e
-        }
-    }
-
-    fun connectToServer(tag: String) {
-        if (!isVPNServiceReady()) {
-            // Preserve the selection across the consent dialog; resumePendingConnect replays it.
-            pendingTag = tag
-            AppLogger.d(TAG, "VPN service not ready")
-            return
-        }
-        // Check if VPN is already connected
-        // if so then user already have vpn on now wish to switch server
-        // Do not need to create service again just switch server
-
-        if (Mobile.isVPNConnected()) {
-            AppLogger.d(TAG, "VPN is already connected, switching server")
-            CoroutineScope(Dispatchers.Main).launch {
-                LanternVpnService.instance.connectToServer(tag)
+            if (!connected) {
+                val intent = Intent(this@MainActivity, LanternVpnService::class.java).apply {
+                    if (tag == null) {
+                        action = LanternVpnService.ACTION_START_VPN
+                    } else {
+                        action = LanternVpnService.ACTION_CONNECT_TO_SERVER
+                        putExtra("tag", tag)
+                    }
+                }
+                ContextCompat.startForegroundService(this@MainActivity, intent)
             }
             pendingTag = null
-            return
+            connected
         }
-
-        try {
-            val vpnIntent = Intent(this, LanternVpnService::class.java).apply {
-                action = LanternVpnService.ACTION_CONNECT_TO_SERVER
-                putExtra("tag", tag)
-            }
-            ContextCompat.startForegroundService(this, vpnIntent)
-            AppLogger.d(TAG, "VPN service started")
-            // Clear only after a successful dispatch so a failed start keeps it for retry.
-            pendingTag = null
-        } catch (e: Exception) {
-            e.printStackTrace()
-            AppLogger.e(TAG, "Error starting VPN service", e)
-            throw e
-        }
+        if (switchLive) LanternVpnService.instance.switchServer(tag ?: "auto")
     }
-
 
     // Replays the pending selection after VPN consent, so consent doesn't fall back to auto.
     private fun resumePendingConnect() {
         val tag = pendingTag
-        runCatching {
-            if (tag != null) {
-                connectToServer(tag)
-            } else {
-                startVPN()
-            }
-        }.onFailure { e ->
+        val onFailure = CoroutineExceptionHandler { _, e ->
             AppLogger.e(TAG, "Failed to start VPN after permission request", e)
             VpnStatusManager.postVPNError(
                 errorCode = "start_vpn",
@@ -247,6 +200,7 @@ class MainActivity : FlutterFragmentActivity() {
                 error = e,
             )
         }
+        lifecycleScope.launch(Dispatchers.IO + onFailure) { startVPN(tag) }
     }
 
     fun stopVPN() {
@@ -278,20 +232,17 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
-    private fun isVPNServiceReady(): Boolean {
+    private fun isVPNServiceReady(connected: Boolean): Boolean {
         try {
-            val intent = VpnService.prepare(this)
-            if (intent != null) {
-                VpnStatusManager.postVPNStatus(VPNStatus.Connecting)
-                startActivityForResult(intent, VPN_PERMISSION_REQUEST_CODE)
-                return false;
-            } else {
-                return true;
-            }
+            val intent = VpnService.prepare(this) ?: return true
+            check(!connected) { "VPN permission was revoked before switching servers" }
+            VpnStatusManager.postVPNStatus(VPNStatus.Connecting)
+            startActivityForResult(intent, VPN_PERMISSION_REQUEST_CODE)
+            return false
         } catch (e: Exception) {
             AppLogger.e(TAG, "Error preparing VPN service", e)
             VpnStatusManager.postVPNStatus(VPNStatus.MissingPermission)
-            return false
+            throw e
         }
     }
 

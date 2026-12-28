@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.net.VpnService
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
+import android.widget.Toast
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CoroutineScope
@@ -19,8 +20,10 @@ import kotlinx.coroutines.launch
 import lantern.io.mobile.Mobile
 import org.getlantern.lantern.BuildConfig
 import org.getlantern.lantern.LanternApp
+import org.getlantern.lantern.R
 import org.getlantern.lantern.service.LanternVpnService.Companion.ACTION_STOP_VPN
 import org.getlantern.lantern.utils.AppLogger
+import org.getlantern.lantern.utils.hasLocalNetworkAccess
 import org.getlantern.lantern.utils.isServiceRunning
 
 @RequiresApi(24)
@@ -80,13 +83,17 @@ open class QuickTileService : TileService() {
 
     override fun onClick() {
         AppLogger.d(TAG, "onClick")
-        when {
-            Mobile.isRadianceConnected() -> handleVPNState()
-            else -> {
-                connectService(LanternVpnService.ACTION_START_RADIANCE)
-                connectVPN()
-            }
+        val radianceConnected = Mobile.isRadianceConnected()
+        if (radianceConnected && Mobile.isVPNConnected()) {
+            stopVPN()
+            return
         }
+        if (!hasLocalNetworkAccess(this)) {
+            Toast.makeText(this, R.string.local_network_denied_tile, Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!radianceConnected) connectService(LanternVpnService.ACTION_START_RADIANCE)
+        connectVPN()
     }
 
     private fun registerTileReceiver() {
@@ -106,10 +113,6 @@ open class QuickTileService : TileService() {
             updateTile(Tile.STATE_UNAVAILABLE)
         }
 
-    }
-
-    private fun handleVPNState() {
-        if (Mobile.isVPNConnected()) stopVPN() else connectVPN()
     }
 
     private fun connectVPN() {

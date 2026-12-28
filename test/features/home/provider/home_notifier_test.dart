@@ -4,10 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/models/app_setting.dart';
+import 'package:lantern/core/models/datacap_info.dart';
 import 'package:lantern/core/models/user.dart';
 import 'package:lantern/core/utils/failure.dart';
 import 'package:lantern/features/home/provider/app_setting_notifier.dart';
+import 'package:lantern/features/home/provider/data_cap_info_provider.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
+import 'package:lantern/features/plans/provider/payment_notifier.dart';
 import 'package:lantern/lantern/lantern_service.dart';
 import 'package:lantern/lantern/lantern_service_notifier.dart';
 
@@ -18,6 +21,20 @@ const _user = UserResponseModel(
   success: true,
   legacyUserData: UserDataModel(userLevel: 'pro'),
 );
+
+class _Settings extends AppSettingNotifier {
+  @override
+  AppSetting build() => const AppSetting(userLoggedIn: true);
+
+  @override
+  Future<void> update(AppSetting updated) async => state = updated;
+}
+
+class _DataCap extends DataCapInfoNotifier {
+  @override
+  Future<DataCapUsageResponse> build() async =>
+      DataCapUsageResponse(enabled: false);
+}
 
 class _FakeLanternService implements LanternService {
   final ready = Completer<void>();
@@ -90,6 +107,35 @@ void main() {
     expect(service.getUserDataCalls, 2);
     expect(container.read(homeProvider).value, _user);
   });
+
+  test(
+    'a logout error only clears login after Radiance unlinks the account',
+    () async {
+      final service = _FakeLanternService()..ready.complete();
+      final container = ProviderContainer(
+        overrides: [
+          lanternServiceProvider.overrideWithValue(service),
+          appSettingProvider.overrideWith(_Settings.new),
+          dataCapInfoProvider.overrideWith(_DataCap.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(homeProvider.future);
+      final home = container.read(homeProvider.notifier);
+      container.read(paymentSessionProvider.notifier).markRedirectInitiated();
+
+      await home.reloadUserData(afterLogout: true);
+      expect(container.read(appSettingProvider).userLoggedIn, isTrue);
+      expect(container.read(paymentSessionProvider), isTrue);
+      expect(container.read(homeProvider).value, _user);
+
+      service.readUser = () async => right(UserResponseModel.fromJson({}));
+      await home.reloadUserData(afterLogout: true);
+      expect(container.read(appSettingProvider).userLoggedIn, isFalse);
+      expect(container.read(paymentSessionProvider), isFalse);
+      expect(container.read(homeProvider).value?.legacyID, 0);
+    },
+  );
 
   test('reload ignores a result after the provider is disposed', () async {
     final service = _FakeLanternService();

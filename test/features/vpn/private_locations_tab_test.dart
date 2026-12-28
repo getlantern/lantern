@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:fpdart/fpdart.dart' show Either, Left, Right;
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +52,7 @@ class _Vpn extends VpnNotifier {
 
   /// Answers a connect that checks for conflicts with another VPN's.
   bool conflict = false;
+  bool localNetworkDenied = false;
   @override
   VPNStatus build() => status;
   @override
@@ -61,6 +62,7 @@ class _Vpn extends VpnNotifier {
     bool skipConflictCheck = false,
   }) async {
     connects.add((location, tag));
+    if (localNetworkDenied) return Left(LocalNetworkDeniedFailure());
     if (conflict && !skipConflictCheck) return Left(VpnConflictFailure());
     await beforeReply?.call();
     return const Right('ok');
@@ -97,10 +99,16 @@ class _Service implements LanternService {
   final String? selected;
   final List<String?>? answers;
   int selectionReads = 0;
+  int settingsOpens = 0;
   final ops = <String>[];
 
   /// When set, the first selection read waits for it before answering.
   Completer<void>? firstReadGate;
+
+  @override
+  Future<void> openAppSettings() async {
+    settingsOpens++;
+  }
 
   @override
   Future<Either<Failure, String>> helperCall(
@@ -580,5 +588,102 @@ void main() {
     await tester.pumpAndSettle();
     expect(done(), isTrue);
     expect(vpn.connects, hasLength(1));
+  });
+
+  testWidgets('accepting a VPN conflict still checks local network access', (
+    tester,
+  ) async {
+    await sl.reset();
+    final vpn = _Vpn(VPNStatus.disconnected)..conflict = true;
+    final container = _selectionContainer(vpn, _Location());
+    addTearDown(container.dispose);
+    final done = await _connectNow(tester, container);
+
+    vpn.localNetworkDenied = true;
+    await tester.tap(find.text('vpn_conflict_connect_anyway'.i18n));
+    await tester.pumpAndSettle();
+    expect(find.text('local_network_denied_title'.i18n), findsOneWidget);
+    await tester.tap(find.text('not_now'.i18n));
+    await tester.pumpAndSettle();
+    expect(done(), isTrue);
+    expect(vpn.connects, hasLength(2));
+    expect(
+      container.read(serverLocationProvider).personalProxyFriendTag,
+      isNull,
+    );
+  });
+
+  testWidgets(
+    'selecting a server requires a fresh attempt after permission is granted',
+    (tester) async {
+      await sl.reset();
+      final vpn = _Vpn(VPNStatus.disconnected)..localNetworkDenied = true;
+      final container = _selectionContainer(vpn, _Location());
+      addTearDown(container.dispose);
+      await _pumpSelection(tester, container);
+      final friend = find.byKey(
+        const Key('server_selection.personal_proxy.p1'),
+      );
+      await tester.tap(friend);
+      await tester.pumpAndSettle();
+
+      expect(find.text('local_network_denied_title'.i18n), findsOneWidget);
+      expect(find.text('vpn_conflict_connect_anyway'.i18n), findsNothing);
+      await tester.tap(find.text('not_now'.i18n));
+      await tester.pumpAndSettle();
+      expect(vpn.connects, hasLength(1));
+      expect(
+        container.read(serverLocationProvider).personalProxyFriendTag,
+        isNull,
+      );
+
+      vpn.localNetworkDenied = false;
+      await tester.tap(friend);
+      await tester.pumpAndSettle();
+      expect(vpn.connects, hasLength(2));
+      expect(
+        container.read(serverLocationProvider).personalProxyFriendTag,
+        'helper-0123456789ab',
+      );
+    },
+  );
+
+  testWidgets('Open Settings leaves the VPN disconnected', (tester) async {
+    await sl.reset();
+    final vpn = _Vpn(VPNStatus.disconnected)..localNetworkDenied = true;
+    final service = _Service(null);
+    final container = _selectionContainer(vpn, _Location(), service);
+    addTearDown(container.dispose);
+    final done = await _connectNow(tester, container);
+
+    await tester.tap(find.text('open_settings'.i18n));
+    await tester.pumpAndSettle();
+    await tester.pump(AppDialog.actionDelay);
+    expect(service.settingsOpens, 1);
+    expect(vpn.connects, hasLength(1));
+    expect(done(), isTrue);
+  });
+
+  testWidgets('a VPN conflict cannot retry after its screen is removed', (
+    tester,
+  ) async {
+    await sl.reset();
+    final vpn = _Vpn()..conflict = true;
+    final container = _selectionContainer(vpn, _Location());
+    addTearDown(container.dispose);
+    final done = await _connectNow(tester, container);
+
+    final origin = tester.element(find.byType(Scaffold));
+    Navigator.of(origin).replace(
+      oldRoute: ModalRoute.of(origin)!,
+      newRoute: MaterialPageRoute<void>(builder: (_) => const SizedBox()),
+    );
+    await tester.pumpAndSettle();
+    expect(origin.mounted, isFalse);
+    await tester.tap(find.text('vpn_conflict_connect_anyway'.i18n));
+    await tester.pumpAndSettle();
+    expect(done(), isTrue);
+    expect(vpn.connects, hasLength(1));
+    expect(tester.takeException(), isNull);
   });
 }
