@@ -264,7 +264,7 @@ class Account extends HookConsumerWidget {
     if (extendedExpiration != null) {
       lines.add('pro_access_until'.i18n.fill([extendedExpiration]));
     }
-    final months = user.legacyUserData.referralBonusMonths;
+    final months = user.legacyUserData.earnedBonusMonths;
     if (months > 0) {
       lines.add(
         months == 1

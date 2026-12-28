@@ -2526,3 +2526,27 @@ msgstr "%s، مدت %s"
 
 msgid "offer_then"
 msgstr "%s، پھر %s"
+
+msgid "free_months_applied_after_subscription"
+msgstr "اگر آپ کے پاس سبسکرپشن ہے تو یہ مفت مہینے سبسکرپشن ختم ہونے کے بعد لاگو ہوں گے۔"
+
+msgid "plan_yearly"
+msgstr "سالانہ"
+
+msgid "plan_monthly"
+msgstr "ماہانہ"
+
+msgid "plan_paid_up_front"
+msgstr "پیشگی ادائیگی"
+
+msgid "plan_cancel_anytime"
+msgstr "کسی بھی وقت منسوخ کریں"
+
+msgid "plan_commitment_months"
+msgstr "%s ماہ کا عہد"
+
+msgid "commitment_total"
+msgstr "کل: %s"
+
+msgid "subscription_commitment_info"
+msgstr "آپ %s ماہانہ ادائیگیوں کا عہد کرتے ہیں، ہر ایک %s (کل %s)، جو آپ کی Apple ID سے وصول کی جائیں گی۔ اگر تجدید کی تاریخ سے کم از کم ایک دن پہلے منسوخ نہ کیا جائے تو یہ عہد خود بخود مزید %s ماہ کے لیے تجدید ہو جاتا ہے۔ پہلے منسوخ کرنے پر بھی باقی ادائیگیاں وصول کی جائیں گی۔ App Store ترتیبات میں انتظام یا منسوخ کریں۔"

@@ -2730,3 +2730,27 @@ msgstr "%s ၊ ကာလ %s"
 
 msgid "offer_then"
 msgstr "%s ၊ ထို့နောက် %s"
+
+msgid "free_months_applied_after_subscription"
+msgstr "သင့်တွင် စာရင်းသွင်းမှု ရှိပါက ၎င်းသက်တမ်းကုန်ပြီးနောက် ဤအခမဲ့လများကို ထည့်သွင်းပေးပါမည်။"
+
+msgid "plan_yearly"
+msgstr "နှစ်စဉ်"
+
+msgid "plan_monthly"
+msgstr "လစဉ်"
+
+msgid "plan_paid_up_front"
+msgstr "ကြိုတင်ပေးချေ"
+
+msgid "plan_cancel_anytime"
+msgstr "အချိန်မရွေး ပယ်ဖျက်နိုင်သည်"
+
+msgid "plan_commitment_months"
+msgstr "%s လ ကတိကဝတ်"
+
+msgid "commitment_total"
+msgstr "စုစုပေါင်း %s"
+
+msgid "subscription_commitment_info"
+msgstr "သင်သည် လစဉ်ပေးချေမှု %s ကြိမ်ကို တစ်ကြိမ်လျှင် %s (စုစုပေါင်း %s) ဖြင့် ကတိပြုပြီး သင်၏ Apple ID မှ ကောက်ခံမည်။ သက်တမ်းတိုးရက်မတိုင်မီ အနည်းဆုံး တစ်ရက်အလိုတွင် မပယ်ဖျက်ပါက ကတိကဝတ်သည် နောက်ထပ် %s လ အလိုအလျောက် သက်တမ်းတိုးမည်။ စောစီးစွာ ပယ်ဖျက်ပါကလည်း ကျန်ရှိသော ငွေပေးချေမှုများကို ကောက်ခံမည်။ App Store ဆက်တင်များတွင် စီမံရန် သို့မဟုတ် ပယ်ဖျက်ရန်။"

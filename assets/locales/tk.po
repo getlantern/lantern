@@ -2676,3 +2676,27 @@ msgstr "%s, möhleti: %s"
 
 msgid "offer_then"
 msgstr "%s, soňra %s"
+
+msgid "free_months_applied_after_subscription"
+msgstr "Abunalygyňyz bar bolsa, bu mugt aýlar abunalyk gutarandan soň ulanylar."
+
+msgid "plan_yearly"
+msgstr "Ýyllyk"
+
+msgid "plan_monthly"
+msgstr "Aýlyk"
+
+msgid "plan_paid_up_front"
+msgstr "Öňünden tölenýär"
+
+msgid "plan_cancel_anytime"
+msgstr "Islän wagtyňyz ýatyryň"
+
+msgid "plan_commitment_months"
+msgstr "Borçnama (aý): %s"
+
+msgid "commitment_total"
+msgstr "Jemi: %s"
+
+msgid "subscription_commitment_info"
+msgstr "Siz aýlyk tölegleri tölemäge borçlanýarsyňyz. Tölegleriň sany: %s, her töleg: %s (jemi: %s), Apple ID hasabyňyzdan alynýar. Täzelenme senesinden azyndan bir gün öň ýatyrylmasa, borçnama ýene-de awtomatik täzelenýär (aý): %s. Öň ýatyrsaňyz, galan tölegler barybir alynýar. App Store sazlamalarynda dolandyryň ýa-da ýatyryň."

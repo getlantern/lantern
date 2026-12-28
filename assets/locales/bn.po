@@ -2690,3 +2690,27 @@ msgstr "%s, মেয়াদ %s"
 
 msgid "offer_then"
 msgstr "%s, তারপর %s"
+
+msgid "free_months_applied_after_subscription"
+msgstr "আপনার সাবস্ক্রিপশন থাকলে, সাবস্ক্রিপশন শেষ হওয়ার পর এই ফ্রি মাসগুলো যোগ হবে।"
+
+msgid "plan_yearly"
+msgstr "বার্ষিক"
+
+msgid "plan_monthly"
+msgstr "মাসিক"
+
+msgid "plan_paid_up_front"
+msgstr "অগ্রিম পরিশোধিত"
+
+msgid "plan_cancel_anytime"
+msgstr "যেকোনো সময় বাতিল করুন"
+
+msgid "plan_commitment_months"
+msgstr "%s মাসের প্রতিশ্রুতি"
+
+msgid "commitment_total"
+msgstr "মোট %s"
+
+msgid "subscription_commitment_info"
+msgstr "আপনি %s টি মাসিক পেমেন্টে প্রতিশ্রুতিবদ্ধ হচ্ছেন, প্রতিটি %s (মোট %s), যা আপনার Apple ID থেকে চার্জ করা হবে। নবায়নের তারিখের অন্তত এক দিন আগে বাতিল না করলে প্রতিশ্রুতিটি আরও %s মাসের জন্য স্বয়ংক্রিয়ভাবে নবায়ন হবে। আগে বাতিল করলেও বাকি পেমেন্টগুলো চার্জ করা হবে। App Store সেটিংসে পরিচালনা বা বাতিল করুন।"

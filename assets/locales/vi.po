@@ -2694,3 +2694,27 @@ msgstr "%s cho %s"
 
 msgid "offer_then"
 msgstr "%s, sau đó %s"
+
+msgid "free_months_applied_after_subscription"
+msgstr "Nếu bạn có gói đăng ký, các tháng miễn phí này sẽ được áp dụng khi gói đăng ký hết hạn."
+
+msgid "plan_yearly"
+msgstr "Hằng năm"
+
+msgid "plan_monthly"
+msgstr "Hằng tháng"
+
+msgid "plan_paid_up_front"
+msgstr "Thanh toán trước"
+
+msgid "plan_cancel_anytime"
+msgstr "Hủy bất cứ lúc nào"
+
+msgid "plan_commitment_months"
+msgstr "Cam kết %s tháng"
+
+msgid "commitment_total"
+msgstr "Tổng cộng %s"
+
+msgid "subscription_commitment_info"
+msgstr "Bạn cam kết thanh toán %s lần hằng tháng, mỗi lần %s (tổng cộng %s), tính vào Apple ID của bạn. Cam kết tự động gia hạn thêm %s tháng trừ khi được hủy ít nhất một ngày trước ngày gia hạn. Nếu bạn hủy sớm hơn, các khoản thanh toán còn lại vẫn bị tính phí. Quản lý hoặc hủy trong Cài đặt App Store."
