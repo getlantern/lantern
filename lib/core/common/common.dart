@@ -86,7 +86,8 @@ String generatePassword() {
   ).join();
 }
 
-String generatePaymentRedirectIdempotencyKey() {
+/// 128 random bits for a single redirect or idempotent request.
+String generateSecureNonce() {
   final random = Random.secure();
   return List.generate(
     16,

@@ -31,6 +31,7 @@ class _Service extends Fake implements LanternService {
   final statuses = StreamController<LanternStatus>.broadcast();
   final oauthRequests = <String>[];
   int settingsOpens = 0;
+  Completer<void>? loginGate;
 
   @override
   Stream<LanternStatus> watchVPNStatus() => statuses.stream;
@@ -43,11 +44,56 @@ class _Service extends Fake implements LanternService {
   @override
   Future<Either<Failure, String>> getOAuthLoginUrl(String provider) async {
     oauthRequests.add(provider);
+    await loginGate?.future;
     return Left(Failure(error: 'offline', localizedErrorMessage: 'offline'));
   }
 }
 
 void main() {
+  group('desktop OAuth callback', () {
+    final login = Uri.https('example.com', '/users/oauth2/google', {
+      'deviceId': 'device+one',
+      'returnTo': 'lantern://auth?flow=signin',
+    }).toString();
+    String nonce(String request) {
+      final query = Uri.parse(request).queryParameters;
+      expect(query['deviceId'], 'device+one');
+      final callback = Uri.parse(query['returnTo']!);
+      expect(callback.queryParameters['flow'], 'signin');
+      return callback.queryParameters['app_state']!;
+    }
+
+    test('accepts a matching login or device-limit response', () async {
+      for (final payload in [
+        {'token': 'success'},
+        {'token': 'limit', 'result': 'false', 'device[id]': 'Laptop'},
+      ]) {
+        final result = await openDesktopOAuth(
+          login,
+          (request) async => {...payload, 'app_state': nonce(request)},
+        );
+        expect(result, payload);
+      }
+    });
+
+    test('drops tokens from a missing or stale callback state', () async {
+      late String previous;
+      final closed = await openDesktopOAuth(login, (request) async {
+        previous = nonce(request);
+        return null;
+      });
+      expect(closed, isNull);
+      for (final state in [null, previous]) {
+        final result = await openDesktopOAuth(login, (request) async {
+          expect(nonce(request), isNot(previous));
+          return {'token': 'wrong', 'app_state': state};
+        });
+        expect(result?['result'], 'false');
+        expect(result, isNot(contains('token')));
+      }
+    });
+  });
+
   Future<_Service> openSignIn(WidgetTester tester) async {
     final service = _Service();
     addTearDown(service.statuses.close);
@@ -115,6 +161,28 @@ void main() {
     final service = await openSignIn(tester);
     await tester.tap(find.text('continue_without_vpn'.i18n));
     await tester.pumpAndSettle();
+    expect(service.oauthRequests, ['google']);
+  });
+
+  testWidgets('desktop sign-in blocks another attempt until it finishes', (
+    tester,
+  ) async {
+    PlatformUtils.debugIsDesktop = true;
+    addTearDown(() => PlatformUtils.debugIsDesktop = null);
+    final service = await openSignIn(tester);
+    final gate = service.loginGate = Completer<void>();
+    await tester.tap(find.text('continue_without_vpn'.i18n));
+    // The loading overlay animates until the login request resolves.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    final button = find.descendant(
+      of: find.byType(OAuthLogin),
+      matching: find.byType(SecondaryButton),
+    );
+    expect(tester.widget<SecondaryButton>(button).enabled, isFalse);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(tester.widget<SecondaryButton>(button).enabled, isTrue);
     expect(service.oauthRequests, ['google']);
   });
 

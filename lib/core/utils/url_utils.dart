@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:desktop_webview_window/desktop_webview_window.dart';
@@ -165,6 +166,59 @@ class UrlUtils {
     }
   }
 
+  /// Linux launches a separate window. Its launch future only acknowledges
+  /// the request, so wait for the redirect or the window closing.
+  @visibleForTesting
+  static Future<T?> openLinuxWebview<T>(
+    Webview window,
+    String url, {
+    bool allowLocalhost = false,
+  }) async {
+    final done = Completer<T?>();
+    bool handleUrl(String? url, {bool loaded = false}) {
+      // Block fallback navigations until the native window has closed.
+      if (done.isCompleted) return false;
+      if (url == null) return true;
+      final uri = Uri.tryParse(url);
+      if (uri == null) return true;
+      final result = webViewCompletionResult(
+        uri,
+        allowLocalhost: loaded && allowLocalhost,
+      );
+      if (result is! T || result == null) return true;
+      done.complete(result);
+      return false;
+    }
+
+    // History and fragment changes can skip the navigation request. The
+    // plugin also clears isLoading on close, without finishing the page.
+    void onNavigation() {
+      final state = window.navigationState.value;
+      if (window.nativeWindowHandle == 0 || state.isLoading) return;
+      handleUrl(state.url, loaded: true);
+    }
+
+    unawaited(
+      window.onClose.then((_) {
+        if (!done.isCompleted) done.complete(null);
+      }),
+    );
+    window.navigationState.addListener(onNavigation);
+    try {
+      await window.setOnUrlRequestCallback(handleUrl);
+      if (!done.isCompleted) await window.launch(url);
+      return await done.future;
+    } finally {
+      window.navigationState.removeListener(onNavigation);
+      // The plugin ignores close requests for windows already closed by the user.
+      unawaited(
+        window.close().catchError((Object e, StackTrace st) {
+          appLogger.warning('Could not close the Linux webview', e, st);
+        }),
+      );
+    }
+  }
+
   /// Opens [url] in the in-app webview and returns its result, or null when
   /// the user closes it. A webview that fails to open also returns null,
   /// unless [throwOnError] is set, in which case the error is rethrown.
@@ -174,42 +228,45 @@ class UrlUtils {
     Function(T)? onWebviewResult,
     AppWebViewObserver? observer,
     bool throwOnError = false,
+    bool allowLocalhost = false,
   }) async {
     try {
       final normalizedUrl = normalizeWebviewUrl(url);
       if (!isSupportedWebviewUrl(normalizedUrl)) {
-        appLogger.error("Invalid webview URL: $url");
-        if (throwOnError) throw ArgumentError.value(url, 'url');
+        appLogger.error("Invalid webview URL");
+        if (throwOnError) throw ArgumentError('Invalid webview URL');
         return null;
       }
 
+      final T? result;
       switch (Platform.operatingSystem) {
         case 'android':
         case 'ios':
         case 'macos':
         case 'windows':
-          final result = await appRouter.push<T>(
+          result = await appRouter.push<T>(
             AppWebview(
               title: title ?? '',
               url: normalizedUrl,
               observer: observer,
+              allowLocalhost: allowLocalhost,
             ),
           );
-          if (result != null) {
-            onWebviewResult?.call(result);
-          }
-          return result;
 
         case 'linux':
-          final webview = await WebviewWindow.create();
-          await webview.launch(normalizedUrl);
-          return null;
+          result = await openLinuxWebview<T>(
+            await WebviewWindow.create(),
+            normalizedUrl,
+            allowLocalhost: allowLocalhost,
+          );
 
         default:
           throw UnsupportedError(
             'Platform ${Platform.operatingSystem} is not supported',
           );
       }
+      if (result != null) onWebviewResult?.call(result);
+      return result;
     } catch (e, st) {
       appLogger.error("Failed to open webview", e, st);
       if (throwOnError) rethrow;

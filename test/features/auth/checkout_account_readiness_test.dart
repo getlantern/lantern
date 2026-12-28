@@ -13,6 +13,7 @@ import 'package:lantern/core/telemetry/telemetry.dart';
 import 'package:lantern/features/auth/choose_payment_method.dart';
 import 'package:lantern/features/home/provider/home_notifier.dart';
 import 'package:lantern/features/plans/checkout_funnel.dart';
+import 'package:lantern/features/plans/provider/payment_notifier.dart';
 import 'package:lantern/features/plans/provider/plans_notifier.dart';
 import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
 import 'package:lantern/lantern/lantern_service.dart';
@@ -88,21 +89,12 @@ class _Checkout extends ChoosePaymentMethod {
 
 void main() {
   test('web checkout reports only an observed outcome', () {
-    CheckoutEvent? outcome({
-      bool paid = false,
-      bool redirect = false,
-      bool observed = true,
-    }) => checkoutConfirmationEvent(
-      confirmed: paid,
-      unconfirmedClose: !redirect,
-      observesWindowClose: observed,
-    );
+    CheckoutEvent outcome({bool paid = false, bool redirect = false}) =>
+        checkoutConfirmationEvent(confirmed: paid, unconfirmedClose: !redirect);
 
     expect(outcome(paid: true), CheckoutEvent.completed);
-    expect(outcome(paid: true, observed: false), CheckoutEvent.completed);
     expect(outcome(redirect: true), CheckoutEvent.confirmationTimedOut);
     expect(outcome(), CheckoutEvent.paymentCancelled);
-    expect(outcome(observed: false), isNull);
   });
 
   // Create each completer inside testWidgets so pump() can flush its callbacks.
@@ -146,6 +138,19 @@ void main() {
     inFlight.dispose();
   });
 
+  test('a late window close cannot clear a newer payment session', () {
+    final session = container.read(paymentSessionProvider.notifier);
+    final first = Object();
+    final next = Object();
+    session.markRedirectInitiated(owner: first);
+    session.clearRedirect();
+    session.markRedirectInitiated(owner: next);
+    session.clearRedirect(owner: first);
+    expect(container.read(paymentSessionProvider), isTrue);
+    session.clearRedirect(owner: next);
+    expect(container.read(paymentSessionProvider), isFalse);
+  });
+
   Widget harness() => UncontrolledProviderScope(
     container: container,
     child: ScreenUtilInit(
@@ -167,6 +172,29 @@ void main() {
       ),
     ),
   );
+
+  testWidgets('returning to checkout cannot start a second payment', (
+    tester,
+  ) async {
+    account = Completer<UserResponseModel>();
+    await tester.pumpWidget(harness());
+    final session = container.read(paymentSessionProvider.notifier);
+    session.markRedirectInitiated(owner: Object());
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(harness());
+    expect(container.read(paymentSessionProvider), isTrue);
+    await checkout.onSubscribe(
+      Android.fromJson({
+        'method': 'alipay',
+        'provider': {'name': 'shepherd'},
+      }),
+      screenRef,
+      screenContext,
+      inFlight,
+    );
+    expect(events.sent, isEmpty);
+    expect(inFlight.value, isFalse);
+  });
 
   for (final waitingForUrl in [false, true]) {
     final stage = waitingForUrl ? 'redirect URL' : 'account';
@@ -239,7 +267,7 @@ void main() {
           provider: result == true ? 'stripe' : 'shepherd',
         ),
         expirationBefore: 100,
-        observesWindowClose: result != true,
+        isWebview: result != true,
       );
       await tester.pumpWidget(const SizedBox());
       visit.closed();
@@ -261,7 +289,6 @@ void main() {
     ('closed wallet', null, 'checkout.payment_cancelled'),
     ('offline wallet', null, 'checkout.confirmation_timed_out'),
     ('offline after first poll', null, 'checkout.confirmation_timed_out'),
-    ('unobserved Linux window', null, null),
   ]) {
     testWidgets('confirmation continues after Plans closes ($name)', (
       tester,
@@ -275,7 +302,7 @@ void main() {
         screenRef,
         checkout: CheckoutPayment(visit, provider: 'shepherd'),
         expirationBefore: user.legacyUserData.expiration,
-        observesWindowClose: outcome != null,
+        isWebview: true,
       );
       events.offline = name == 'offline wallet';
       events.refreshedUser = user;
@@ -291,7 +318,7 @@ void main() {
       expect(events.sent, [
         ('checkout.opened', 'go_pro'),
         ('checkout.payment_started', 'go_pro'),
-        if (outcome != null) (outcome, 'go_pro'),
+        (outcome, 'go_pro'),
       ]);
     });
   }
@@ -316,6 +343,7 @@ void main() {
           screenRef,
           checkout: CheckoutPayment(visit, provider: 'shepherd'),
           expirationBefore: 100,
+          isWebview: true,
         );
         events.refreshedUser = user;
         final done = onResult(null);
@@ -327,6 +355,7 @@ void main() {
           ('checkout.opened', 'go_pro'),
           ('checkout.payment_started', 'go_pro'),
           ('checkout.payment_started', 'go_pro'),
+          ('checkout.confirmation_timed_out', 'go_pro'),
         ]);
       },
     );

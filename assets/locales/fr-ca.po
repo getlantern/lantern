@@ -2516,3 +2516,27 @@ msgstr "%s, puis %s"
 
 msgid "offer_price_every"
 msgstr "%s tous les %s"
+
+msgid "free_months_applied_after_subscription"
+msgstr "Si vous avez un abonnement, ces mois gratuits seront appliqués à son expiration."
+
+msgid "plan_yearly"
+msgstr "Annuel"
+
+msgid "plan_monthly"
+msgstr "Mensuel"
+
+msgid "plan_paid_up_front"
+msgstr "Payé d’avance"
+
+msgid "plan_cancel_anytime"
+msgstr "Annulable en tout temps"
+
+msgid "plan_commitment_months"
+msgstr "Engagement de %s mois"
+
+msgid "commitment_total"
+msgstr "%s au total"
+
+msgid "subscription_commitment_info"
+msgstr "Vous vous engagez à %s paiements mensuels de %s (%s au total), facturés à votre identifiant Apple. L’engagement se renouvelle automatiquement pour %s mois supplémentaires, sauf annulation au moins un jour avant la date de renouvellement. En cas d’annulation anticipée, les paiements restants sont tout de même facturés. Gérez ou annulez dans les réglages de l’App Store."

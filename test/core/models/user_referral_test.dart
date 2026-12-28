@@ -59,5 +59,29 @@ void main() {
       expect(user.referralBonusDays, 90);
       expect(user.referralBonusMonths, 3);
     });
+
+    test('counts server bonus days when there are no referrals', () {
+      final user = UserDataModel.fromJson({
+        'bonusDays': '30',
+        'bonusMonths': '1',
+      });
+
+      expect(user.referralBonusMonths, 0);
+      expect(user.earnedBonusMonths, 1);
+    });
+
+    test('floors server bonus days to whole months', () {
+      expect(const UserDataModel(bonusDays: '59').earnedBonusMonths, 1);
+      expect(const UserDataModel(bonusDays: '29').earnedBonusMonths, 0);
+    });
+
+    test('falls back to referrals when bonus days are missing or bad', () {
+      const referrals = [ReferralModel(converted: true, bonusDaysEarned: 60)];
+
+      for (final bonusDays in ['', 'abc', '-30', '0']) {
+        final user = UserDataModel(bonusDays: bonusDays, referrals: referrals);
+        expect(user.earnedBonusMonths, 2, reason: 'bonusDays "$bonusDays"');
+      }
+    });
   });
 }
