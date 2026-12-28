@@ -74,7 +74,7 @@ const (
 	EventTypeAccountNotAuthorized EventType = "account-not-authorized"
 )
 
-// One rejection can be a server blip, so the sign-out needs this many in one startup.
+// A single rejection can be transient.
 const notAuthorizedBeforeSignOut = 2
 
 // Backoff between startup user-data fetch retries; the first attempt is
@@ -414,32 +414,34 @@ func (lc *LanternCore) notifyFlutter(event EventType, message string) {
 // retrying with backoff, and notifies Flutter so the UI picks up changes
 // (e.g. a purchase credited while the app was closed).
 func (lc *LanternCore) fetchUserDataIfNeeded() {
-	raw := lc.settings()[settings.UserIDKey]
+	initial := lc.settings()
+	raw := initial[settings.UserIDKey]
 	userID := userIDAsInt64(raw)
 	if userID == 0 {
 		slog.Debug("Skipping startup user-data fetch: no user ID set", "raw", raw)
 		return
 	}
+	token, _ := initial[settings.TokenKey].(string)
 	lc.fetchUserDataAtStartup(userID, func() error {
 		_, err := lc.client.FetchUserData(lc.ctx)
 		return err
-	}, lc.signOutRejectedAccount)
+	}, func() bool {
+		return lc.signOutRejectedAccount(userID, token)
+	})
 }
 
-// signOutRejectedAccount signs out, on this device, an account with an email and reports whether it did.
-func (lc *LanternCore) signOutRejectedAccount() bool {
-	// Without an email there is nothing to sign in to again, so that account is left alone.
-	if email, _ := lc.settings()[settings.EmailKey].(string); email == "" {
+func (lc *LanternCore) signOutRejectedAccount(userID int64, token string) bool {
+	current := lc.settings()
+	email, _ := current[settings.EmailKey].(string)
+	if email == "" || token == "" || current[settings.TokenKey] != token ||
+		userIDAsInt64(current[settings.UserIDKey]) != userID {
 		return false
 	}
 	_, err := lc.client.SignOutRejectedAccount(lc.ctx)
-	if err == nil {
-		return true
+	if err != nil && !errors.Is(err, account.ErrAccountNotRejected) {
+		slog.Warn("Rejected account sign-out failed", "error", err)
 	}
-	slog.Warn("Rejected account sign-out failed", "error", err)
-	// The account is already cleared when only the new anonymous account request failed.
-	s, err := lc.client.Settings(lc.ctx)
-	return err == nil && userIDAsInt64(s[settings.UserIDKey]) == 0
+	return err == nil
 }
 
 // fetchUserDataAtStartup retries fetch with backoff and signs out an account whose token the server keeps rejecting.
@@ -462,6 +464,8 @@ func (lc *LanternCore) fetchUserDataAtStartup(userID int64, fetch func() error, 
 				lc.notifyFlutter(EventTypeAccountNotAuthorized, "")
 				return
 			}
+		} else {
+			notAuthorized = 0
 		}
 		if i == attempts-1 {
 			slog.Error("Startup user-data fetch failed; giving up", "error", err, "attempts", attempts)
