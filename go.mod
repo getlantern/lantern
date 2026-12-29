@@ -81,7 +81,7 @@ require (
 	github.com/getlantern/common v1.2.1-0.20261228164451-02f8eecc5557
 	github.com/getlantern/lantern-box v0.0.288
 	github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9
-	github.com/getlantern/radiance v0.0.0-20261228192551-c0d5751102e3
+	github.com/getlantern/radiance v0.0.0-20261229191140-bad89a2d950f
 	github.com/sagernet/gvisor v0.0.0-20250325023245-7a9c0f5725fb
 	github.com/sagernet/sing-box v1.14.2
 	github.com/sagernet/sing-tun v0.9.6-0.20260924001923-ddaa4ca25e3b
