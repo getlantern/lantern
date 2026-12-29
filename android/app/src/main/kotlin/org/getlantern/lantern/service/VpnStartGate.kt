@@ -1,5 +1,6 @@
 package org.getlantern.lantern.service
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -25,6 +26,10 @@ internal class VpnStartGate(
     private var activeStart: Job? = null
     private var pendingStops = 0
     private var stopGeneration = 0L
+    // A native restart callback can arrive after Stop has already left the gate.
+    private var stopped = false
+
+    class Stopped : CancellationException("VPN stopped")
 
     /** Why [run] declined a start. Decided atomically with the gate state. */
     enum class Rejection {
@@ -59,7 +64,7 @@ internal class VpnStartGate(
             synchronized(stateLock) {
                 onRequest()
                 // A restart queued before Stop must not reconnect after teardown.
-                if (pendingStops != 0 || generation != stopGeneration) {
+                if (pendingStops != 0 || generation != stopGeneration || (waitForIdle && stopped)) {
                     return@coroutineScope reject(Rejection.STOPPING, onRejected)
                 }
                 if (!waitForIdle) {
@@ -81,6 +86,9 @@ internal class VpnStartGate(
         }
     }
 
+    /** Suspends while a start or stop owns the gate. */
+    suspend fun awaitIdle() = operationMutex.withLock { }
+
     private fun reject(rejection: Rejection, onRejected: (Rejection) -> Unit): Boolean {
         onRejected(rejection)
         return false
@@ -93,7 +101,8 @@ internal class VpnStartGate(
         synchronized(stateLock) {
             pendingStops++
             stopGeneration++
-            activeStart?.cancel()
+            stopped = true
+            activeStart?.cancel(Stopped())
         }
         try {
             onStopping()
@@ -123,6 +132,8 @@ internal class VpnStartGate(
                 // JNI is not cancellable. Keep its caller alive until it returns
                 // so success, failure, and Stop all finish through the same path.
                 withContext(dispatcher) { connect() }
+                // Only a successful connection after Stop can admit restarts again.
+                publish { stopped = false }
             } finally {
                 deadline.cancel()
             }

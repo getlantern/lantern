@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.ActivityTestRule
 import androidx.test.runner.AndroidJUnit4
 import lantern.io.mobile.Mobile
+import org.getlantern.lantern.handler.SplitTunnelEdits
 import org.getlantern.lantern.service.LanternVpnService
 import org.junit.After
 import org.junit.Assume.assumeTrue
@@ -23,6 +24,7 @@ class SplitTunnelCaptureTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val probePackage = instrumentation.context.packageName
+    private val edits = SplitTunnelEdits { LanternVpnService.onSplitTunnelChanged() }
     private var selected = false
     private var smartRouting = false
 
@@ -62,7 +64,7 @@ class SplitTunnelCaptureTest {
         }
     }
 
-    // Every app enters the tunnel, so the exit IP shows whether the rules sent it direct or through a proxy.
+    // App bypass keeps the probe outside the VPN. Website bypass still uses the VPN network.
     @Test(timeout = 300_000)
     fun appAndWebsiteRouting() {
         directIP = probe("direct IP before connecting") { _, vpn -> !vpn }
@@ -70,30 +72,39 @@ class SplitTunnelCaptureTest {
         Mobile.setSplitTunnelingEnabled(true)
         context.startService(Intent(context, LanternVpnService::class.java).setAction(LanternVpnService.ACTION_START_VPN))
         await("VPN connected") { Mobile.isVPNConnected() }
-        assertDirect()
+        assertOutsideVpn()
 
-        Mobile.switchSplitTunnelPolicy("include")
+        edits.write { Mobile.switchSplitTunnelPolicy("include") }
         assertProxied() // nothing selected yet
-        Mobile.addSplitTunnelItem("packageName", probePackage)
+        edits.write { Mobile.addSplitTunnelItem("packageName", "org.getlantern.split.smoke.missing") }
+        assertOutsideVpn()
+        edits.write { Mobile.addSplitTunnelItem("packageName", probePackage) }
         assertProxied()
-        Mobile.clearSplitTunnelApps()
-        Mobile.addSplitTunnelItem("packageName", "org.getlantern.split.smoke.missing")
-        assertDirect()
+        edits.write { Mobile.removeSplitTunnelItem("packageName", probePackage) }
+        assertOutsideVpn()
 
-        Mobile.addSplitTunnelItem("domainSuffix", "api.ipify.org")
+        edits.write { Mobile.addSplitTunnelItem("domainSuffix", "api.ipify.org") }
         assertProxied()
-        Mobile.addSplitTunnelItem("domainSuffix", "example.com")
-        Mobile.removeSplitTunnelItem("domainSuffix", "example.com")
+        edits.write { Mobile.addSplitTunnelItem("domainSuffix", "example.com") }
         assertProxied()
-        Mobile.removeSplitTunnelItem("domainSuffix", "api.ipify.org")
-        assertDirect()
 
-        Mobile.switchSplitTunnelPolicy("exclude")
-        assertDirect() // the bypass list is back
-        Mobile.clearSplitTunnelApps()
-        assertProxied()
-        Mobile.addSplitTunnelItem("domainSuffix", "api.ipify.org")
-        assertDirect()
+        // A website bypass exits through Lantern's protected socket, which can have a
+        // different public IP from an app outside the VPN. Measure it with only example.com included.
+        edits.write { Mobile.removeSplitTunnelItem("domainSuffix", "api.ipify.org") }
+        val websiteDirectIP = probe("unselected website routed directly", confirm = true) { ip, vpn ->
+            vpn && ip !in proxyIPs
+        }
+        edits.write { Mobile.removeSplitTunnelItem("domainSuffix", "example.com") }
+        assertOutsideVpn()
+
+        edits.write { Mobile.switchSplitTunnelPolicy("exclude") }
+        assertOutsideVpn() // the bypass list is back
+        edits.write { Mobile.clearSplitTunnelApps() }
+        assertProxied(websiteDirectIP)
+        edits.write { Mobile.addSplitTunnelItem("domainSuffix", "api.ipify.org") }
+        probe("website bypass") { ip, vpn -> vpn && ip == websiteDirectIP }
+        edits.write { Mobile.removeSplitTunnelItem("domainSuffix", "api.ipify.org") }
+        assertProxied(websiteDirectIP)
     }
 
     // Each mode keeps its own lists, so this empties both and ends in bypass.
@@ -108,23 +119,42 @@ class SplitTunnelCaptureTest {
     private fun clearSelections() {
         Mobile.clearSplitTunnelApps()
         Mobile.removeSplitTunnelItem("domainSuffix", "api.ipify.org")
+        Mobile.removeSplitTunnelItem("domainSuffix", "example.com")
     }
 
     private lateinit var directIP: String
+    private val proxyIPs = mutableSetOf<String>()
 
-    private fun assertDirect() = probe("direct exit $directIP") { ip, vpn -> vpn && ip == directIP }
+    // A brief gap during reconnect must not count as a successful app bypass.
+    private fun assertOutsideVpn() = probe("app outside VPN", confirm = true) { ip, vpn ->
+        !vpn && ip == directIP
+    }
 
-    private fun assertProxied() = probe("proxy exit") { ip, vpn -> vpn && ip != directIP }
+    private fun assertProxied(websiteDirectIP: String? = null) = probe("proxy exit") { ip, vpn ->
+        vpn && ip != directIP && ip != websiteDirectIP
+    }.also { proxyIPs.add(it) }
 
     // Retries until the probe agrees; a probe error during a VPN transition is not a result.
-    private fun probe(description: String, expected: (ip: String, vpn: Boolean) -> Boolean): String {
+    private fun probe(
+        description: String,
+        confirm: Boolean = false,
+        expected: (ip: String, vpn: Boolean) -> Boolean,
+    ): String {
+        var previousMatch: String? = null
         var result = emptyMap<String, Any?>()
         var exit = ""
         await(description, { "last probe: $result" }) {
+            // A bypass needs two matching exits with the VPN up throughout both requests.
+            val connected = !confirm || Mobile.isVPNConnected()
             result = probePublicIp(context, probePackage)
             exit = result[PublicIpProbeService.IP] as? String ?: ""
-            result[PublicIpProbeService.ERROR] == null && Patterns.IP_ADDRESS.matcher(exit).matches() &&
-                expected(exit, result[PublicIpProbeService.VPN] == true)
+            val matches = connected && result[PublicIpProbeService.ERROR] == null &&
+                Patterns.IP_ADDRESS.matcher(exit).matches() &&
+                expected(exit, result[PublicIpProbeService.VPN] == true) &&
+                (!confirm || Mobile.isVPNConnected())
+            val accepted = matches && (!confirm || previousMatch == exit)
+            previousMatch = if (matches) exit else null
+            accepted
         }
         return exit
     }

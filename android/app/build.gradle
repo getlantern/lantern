@@ -11,6 +11,15 @@ def hasReleaseKeystore =
         hasRelProp('KEYSTORE_PWD') &&
         hasRelProp('KEY_ALIAS') &&
         hasRelProp('KEY_PWD')
+// Google Play only accepts bundles signed with the upload key. Direct-download
+// APKs keep the release key, which installed apps require of an update.
+def hasPlayUploadKeystore =
+        hasRelProp('PLAY_UPLOAD_KEYSTORE_FILE') &&
+        hasRelProp('PLAY_UPLOAD_KEYSTORE_PWD') &&
+        hasRelProp('PLAY_UPLOAD_KEY_ALIAS') &&
+        hasRelProp('PLAY_UPLOAD_KEY_PWD')
+def signWithPlayUploadKey =
+        project.findProperty("lantern.playUpload") == "true" && hasPlayUploadKeystore
 
 // Keep native, Flutter and packaging targets identical, including direct Gradle builds.
 def abiConfig = new Properties()
@@ -440,6 +449,14 @@ android {
                 keyPassword project.property('KEY_PWD')
             }
         }
+        if (hasPlayUploadKeystore) {
+            playUpload {
+                storeFile file(project.property('PLAY_UPLOAD_KEYSTORE_FILE'))
+                storePassword project.property('PLAY_UPLOAD_KEYSTORE_PWD')
+                keyAlias project.property('PLAY_UPLOAD_KEY_ALIAS')
+                keyPassword project.property('PLAY_UPLOAD_KEY_PWD')
+            }
+        }
     }
 
     buildTypes {
@@ -455,7 +472,9 @@ android {
         release {
             minifyEnabled true
             shrinkResources true
-            if (hasReleaseKeystore) {
+            if (signWithPlayUploadKey) {
+                signingConfig signingConfigs.playUpload
+            } else if (hasReleaseKeystore) {
                 signingConfig signingConfigs.release
             } else {
                 signingConfig signingConfigs.debug

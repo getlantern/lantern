@@ -18,10 +18,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 /**
- * Reports its public IP and whether its traffic uses a VPN. It runs in the test
- * APK's own process, which Lantern's VPN covers; Lantern's process is excluded.
- * Java, not Kotlin: the test APK doesn't bundle the Kotlin runtime, which only
- * the app's process provides.
+ * Reports the test APK's public IP and VPN status. Its separate UID lets the
+ * test change whether the VPN captures this app independently of Lantern.
+ * This service uses Java because the test APK doesn't bundle the Kotlin runtime.
  */
 public final class PublicIpProbeService extends Service {
     public static final String UID = "uid";

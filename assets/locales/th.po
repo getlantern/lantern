@@ -2663,3 +2663,27 @@ msgstr "%s สำหรับ %s"
 
 msgid "offer_then"
 msgstr "%s จากนั้น %s"
+
+msgid "free_months_applied_after_subscription"
+msgstr "หากคุณมีการสมัครสมาชิกอยู่ เดือนฟรีเหล่านี้จะถูกใช้เมื่อการสมัครสมาชิกหมดอายุ"
+
+msgid "plan_yearly"
+msgstr "รายปี"
+
+msgid "plan_monthly"
+msgstr "รายเดือน"
+
+msgid "plan_paid_up_front"
+msgstr "ชำระล่วงหน้า"
+
+msgid "plan_cancel_anytime"
+msgstr "ยกเลิกได้ทุกเมื่อ"
+
+msgid "plan_commitment_months"
+msgstr "สัญญา %s เดือน"
+
+msgid "commitment_total"
+msgstr "รวม %s"
+
+msgid "subscription_commitment_info"
+msgstr "คุณตกลงชำระรายเดือน %s งวด งวดละ %s (รวม %s) โดยเรียกเก็บจาก Apple ID ของคุณ สัญญาจะต่ออายุอัตโนมัติอีก %s เดือน เว้นแต่จะยกเลิกอย่างน้อยหนึ่งวันก่อนวันต่ออายุ หากยกเลิกก่อนกำหนด ยอดที่เหลือจะยังคงถูกเรียกเก็บ จัดการหรือยกเลิกได้ในการตั้งค่า App Store"

@@ -36,7 +36,7 @@ Future<void> checkAndShowReferralReward(
   // yet added a full month stay unseen and accumulate toward the next dialog.
   final newMonths = newDays ~/ 30;
   if (newMonths == 0) return;
-  final totalMonths = max(newMonths, user.legacyUserData.referralBonusMonths);
+  final totalMonths = max(newMonths, user.legacyUserData.earnedBonusMonths);
 
   if (!context.mounted) return;
   _rewardDialogVisible = true;

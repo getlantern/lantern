@@ -2706,3 +2706,27 @@ msgstr "%s por %s"
 
 msgid "offer_then"
 msgstr "%s, depois %s"
+
+msgid "free_months_applied_after_subscription"
+msgstr "Se você tiver uma assinatura, estes meses grátis serão aplicados quando ela expirar."
+
+msgid "plan_yearly"
+msgstr "Anual"
+
+msgid "plan_monthly"
+msgstr "Mensal"
+
+msgid "plan_paid_up_front"
+msgstr "Pago antecipadamente"
+
+msgid "plan_cancel_anytime"
+msgstr "Cancele quando quiser"
+
+msgid "plan_commitment_months"
+msgstr "Compromisso de %s meses"
+
+msgid "commitment_total"
+msgstr "%s no total"
+
+msgid "subscription_commitment_info"
+msgstr "Você se compromete com %s pagamentos mensais de %s (%s no total), cobrados no seu Apple ID. O compromisso é renovado automaticamente por mais %s meses, a menos que seja cancelado pelo menos um dia antes da data de renovação. Se você cancelar antes, os pagamentos restantes ainda serão cobrados. Gerencie ou cancele nos Ajustes da App Store."

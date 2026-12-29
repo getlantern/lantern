@@ -30,4 +30,11 @@ class AppFiltersTest {
         assertTrue(AppFilters.shouldSkip("com.android.settings", ownPkg))
         assertTrue(AppFilters.shouldSkip("com.miui.home", ownPkg))
     }
+
+    @Test
+    fun showsAndroidAuto() {
+        val auto = "com.google.android.projection.gearhead"
+        assertFalse(AppFilters.shouldSkip(auto, ownPkg))
+        assertTrue(auto in AppFilters.NO_LAUNCHER_INCLUDE)
+    }
 }

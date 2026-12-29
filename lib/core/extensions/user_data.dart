@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:lantern/core/models/user.dart';
 
 extension UserDataProX on UserDataModel {
@@ -21,4 +23,9 @@ extension UserDataProX on UserDataModel {
 
   /// Bonus months earned from referrals (30 days == 1 month).
   int get referralBonusMonths => referralBonusDays ~/ 30;
+
+  /// Bonus months from the server's bonusDays total, which also counts the
+  /// month earned as the invited friend. `referrals` only lists invitees.
+  int get earnedBonusMonths =>
+      max(int.tryParse(bonusDays.trim()) ?? 0, referralBonusDays) ~/ 30;
 }

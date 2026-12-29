@@ -65,6 +65,7 @@ internal class AppDataHandler(
     companion object {
         private const val TAG = "AppDataHandler"
         private const val MAX_BATCH = 50
+        private const val ICON_BATCH = 20
         private const val CACHE_DIR = "app_icons"
     }
 
@@ -120,6 +121,7 @@ internal class AppDataHandler(
                     val lastUpdate = runCatching { pm.getPackageInfoCompat(pkg).lastUpdateTime }.getOrDefault(0L)
                     AppData(pkg, label, lastUpdate, appPath = "", isBrowser = pkg in browsers)
                 }
+                    .plus(AppFilters.NO_LAUNCHER_INCLUDE.mapNotNull { buildIfInstalled(pm, it) })
                     .distinctBy { it.packageName }
                     .sortedBy { it.label.lowercase(Locale.getDefault()) }
 
@@ -140,22 +142,25 @@ internal class AppDataHandler(
 
                 // Assemble missing icons; emit iconReady for each whenever they land
                 val dispatcher = Dispatchers.IO.limitedParallelism(4)
-                coroutineScope {
-                    missing.forEach { wire ->
-                        launch(dispatcher) {
-                            IconCache.getOrCreate(appCtx,
-                             wire.packageName, 
-                             wire.lastUpdateTime, 
-                            sizePx,
-                            dpi,
-                            )?.let { path ->
-                                trySend(mapOf(
-                                    "type" to "iconReady",
-                                    "items" to listOf(wire.copy(iconPath = path).toMap()),
-                                    "removed" to emptyList<String>()
-                                ))
-                            }
+                // One event per batch; an event per icon rebuilds the whole list each time.
+                missing.chunked(ICON_BATCH).forEach { chunk ->
+                    val ready = chunk.map { wire ->
+                        async(dispatcher) {
+                            IconCache.getOrCreate(
+                                appCtx,
+                                wire.packageName,
+                                wire.lastUpdateTime,
+                                sizePx,
+                                dpi,
+                            )?.let { path -> wire.copy(iconPath = path).toMap() }
                         }
+                    }.awaitAll().filterNotNull()
+                    if (ready.isNotEmpty()) {
+                        trySend(mapOf(
+                            "type" to "iconReady",
+                            "items" to ready,
+                            "removed" to emptyList<String>()
+                        ))
                     }
                 }
             } catch (e: Exception) {
@@ -224,10 +229,14 @@ internal class AppDataHandler(
 
     private fun buildIfLaunchable(pm: PackageManager, pkg: String): AppData? {
         if (AppFilters.shouldSkip(pkg, appCtx.packageName)) return null
-        val launchIntent = pm.getLaunchIntentForPackage(pkg) ?: return null
-        val label = runCatching {
-            pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-        }.getOrDefault(pkg)
+        if (pkg in AppFilters.NO_LAUNCHER_INCLUDE) return buildIfInstalled(pm, pkg)
+        pm.getLaunchIntentForPackage(pkg) ?: return null
+        return buildIfInstalled(pm, pkg)
+    }
+
+    private fun buildIfInstalled(pm: PackageManager, pkg: String): AppData? {
+        val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull() ?: return null
+        val label = runCatching { pm.getApplicationLabel(info).toString() }.getOrDefault(pkg)
         val lastUpdate = runCatching { pm.getPackageInfoCompat(pkg).lastUpdateTime }.getOrDefault(0L)
         return AppData(pkg, label, lastUpdate, appPath = "", isBrowser = pkg in browserPackages(pm))
     }

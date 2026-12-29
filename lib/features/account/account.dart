@@ -264,7 +264,7 @@ class Account extends HookConsumerWidget {
     if (extendedExpiration != null) {
       lines.add('pro_access_until'.i18n.fill([extendedExpiration]));
     }
-    final months = user.legacyUserData.referralBonusMonths;
+    final months = user.legacyUserData.earnedBonusMonths;
     if (months > 0) {
       lines.add(
         months == 1
@@ -363,6 +363,7 @@ class Account extends HookConsumerWidget {
       final result = await ref
           .read(lanternServiceProvider)
           .stripeBillingPortal();
+      if (!buildContext.mounted) return;
       result.fold(
         (failure) {
           buildContext.hideLoadingDialog();
@@ -373,7 +374,8 @@ class Account extends HookConsumerWidget {
           buildContext.hideLoadingDialog();
           UrlUtils.openWebview(
             stripeUrl,
-            onWebviewResult: (p0) {
+            onWebviewResult: (_) {
+              if (!buildContext.mounted) return;
               checkSubscriptionAfterStripe(ref, buildContext);
             },
           );

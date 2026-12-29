@@ -699,7 +699,10 @@ class LanternPlatformService implements LanternCoreService {
       await for (final ev in nativeStream) {
         if (ev is! Map) continue;
         final e = AppDataEvent.fromMap(ev);
-        await _refreshEnabledAppsSnapshot();
+        // Icon updates don't change which apps are selected.
+        if (e.type != AppDataEventType.iconReady) {
+          await _refreshEnabledAppsSnapshot();
+        }
         final enabled = enabledAppsSnapshot;
         _applyAppDataEvent(
           type: e.type,
