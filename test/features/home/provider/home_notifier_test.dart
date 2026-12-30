@@ -221,6 +221,42 @@ void main() {
     expect(shown?.legacyUserData.isPro, isFalse);
   });
 
+  for (final read in ['startup', 'reload', 'refresh']) {
+    test('a sign-in wins over an older $read response', () async {
+      final service = _FakeLanternService()..ready.complete();
+      final container = ProviderContainer(
+        overrides: [
+          lanternServiceProvider.overrideWithValue(service),
+          appSettingProvider.overrideWith(_Settings.new),
+          dataCapInfoProvider.overrideWith(_DataCap.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      if (read != 'startup') await container.read(homeProvider.future);
+
+      final started = Completer<void>();
+      final response = Completer<Either<Failure, UserResponseModel>>();
+      service.readUser = () {
+        started.complete();
+        return response.future;
+      };
+      final home = container.read(homeProvider.notifier);
+      final pending = switch (read) {
+        'startup' => container.read(homeProvider.future),
+        'reload' => home.reloadUserData(afterLogout: true),
+        _ => home.refreshUser(),
+      };
+      await started.future;
+      home.updateUserData(_user);
+      response.complete(right(UserResponseModel.fromJson({})));
+      await pending;
+      await container.pump();
+
+      expect(container.read(homeProvider).value, same(_user));
+      expect(container.read(appSettingProvider).userLoggedIn, isTrue);
+    });
+  }
+
   test('reload ignores a result after the provider is disposed', () async {
     final service = _FakeLanternService();
     final container = ProviderContainer(

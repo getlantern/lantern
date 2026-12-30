@@ -19,13 +19,19 @@ class HomeNotifier extends _$HomeNotifier {
   // before new user data arrives.
   bool _isPro = false;
 
+  // An explicit account change supersedes reads started before it.
+  int _accountRevision = 0;
+  int get accountRevision => _accountRevision;
+
   @override
   Future<UserResponseModel> build() async {
+    final revision = _accountRevision;
     /// Check if user data is stored locally
     /// If yes, load it first to avoid delay in UI
     final service = ref.read(lanternServiceProvider);
     await service.waitForRadiance();
     final result = await service.getUserData();
+    if (revision != _accountRevision) return state.requireValue;
     return result.fold(
       (failure) {
         appLogger.error('Error getting user data: ${failure.error}');
@@ -42,7 +48,9 @@ class HomeNotifier extends _$HomeNotifier {
 
   /// Fetches the latest user data from the server
   Future<void> fetchUserData() async {
+    final revision = _accountRevision;
     final result = await ref.read(lanternServiceProvider).fetchUserData();
+    if (!ref.mounted || revision != _accountRevision) return;
     result.fold(
       (failure) {
         appLogger.error('Error fetching user data: ${failure.error}');
@@ -77,14 +85,15 @@ class HomeNotifier extends _$HomeNotifier {
 
   /// Re-reads cached user data from Go without a loading state. Reports whether it loaded.
   Future<bool> reloadUserData({bool afterLogout = false}) async {
+    final revision = _accountRevision;
     // Let a pending build() finish first so its older read cannot overwrite
     // the fresher data.
     try {
       await future;
     } catch (_) {}
-    if (!ref.mounted) return false;
+    if (!ref.mounted || revision != _accountRevision) return false;
     final result = await ref.read(lanternServiceProvider).getUserData();
-    if (!ref.mounted) return false;
+    if (!ref.mounted || revision != _accountRevision) return false;
     return result.fold(
       (failure) {
         appLogger.error('Error reloading user data: ${failure.error}');
@@ -104,9 +113,11 @@ class HomeNotifier extends _$HomeNotifier {
 
   /// Force refresh from Go
   Future<void> refreshUser() async {
+    final revision = _accountRevision;
     state = const AsyncValue.loading();
 
     final result = await ref.read(lanternServiceProvider).getUserData();
+    if (!ref.mounted || revision != _accountRevision) return;
     result.fold(
       (failure) {
         appLogger.error('Error refreshing user data: ${failure.error}');
@@ -128,6 +139,7 @@ class HomeNotifier extends _$HomeNotifier {
   /// Updates the user data in state and local storage.
   /// notifies UI about changes.
   void updateUserData(UserResponseModel userData) {
+    _accountRevision++;
     _applyUserData(userData);
   }
 
