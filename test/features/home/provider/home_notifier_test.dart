@@ -282,6 +282,45 @@ void main() {
         });
       }
     }
+
+    for (final (name, stale, reread) in [
+      (
+        'a stale anonymous answer',
+        anonymous,
+        right<Failure, UserResponseModel>(newer),
+      ),
+      ('a stale answer, then a failed read', anonymous, failed),
+      ('failed reads', failed, failed),
+    ]) {
+      test('startup survives $name', () async {
+        final service = _FakeLanternService()..ready.complete();
+        final container = ProviderContainer(
+          overrides: [
+            lanternServiceProvider.overrideWithValue(service),
+            appSettingProvider.overrideWith(_Settings.new),
+            dataCapInfoProvider.overrideWith(_DataCap.new),
+          ],
+        );
+        addTearDown(container.dispose);
+        final readStarted = Completer<void>();
+        final response = Completer<Either<Failure, UserResponseModel>>();
+        service.readUser = () {
+          readStarted.complete();
+          return response.future;
+        };
+        final home = container.read(homeProvider.notifier);
+        await readStarted.future;
+        home.updateUserData(newer);
+        service.readUser = () async => reread;
+        response.complete(stale);
+        await pumpEventQueue();
+
+        final shown = container.read(homeProvider);
+        expect(shown.hasError, false);
+        expect(shown.value, newer);
+        expect(container.read(appSettingProvider).userLoggedIn, true);
+      });
+    }
   });
 
   test('reload ignores a result after the provider is disposed', () async {

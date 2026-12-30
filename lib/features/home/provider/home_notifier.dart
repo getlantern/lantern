@@ -27,12 +27,14 @@ class HomeNotifier extends _$HomeNotifier {
   Future<UserResponseModel> build() async {
     /// Check if user data is stored locally
     /// If yes, load it first to avoid delay in UI
-    final service = ref.read(lanternServiceProvider);
-    await service.waitForRadiance();
-    final result = await service.getUserData();
+    final updates = _accountUpdates;
+    await ref.read(lanternServiceProvider).waitForRadiance();
+    final result = await _readCachedUser();
     return result.fold(
       (failure) {
         appLogger.error('Error getting user data: ${failure.error}');
+        final current = state.value;
+        if (updates != _accountUpdates && current != null) return current;
         throw Exception('Failed to get user data');
       },
       (userData) {
