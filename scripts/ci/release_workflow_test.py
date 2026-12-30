@@ -125,7 +125,7 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
                 )
                 if version.returncode == 0:
                     return candidate
-        self.skipTest("this step requires Bash 4 or newer")
+        raise unittest.SkipTest("this step requires Bash 4 or newer")
 
     def run_metadata(self, tag: str, existing_tags: tuple[str, ...] = ()) -> tuple[subprocess.CompletedProcess, dict[str, str]]:
         shell = self.modern_bash()
