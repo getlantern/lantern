@@ -457,6 +457,51 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
                         self.assertIn(versioned, result.stdout)
                         self.assertEqual(result.stdout.count(latest), 0 if is_test_run == "true" else 1)
 
+    def test_candidate_gate_requires_android_update_signatures(self) -> None:
+        self.assertIn("sign-android-updates", self.jobs["nightly-gate"]["needs"])
+        script = self.jobs["nightly-gate"]["steps"][0]["run"]
+        results = ("METADATA", "PREFLIGHT", "MACOS", "WINDOWS", "LINUX", "ANDROID", "IOS")
+        for build_type, platforms, signing, passes in (
+            ("production", "all", "success", True),
+            ("production", "all", "failure", False),
+            ("beta", "linux,android", "skipped", False),
+            ("beta", "linux", "skipped", True),
+            ("nightly", "all", "skipped", True),
+        ):
+            with self.subTest(build_type=build_type, platforms=platforms, signing=signing):
+                result = subprocess.run(
+                    ["bash", "-c", script],
+                    env={
+                        "PATH": os.environ["PATH"],
+                        "GITHUB_STEP_SUMMARY": str(self.work / "summary"),
+                        "BUILD_TYPE": build_type,
+                        "PLATFORMS": platforms,
+                        "ANDROID_SIGNING_RESULT": signing,
+                        **{f"{name}_RESULT": "success" for name in results},
+                    },
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode == 0, passes, result.stdout + result.stderr)
+
+    def test_only_the_protected_job_reads_the_android_update_key(self) -> None:
+        workflows = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+        readers = [
+            (path.name, line.strip())
+            for path in sorted(workflows.glob("*.yml"))
+            for line in path.read_text().splitlines()
+            if "secrets.ANDROID_UPDATE_SIGNING_KEY" in line
+        ]
+        self.assertEqual([name for name, _ in readers], ["release.yml"])
+        job = self.jobs["sign-android-updates"]
+        self.assertEqual(job["environment"], "android-update-signing")
+        self.assertIn("secrets.ANDROID_UPDATE_SIGNING_KEY", str(job["steps"]))
+        # Metadata generation must look for the signatures where this job puts them.
+        uploaded = next(step["with"]["name"] for step in job["steps"] if "upload-artifact" in step.get("uses", ""))
+        downloads = [step["with"] for step in self.jobs["publish-update-metadata"]["steps"]
+                     if "download-artifact" in step.get("uses", "")]
+        self.assertIn({"name": uploaded, "path": "update-signatures"}, downloads)
+
     def test_successful_branch_nightlies_can_upload_and_notify(self) -> None:
         def eligible(job_name: str, is_test_run: str, *, cancelled: bool = False,
                      failed_job: str | None = None) -> bool:

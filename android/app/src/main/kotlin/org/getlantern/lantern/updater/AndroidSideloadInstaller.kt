@@ -40,7 +40,8 @@ object AndroidSideloadInstaller {
     private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
     private const val DOWNLOAD_TIMEOUT_MS = 30_000
 
-    // CI publishes this next to every APK (scripts/ci/generate_update_metadata.py).
+    // CI publishes this next to beta and production APKs
+    // (scripts/ci/generate_update_metadata.py).
     private const val METADATA_SUFFIX = ".update.json"
     private const val METADATA_MAX_BYTES = 64 * 1024
 
@@ -214,17 +215,10 @@ object AndroidSideloadInstaller {
         packageManager: PackageManager,
         apkFile: File,
     ): String {
-        @Suppress("DEPRECATION")
-        val signatureFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            // Android 9 and 10 only read an archive's certificates for GET_SIGNATURES.
-            PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
-        } else {
-            PackageManager.GET_SIGNATURES
-        }
         val info = archivePackageInfo(
             packageManager,
             apkFile,
-            signatureFlags,
+            SideloadUpdateTrust.archiveCertificateFlags(Build.VERSION.SDK_INT),
         ) ?: throw IllegalStateException("Unable to read APK signing metadata")
 
         val signatures: Array<Signature>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

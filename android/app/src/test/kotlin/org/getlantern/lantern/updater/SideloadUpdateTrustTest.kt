@@ -1,5 +1,6 @@
 package org.getlantern.lantern.updater
 
+import android.content.pm.PackageManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Before
@@ -40,6 +41,16 @@ class SideloadUpdateTrustTest {
 
     private fun assertRejected(message: String, block: () -> Unit) {
         assertEquals(message, assertThrows(IllegalArgumentException::class.java) { block() }.message)
+    }
+
+    @Suppress("DEPRECATION")
+    @Test
+    fun asksForCertificatesInAWayEveryAndroidVersionAnswers() {
+        val both = PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+        assertEquals(PackageManager.GET_SIGNATURES, SideloadUpdateTrust.archiveCertificateFlags(27))
+        for (sdk in listOf(28, 29, 30, 37)) {
+            assertEquals(both, SideloadUpdateTrust.archiveCertificateFlags(sdk))
+        }
     }
 
     @Test

@@ -1,5 +1,7 @@
 package org.getlantern.lantern.updater
 
+import android.content.pm.PackageManager
+import android.os.Build
 import java.io.File
 import java.security.GeneralSecurityException
 import java.security.KeyFactory
@@ -16,6 +18,16 @@ internal object SideloadUpdateTrust {
 
     fun normalizeHex(value: String): String =
         value.trim().replace(":", "").replace(" ", "").lowercase(Locale.US)
+
+    /** Flags that make getPackageArchiveInfo return an APK's certificates. */
+    @Suppress("DEPRECATION")
+    fun archiveCertificateFlags(sdk: Int): Int =
+        if (sdk >= Build.VERSION_CODES.P) {
+            // Android 9 and 10 only read an archive's certificates for GET_SIGNATURES.
+            PackageManager.GET_SIGNING_CERTIFICATES or PackageManager.GET_SIGNATURES
+        } else {
+            PackageManager.GET_SIGNATURES
+        }
 
     /** The signer must be one of [trusted], a comma-separated list of SHA-256 digests. */
     fun requireTrustedCertificate(actual: String, trusted: String) {

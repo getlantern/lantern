@@ -3,17 +3,40 @@
 #
 #   sign_android_update.sh sign <output-dir> <apk>...   (PEM key in ANDROID_UPDATE_SIGNING_KEY)
 #   sign_android_update.sh keygen <new-private-key.pem>
+#   sign_android_update.sh check-keys
 #
 # "sign" writes <output-dir>/<apk>.update-signature: base64 of an ECDSA P-256
 # signature over the whole APK. It refuses a key the app doesn't pin in
-# android/sideload-update.properties, since installed apps would reject the update.
+# android/sideload-update.properties, since installed apps would reject the update,
+# and any malformed key there, since one breaks verification in the app.
 set -euo pipefail
 
 properties="${SIDELOAD_UPDATE_PROPERTIES:-$(dirname "$0")/../../android/sideload-update.properties}"
 
 public_key() { openssl pkey -in "$1" -pubout -outform DER | openssl base64 -A; }
 
+pinned_keys() { sed -n 's/^update\.public-keys=//p' "$properties" | tr -d '[:space:]'; }
+
+check_keys() {
+  local keys key canonical
+  IFS=, read -ra keys <<<"$(pinned_keys)"
+  [[ ${#keys[@]} -gt 0 ]] || { echo "::error::no update.public-keys in $properties" >&2; return 1; }
+  for key in "${keys[@]}"; do
+    # Re-encoding catches stray characters that openssl skips and Android rejects.
+    canonical="$(printf '%s' "$key" | openssl base64 -d -A 2>/dev/null |
+      openssl pkey -pubin -inform DER -pubout -outform DER 2>/dev/null | openssl base64 -A)" || canonical=""
+    # Every P-256 public key starts with this X.509 header.
+    if [[ "$canonical" != "$key" || "$key" != MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE* ]]; then
+      echo "::error::not a base64 P-256 public key in $(basename "$properties"): $key" >&2
+      return 1
+    fi
+  done
+}
+
 case "${1:-}" in
+check-keys)
+  check_keys
+  ;;
 keygen)
   key="$2"
   [[ ! -e "$key" ]] || { echo "$key already exists" >&2; exit 1; }
@@ -29,12 +52,12 @@ sign)
     echo "::error::ANDROID_UPDATE_SIGNING_KEY is not set" >&2
     exit 1
   fi
+  check_keys
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' EXIT
   (umask 077 && printf '%s\n' "$ANDROID_UPDATE_SIGNING_KEY" >"$work/key.pem")
   key="$(public_key "$work/key.pem")"
-  pinned="$(sed -n 's/^update\.public-keys=//p' "$properties" | tr -d '[:space:]')"
-  if [[ -z "$key" || ",$pinned," != *",$key,"* ]]; then
+  if [[ -z "$key" || ",$(pinned_keys)," != *",$key,"* ]]; then
     echo "::error::ANDROID_UPDATE_SIGNING_KEY does not match a key in $(basename "$properties")" >&2
     exit 1
   fi
@@ -48,7 +71,7 @@ sign)
   done
   ;;
 *)
-  echo "usage: $0 sign <output-dir> <apk>... | keygen <new-private-key.pem>" >&2
+  echo "usage: $0 sign <output-dir> <apk>... | keygen <new-private-key.pem> | check-keys" >&2
   exit 2
   ;;
 esac

@@ -40,8 +40,6 @@ on:
         required: true
       PLAY_UPLOAD_KEY_PWD:
         required: true
-      ANDROID_UPDATE_SIGNING_KEY:
-        required: true
       STEALTH_GARBLE_SEED:
         required: false
       SOAR_ZONE:
@@ -194,14 +192,6 @@ jobs:
           bash scripts/ci/verify_android_signing.sh apk "${INSTALLER_PATH}.apk"
           bash scripts/ci/verify_android_signing.sh apk "${INSTALLER_PATH}-armv7.apk"
 
-      - name: Sign APKs for the in-app updater
-        env:
-          ANDROID_UPDATE_SIGNING_KEY: ${{ secrets.ANDROID_UPDATE_SIGNING_KEY }}
-          INSTALLER_PATH: ${{ inputs.installer_base_name }}${{ inputs.build_type != 'production' && format('-{0}', inputs.build_type) || '' }}
-        run: |
-          bash scripts/ci/sign_android_update.sh sign "$RUNNER_TEMP/update-signatures" \
-            "${INSTALLER_PATH}.apk" "${INSTALLER_PATH}-armv7.apk"
-
       - name: Verify APK version names
         env:
           INSTALLER_PATH: ${{ inputs.installer_base_name }}${{ inputs.build_type != 'production' && format('-{0}', inputs.build_type) || '' }}
@@ -225,14 +215,6 @@ jobs:
           path: |
             ${{ inputs.installer_base_name }}${{ inputs.build_type != 'production' && format('-{0}', inputs.build_type) || '' }}.apk
             ${{ inputs.installer_base_name }}${{ inputs.build_type != 'production' && format('-{0}', inputs.build_type) || '' }}-armv7.apk
-          if-no-files-found: error
-          retention-days: 2
-
-      - name: Upload APK update signatures
-        uses: actions/upload-artifact@v4
-        with:
-          name: lantern-installer-apk-signature
-          path: ${{ runner.temp }}/update-signatures/*.update-signature
           if-no-files-found: error
           retention-days: 2
 
