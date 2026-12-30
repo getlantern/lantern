@@ -33,7 +33,7 @@ final class HomeNotifierProvider
   HomeNotifier create() => HomeNotifier();
 }
 
-String _$homeNotifierHash() => r'9fe55772eff3672df7c7516ea64e434d931748d9';
+String _$homeNotifierHash() => r'fc3678fc61e8d53bb8458cc14c1b7667b84625fc';
 
 abstract class _$HomeNotifier extends $AsyncNotifier<UserResponseModel> {
   FutureOr<UserResponseModel> build();

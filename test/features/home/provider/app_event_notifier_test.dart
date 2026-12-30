@@ -1,18 +1,24 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:fpdart/fpdart.dart' show Either, Right;
+import 'package:fpdart/fpdart.dart' show Either, Right, left, right;
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/models/app_event.dart';
+import 'package:lantern/core/models/app_setting.dart';
+import 'package:lantern/core/models/datacap_info.dart';
 import 'package:lantern/core/models/server_location.dart';
+import 'package:lantern/core/models/user.dart';
 import 'package:lantern/core/services/injection_container.dart';
 import 'package:lantern/core/services/local_storage_service.dart';
 import 'package:lantern/core/utils/country_code.dart';
 import 'package:lantern/features/helpers/models/helpers_view.dart';
 import 'package:lantern/features/helpers/provider/helpers_notifier.dart';
 import 'package:lantern/features/home/provider/app_event_notifier.dart';
+import 'package:lantern/features/home/provider/app_setting_notifier.dart';
 import 'package:lantern/features/home/provider/country_code_notifier.dart';
+import 'package:lantern/features/home/provider/data_cap_info_provider.dart';
+import 'package:lantern/features/home/provider/home_notifier.dart';
 import 'package:lantern/features/vpn/provider/server_location_notifier.dart';
 import 'package:lantern/features/vpn/provider/vpn_notifier.dart';
 import 'package:lantern/lantern/lantern_service.dart';
@@ -34,6 +40,79 @@ class _Helpers extends HelpersNotifier {
   HelpersState build() => initial;
   @override
   Future<void> liveChanged() async => liveChanges++;
+}
+
+class _Home extends HomeNotifier {
+  int cleared = 0;
+  int reloads = 0;
+  int refreshes = 0;
+  bool reloadOk = true;
+  bool signedIn = false;
+  final calls = <String>[];
+  @override
+  Future<UserResponseModel> build() async => const UserResponseModel(
+    legacyID: 123,
+    legacyToken: 'token',
+    emailConfirmed: true,
+    success: true,
+  );
+  @override
+  void clearLogoutData() {
+    cleared++;
+    calls.add('clear');
+  }
+
+  @override
+  Future<bool> reloadUserData({bool afterLogout = false}) async {
+    // Stands in for the startup read the real reload waits for.
+    await Future<void>.delayed(Duration.zero);
+    reloads++;
+    calls.add('reload');
+    if (signedIn) {
+      state = const AsyncData(
+        UserResponseModel(
+          legacyID: 456,
+          legacyToken: 'new',
+          emailConfirmed: true,
+          success: true,
+          legacyUserData: UserDataModel(email: 'new@example.com'),
+        ),
+      );
+    }
+    return reloadOk;
+  }
+
+  @override
+  void dropAccount() => calls.add('drop');
+
+  @override
+  Future<void> refreshUser() async {
+    refreshes++;
+    calls.add('refresh');
+    if (!reloadOk) throw StateError('refresh failed');
+  }
+}
+
+class _AccountService extends _Service {
+  _AccountService(this.user);
+  Either<Failure, UserResponseModel> user;
+  @override
+  Future<void> waitForRadiance() async {}
+  @override
+  Future<Either<Failure, UserResponseModel>> getUserData() async => user;
+}
+
+class _LoggedIn extends AppSettingNotifier {
+  @override
+  AppSetting build() => const AppSetting(userLoggedIn: true);
+  @override
+  Future<void> update(AppSetting updated) async => state = updated;
+}
+
+class _DataCap extends DataCapInfoNotifier {
+  @override
+  Future<DataCapUsageResponse> build() async =>
+      DataCapUsageResponse(enabled: false);
 }
 
 class _Location extends ServerLocationNotifier {
@@ -127,17 +206,14 @@ void main() {
       expect(location.syncs, 1);
     });
 
-    test(
-      'a friend the view does not know gets the generic helper name',
-      () async {
-        await start(const []);
-        await send('{"tag":"$tag","fallback":"auto"}');
-        expect(shown, [
-          "Can't reach ${'helper_unnamed'.i18n} right now. Switched to Smart Location.",
-        ]);
-        expect(location.syncs, 1);
-      },
-    );
+    test('a friend the view does not know gets the generic helper name', () async {
+      await start(const []);
+      await send('{"tag":"$tag","fallback":"auto"}');
+      expect(shown, [
+        "Can't reach ${'helper_unnamed'.i18n} right now. Switched to Smart Location.",
+      ]);
+      expect(location.syncs, 1);
+    });
 
     test('selection-changed reads the selection, once per event, and '
         'shows nothing', () async {
@@ -205,6 +281,152 @@ void main() {
     service.events.add(AppEvent(eventType: 'helper-live', message: '{}'));
     await Future<void>.delayed(Duration.zero);
     expect(helpers.liveChanges, 2);
+  });
+
+  group('account-not-authorized', () {
+    late _Home home;
+
+    Future<int> prompts({
+      required bool canShow,
+      bool reloadOk = true,
+      bool signedIn = false,
+    }) async {
+      final service = _Service();
+      var told = 0;
+      final original = AppEventNotifier.showSignedOut;
+      addTearDown(() => AppEventNotifier.showSignedOut = original);
+      AppEventNotifier.showSignedOut = () {
+        told++;
+        home.calls.add('tell');
+        return canShow;
+      };
+      final c = ProviderContainer(
+        overrides: [
+          lanternServiceProvider.overrideWithValue(service),
+          helpersProvider.overrideWith(_Helpers.new),
+          serverLocationProvider.overrideWith(_Location.new),
+          homeProvider.overrideWith(_Home.new),
+        ],
+      );
+      home = c.read(homeProvider.notifier) as _Home;
+      home.reloadOk = reloadOk;
+      home.signedIn = signedIn;
+      addTearDown(() async {
+        c.dispose();
+        await service.events.close();
+      });
+      await c.read(appEventProvider.future);
+      await _settle();
+      for (var i = 0; i < 2; i++) {
+        service.events.add(
+          AppEvent(eventType: 'account-not-authorized', message: ''),
+        );
+        await Future<void>.delayed(Duration.zero);
+      }
+      await _settle();
+      return told;
+    }
+
+    test('drops the cached account and tells the user once', () async {
+      expect(await prompts(canShow: true), 1);
+      expect(home.cleared, 2);
+      expect(home.reloads, 2);
+      expect(home.refreshes, 0);
+      // Clearing first would let the pending startup read log the account back in,
+      // and telling first would let a sign-in from the dialog be undone.
+      expect(home.calls.take(3), ['reload', 'clear', 'tell']);
+    });
+
+    test('a delayed event keeps a newer sign-in', () async {
+      expect(await prompts(canShow: true, signedIn: true), 0);
+      expect(home.cleared, 0);
+      expect(home.refreshes, 0);
+    });
+
+    for (final signedIn in [true, false]) {
+      test(
+        'a delayed event with failed reads '
+        '${signedIn ? 'keeps a newer sign-in' : 'drops the old account'}',
+        () async {
+          const old = UserResponseModel(
+            legacyID: 123,
+            legacyToken: 'old',
+            emailConfirmed: true,
+            success: true,
+            legacyUserData: UserDataModel(email: 'user@example.com'),
+          );
+          // The likely sign-in is back into the same account.
+          const newer = UserResponseModel(
+            legacyID: 123,
+            legacyToken: 'new',
+            emailConfirmed: true,
+            success: true,
+            legacyUserData: UserDataModel(email: 'user@example.com'),
+          );
+          final service = _AccountService(right(old));
+          var told = 0;
+          final original = AppEventNotifier.showSignedOut;
+          addTearDown(() => AppEventNotifier.showSignedOut = original);
+          AppEventNotifier.showSignedOut = () {
+            told++;
+            return true;
+          };
+          final c = ProviderContainer(
+            overrides: [
+              lanternServiceProvider.overrideWithValue(service),
+              helpersProvider.overrideWith(_Helpers.new),
+              serverLocationProvider.overrideWith(_Location.new),
+              appSettingProvider.overrideWith(_LoggedIn.new),
+              dataCapInfoProvider.overrideWith(_DataCap.new),
+            ],
+          );
+          addTearDown(() async {
+            c.dispose();
+            await service.events.close();
+          });
+          await c.read(homeProvider.future);
+          await c.read(appEventProvider.future);
+          await _settle();
+          if (signedIn) c.read(homeProvider.notifier).updateUserData(newer);
+          service.user = left(
+            Failure(error: 'read failed', localizedErrorMessage: ''),
+          );
+          service.events.add(
+            AppEvent(eventType: 'account-not-authorized', message: ''),
+          );
+          await pumpEventQueue();
+
+          expect(told, signedIn ? 0 : 1);
+          expect(c.read(appSettingProvider).userLoggedIn, signedIn);
+          expect(
+            c.read(homeProvider).value?.legacyToken,
+            signedIn ? 'new' : isNot('old'),
+          );
+        },
+      );
+    }
+
+    test(
+      'a failed reload and retry still clear the rejected profile',
+      () async {
+        expect(await prompts(canShow: true, reloadOk: false), 1);
+        expect(home.cleared, 2);
+        expect(home.refreshes, 2);
+        // A failed refresh keeps the value it started with, so the drop comes first.
+        expect(home.calls.take(5), [
+          'reload',
+          'drop',
+          'refresh',
+          'clear',
+          'tell',
+        ]);
+      },
+    );
+
+    test('tells the user again when the dialog could not be shown', () async {
+      expect(await prompts(canShow: false), 2);
+      expect(home.cleared, 2);
+    });
   });
 
   test('a late listener, which missed the country-code event, reads the '

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:lantern/core/extensions/user_data.dart';
 import 'package:lantern/core/models/app_setting.dart';
 import 'package:lantern/core/models/datacap_info.dart';
 import 'package:lantern/core/models/user.dart';
@@ -136,6 +137,191 @@ void main() {
       expect(container.read(homeProvider).value?.legacyID, 0);
     },
   );
+
+  group('startup login state', () {
+    Future<bool> loggedInAfterStartup(UserResponseModel user) async {
+      final service = _FakeLanternService()..ready.complete();
+      service.readUser = () async => right(user);
+      final container = ProviderContainer(
+        overrides: [
+          lanternServiceProvider.overrideWithValue(service),
+          appSettingProvider.overrideWith(_Settings.new),
+          dataCapInfoProvider.overrideWith(_DataCap.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(homeProvider.future);
+      return container.read(appSettingProvider).userLoggedIn;
+    }
+
+    test('an anonymous account clears a stale login', () async {
+      expect(await loggedInAfterStartup(UserResponseModel.fromJson({})), false);
+    });
+
+    test('a free account with an email stays logged in', () async {
+      const user = UserResponseModel(
+        legacyID: 1,
+        legacyToken: 'token',
+        emailConfirmed: true,
+        success: true,
+        legacyUserData: UserDataModel(email: 'user@example.com'),
+      );
+      expect(await loggedInAfterStartup(user), true);
+    });
+
+    test('a Pro account stays logged in', () async {
+      expect(await loggedInAfterStartup(_user), true);
+    });
+  });
+
+  test('reload reports a failed read and keeps the current account', () async {
+    final service = _FakeLanternService()..ready.complete();
+    final container = ProviderContainer(
+      overrides: [
+        lanternServiceProvider.overrideWithValue(service),
+        appSettingProvider.overrideWithValue(
+          const AppSetting(userLoggedIn: true),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(homeProvider.future);
+    final home = container.read(homeProvider.notifier);
+    expect(await home.reloadUserData(), true);
+
+    service.readUser = () async =>
+        left(Failure(error: 'read failed', localizedErrorMessage: ''));
+    expect(await home.reloadUserData(), false);
+    expect(container.read(homeProvider).value, _user);
+  });
+
+  test('a dropped account is not kept by a failed refresh', () async {
+    final service = _FakeLanternService()..ready.complete();
+    final container = ProviderContainer(
+      overrides: [
+        lanternServiceProvider.overrideWithValue(service),
+        appSettingProvider.overrideWith(_Settings.new),
+        dataCapInfoProvider.overrideWith(_DataCap.new),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(homeProvider.future);
+    final home = container.read(homeProvider.notifier);
+    service.readUser = () async =>
+        left(Failure(error: 'read failed', localizedErrorMessage: ''));
+
+    // A failed refresh alone keeps the old value.
+    await home.refreshUser();
+    expect(container.read(homeProvider).value, _user);
+
+    home.dropAccount();
+    await home.refreshUser();
+    final shown = container.read(homeProvider).value;
+    expect(shown?.legacyID, 0);
+    expect(shown?.legacyUserData.isPro, isFalse);
+  });
+
+  group('a sign-in while a read is pending', () {
+    const newer = UserResponseModel(
+      legacyID: 2,
+      legacyToken: 'new',
+      emailConfirmed: true,
+      success: true,
+      legacyUserData: UserDataModel(email: 'new@example.com'),
+    );
+    final failed = left<Failure, UserResponseModel>(
+      Failure(error: 'read failed', localizedErrorMessage: ''),
+    );
+    final anonymous = right<Failure, UserResponseModel>(
+      UserResponseModel.fromJson({}),
+    );
+
+    for (final (name, stale, reread) in [
+      (
+        'a stale anonymous answer',
+        anonymous,
+        right<Failure, UserResponseModel>(newer),
+      ),
+      ('a stale answer, then a failed read', anonymous, failed),
+      ('failed reads', failed, failed),
+    ]) {
+      for (final refresh in [false, true]) {
+        test('${refresh ? 'refresh' : 'reload'} survives $name', () async {
+          final service = _FakeLanternService()..ready.complete();
+          final container = ProviderContainer(
+            overrides: [
+              lanternServiceProvider.overrideWithValue(service),
+              appSettingProvider.overrideWith(_Settings.new),
+              dataCapInfoProvider.overrideWith(_DataCap.new),
+            ],
+          );
+          addTearDown(container.dispose);
+          await container.read(homeProvider.future);
+          final home = container.read(homeProvider.notifier);
+
+          final readStarted = Completer<void>();
+          final response = Completer<Either<Failure, UserResponseModel>>();
+          service.readUser = () {
+            readStarted.complete();
+            return response.future;
+          };
+          final Future<Object?> pending = refresh
+              ? home.refreshUser().then((_) => null)
+              : home.reloadUserData();
+          await readStarted.future;
+          home.updateUserData(newer);
+          service.readUser = () async => reread;
+          response.complete(stale);
+          final result = await pending;
+
+          if (!refresh) expect(result, true);
+          final shown = container.read(homeProvider);
+          expect(shown.hasError, false);
+          expect(shown.value, newer);
+          expect(home.hasIdentifiedAccount, true);
+        });
+      }
+    }
+
+    for (final (name, stale, reread) in [
+      (
+        'a stale anonymous answer',
+        anonymous,
+        right<Failure, UserResponseModel>(newer),
+      ),
+      ('a stale answer, then a failed read', anonymous, failed),
+      ('failed reads', failed, failed),
+    ]) {
+      test('startup survives $name', () async {
+        final service = _FakeLanternService()..ready.complete();
+        final container = ProviderContainer(
+          overrides: [
+            lanternServiceProvider.overrideWithValue(service),
+            appSettingProvider.overrideWith(_Settings.new),
+            dataCapInfoProvider.overrideWith(_DataCap.new),
+          ],
+        );
+        addTearDown(container.dispose);
+        final readStarted = Completer<void>();
+        final response = Completer<Either<Failure, UserResponseModel>>();
+        service.readUser = () {
+          readStarted.complete();
+          return response.future;
+        };
+        final home = container.read(homeProvider.notifier);
+        await readStarted.future;
+        home.updateUserData(newer);
+        service.readUser = () async => reread;
+        response.complete(stale);
+        await pumpEventQueue();
+
+        final shown = container.read(homeProvider);
+        expect(shown.hasError, false);
+        expect(shown.value, newer);
+        expect(container.read(appSettingProvider).userLoggedIn, true);
+      });
+    }
+  });
 
   test('reload ignores a result after the provider is disposed', () async {
     final service = _FakeLanternService();

@@ -290,6 +290,8 @@ github.com/getlantern/publicip v0.0.0-20261216215038-ffeaaedebe5e h1:WTux0OsP8bi
 github.com/getlantern/publicip v0.0.0-20261216215038-ffeaaedebe5e/go.mod h1:NpfXdK4ldEKkjQ4P1R+DBF4ua5VFOlxmgHROTnYrApg=
 github.com/getlantern/radiance v0.0.0-20261229191140-bad89a2d950f h1:JlPE1vv0BsU33GARdU4YMvFcJlYfoeqDauMjLZTWGPE=
 github.com/getlantern/radiance v0.0.0-20261229191140-bad89a2d950f/go.mod h1:ZGFbDGcX13wYR8Us5G7aCp7t8YNpMVfE6Ee+X4VoFPI=
+github.com/getlantern/radiance v0.0.0-20261230131111-7c7c116dcef3 h1:tGjJrVhgV/VabxGiP0is0AabDAeoWyc9PoMda9QGbSQ=
+github.com/getlantern/radiance v0.0.0-20261230131111-7c7c116dcef3/go.mod h1:ZGFbDGcX13wYR8Us5G7aCp7t8YNpMVfE6Ee+X4VoFPI=
 github.com/getlantern/samizdat v0.0.3-0.20261205185717-24ab243eb2d0 h1:IOeskcllZ3xMJiegEL9IWhfaGOFBtEc00JssXZjZjgY=
 github.com/getlantern/samizdat v0.0.3-0.20261205185717-24ab243eb2d0/go.mod h1:H5zW4RxReF/kINrgQoE1hsTJKZACCyUxXjLNz2Zw2sI=
 github.com/getlantern/semconv v0.0.0-20261103162524-c0c2ac0e0a3e h1:YuyL8jSRYD782QtcnRgkK1ZRXHQqgq+Ju1H1tSh6PWo=
