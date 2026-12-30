@@ -1161,6 +1161,11 @@ jobs:
             exit 0
           fi
 
+          mapfile -t apks < <(printf '%s\n' "${artifacts[@]}" | grep '\.apk$' || true)
+          if [[ "${#apks[@]}" -gt 0 ]]; then
+            bash scripts/ci/sign_android_update.sh verify update-signatures "${apks[@]}"
+          fi
+
           python3 scripts/ci/generate_update_metadata.py \
             --build-type "$BUILD_TYPE" \
             --version "$APPLICATION_VERSION" \

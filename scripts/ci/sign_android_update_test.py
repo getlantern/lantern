@@ -37,6 +37,12 @@ class SignAndroidUpdateTest(TestCase):
             text=True,
         )
 
+    def pin(self, keys: str) -> None:
+        self.properties.write_text(f"# comment\nsigning.certificates={'a' * 64}\n\nupdate.public-keys={keys}\n")
+
+    def verify(self) -> subprocess.CompletedProcess:
+        return self.run_script("verify", str(self.out), *map(str, self.apks))
+
     def keygen(self, name: str) -> tuple[str, str]:
         path = self.work / name
         result = self.run_script("keygen", str(path))
@@ -50,7 +56,7 @@ class SignAndroidUpdateTest(TestCase):
     def test_signs_with_any_pinned_key(self) -> None:
         first, first_public = self.keygen("first.pem")
         second, second_public = self.keygen("second.pem")
-        self.properties.write_text(f"update.public-keys={first_public},{second_public}\n")
+        self.pin(f"{first_public},{second_public}")
         for key, public in ((first, first_public), (second, second_public)):
             result = self.sign(key)
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -66,6 +72,39 @@ class SignAndroidUpdateTest(TestCase):
                     check=True, capture_output=True,
                 )
 
+    def test_verify_rejects_swapped_changed_and_unpinned_signatures(self) -> None:
+        key, public = self.keygen("key.pem")
+        _, other_public = self.keygen("other.pem")
+        self.pin(f"{other_public},{public}")
+        self.assertEqual(self.sign(key).returncode, 0)
+        result = self.verify()
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+        self.pin(other_public)
+        self.assertIn("does not match lantern-installer.apk", self.verify().stderr)
+        self.pin(public)
+        first, second = (self.out / f"{apk.name}.update-signature" for apk in self.apks)
+        original = first.read_text()
+        for bad in (second.read_text(), base64.b64encode(b"\x30\x06" + b"s" * 6).decode(), ""):
+            first.write_text(bad)
+            self.assertNotEqual(self.verify().returncode, 0)
+        first.unlink()
+        self.assertNotEqual(self.verify().returncode, 0)
+        first.write_text(original)
+        self.apks[1].write_bytes(b"changed")
+        self.assertIn("does not match lantern-installer-armv7.apk", self.verify().stderr)
+
+    def test_refuses_settings_gradle_would_read_differently(self) -> None:
+        _, public = self.keygen("key.pem")
+        self.pin(public)
+        self.assertEqual(self.run_script("check-keys").returncode, 0)
+        good = self.properties.read_text()
+        for extra in ("update.public-keys=\n", " update.public-keys=\n", "update.public-keys : x\n",
+                      f"signing.certificates={'b' * 64}\n", "update.public\\-keys=\n"):
+            with self.subTest(extra=extra):
+                self.properties.write_text(good + extra)
+                self.assertNotEqual(self.run_script("check-keys").returncode, 0)
+
     def test_committed_keys_are_usable(self) -> None:
         self.properties = PROPERTIES
         result = self.run_script("check-keys")
@@ -76,7 +115,7 @@ class SignAndroidUpdateTest(TestCase):
         for bad in ("not-base64", base64.b64encode(b"not a key").decode(), public[:-8], f"{public[:40]}!{public[40:]}"):
             for pinned in (f"{public},{bad}", f"{bad},{public}"):
                 with self.subTest(pinned=pinned):
-                    self.properties.write_text(f"update.public-keys={pinned}\n")
+                    self.pin(pinned)
                     result = self.sign(key)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn("not a base64 P-256 public key", result.stderr)
@@ -86,7 +125,7 @@ class SignAndroidUpdateTest(TestCase):
         key, _ = self.keygen("key.pem")
         _, other_public = self.keygen("other.pem")
         for pinned, error in (("", "no update.public-keys"), (other_public, "does not match a key")):
-            self.properties.write_text(f"update.public-keys={pinned}\n")
+            self.pin(pinned)
             result = self.sign(key)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(error, result.stderr)

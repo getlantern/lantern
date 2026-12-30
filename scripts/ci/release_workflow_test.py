@@ -19,6 +19,14 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def evaluate_condition(condition: str, values: dict[str, str], cancelled: bool = False) -> bool:
+    condition = re.sub(r"needs\.([\w.-]+)", lambda match: repr(values[match[1]]), condition)
+    condition = condition.replace("always()", "True").replace("cancelled()", str(cancelled))
+    condition = re.sub(r"!(?!=)", " not ", condition).replace("&&", " and ").replace("||", " or ")
+    scope = {"contains": lambda text, part: part in text}
+    return eval(" ".join(condition.split()), {"__builtins__": {}}, scope)
+
+
 class ReleaseWorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -498,9 +506,35 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
         self.assertIn("secrets.ANDROID_UPDATE_SIGNING_KEY", str(job["steps"]))
         # Metadata generation must look for the signatures where this job puts them.
         uploaded = next(step["with"]["name"] for step in job["steps"] if "upload-artifact" in step.get("uses", ""))
-        downloads = [step["with"] for step in self.jobs["publish-update-metadata"]["steps"]
-                     if "download-artifact" in step.get("uses", "")]
-        self.assertIn({"name": uploaded, "path": "update-signatures"}, downloads)
+        download = next(step for step in self.jobs["publish-update-metadata"]["steps"]
+                        if step.get("with", {}).get("name") == uploaded)
+        self.assertEqual(download["with"]["path"], "update-signatures")
+        for platform, wanted in (("all", True), ("linux,android", True), ("macos,windows", False)):
+            values = {"set-metadata.outputs.platform": platform}
+            self.assertEqual(evaluate_condition(download["if"], values), wanted)
+        publish = str(self.jobs["publish-update-metadata"]["steps"])
+        self.assertIn("sign_android_update.sh verify update-signatures", publish)
+
+        # It must sign the APKs that build-android.yml uploads.
+        apks = next(step["with"]["name"] for step in job["steps"] if "download-artifact" in step.get("uses", ""))
+        build = yaml.safe_load((workflows / "build-android.yml").read_text())["jobs"]
+        built = [step["with"]["name"] for item in build.values() for step in item["steps"]
+                 if "upload-artifact" in step.get("uses", "")]
+        self.assertIn(apks, built)
+
+    def test_android_updates_are_signed_only_for_published_channels(self) -> None:
+        condition = self.jobs["sign-android-updates"]["if"]
+        for build_type, build, cancelled, runs in (
+            ("production", "success", False, True),
+            ("beta", "success", False, True),
+            ("nightly", "success", False, False),
+            ("beta", "skipped", False, False),
+            ("beta", "failure", False, False),
+            ("beta", "success", True, False),
+        ):
+            with self.subTest(build_type=build_type, build=build, cancelled=cancelled):
+                values = {"set-metadata.outputs.build_type": build_type, "build-android.result": build}
+                self.assertEqual(evaluate_condition(condition, values, cancelled), runs)
 
     def test_successful_branch_nightlies_can_upload_and_notify(self) -> None:
         def eligible(job_name: str, is_test_run: str, *, cancelled: bool = False,
@@ -515,13 +549,7 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
             })
             if failed_job:
                 values[f"{failed_job}.result"] = "failure"
-            condition = re.sub(
-                r"needs\.([\w.-]+)", lambda match: repr(values[match[1]]),
-                self.jobs[job_name]["if"],
-            )
-            condition = condition.replace("always()", "True").replace("cancelled()", str(cancelled))
-            condition = re.sub(r"!(?!=)", " not ", condition).replace("&&", " and ").replace("||", " or ")
-            return eval(" ".join(condition.split()), {"__builtins__": {}}, {})
+            return evaluate_condition(self.jobs[job_name]["if"], values, cancelled)
 
         for is_test_run in ("false", "true"):
             for job in ("upload-s3", "upload-release-artifacts", "release-success-notify"):

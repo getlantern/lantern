@@ -68,7 +68,7 @@ def updater_signature(path: Path, signature_dir: Path) -> str:
 
 
 def android_update_signature(path: Path, signature_dir: Path) -> str:
-    # Made by scripts/ci/sign_android_update.sh on the Android build runner.
+    # Made and verified by scripts/ci/sign_android_update.sh in release.yml.
     signature_path = signature_dir / f"{path.name}.update-signature"
     try:
         signature = signature_path.read_text(encoding="ascii").strip()

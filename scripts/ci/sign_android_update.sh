@@ -3,6 +3,7 @@
 #
 #   sign_android_update.sh sign <output-dir> <apk>...   (PEM key in ANDROID_UPDATE_SIGNING_KEY)
 #   sign_android_update.sh keygen <new-private-key.pem>
+#   sign_android_update.sh verify <signature-dir> <apk>...
 #   sign_android_update.sh check-keys
 #
 # "sign" writes <output-dir>/<apk>.update-signature: base64 of an ECDSA P-256
@@ -18,7 +19,14 @@ public_key() { openssl pkey -in "$1" -pubout -outform DER | openssl base64 -A; }
 pinned_keys() { sed -n 's/^update\.public-keys=//p' "$properties" | tr -d '[:space:]'; }
 
 check_keys() {
-  local keys key canonical
+  local settings keys key canonical
+  # Gradle's parser keeps the last duplicate and allows other spellings, so accept
+  # only a file that it and this script read the same way.
+  settings="$(grep -vE '^(#|$)' "$properties" | sed 's/=.*/=/' | sort)"
+  if [[ "$settings" != $'signing.certificates=\nupdate.public-keys=' ]] || grep -q '\\' "$properties"; then
+    echo "::error::$(basename "$properties") must set signing.certificates= and update.public-keys= exactly once" >&2
+    return 1
+  fi
   IFS=, read -ra keys <<<"$(pinned_keys)"
   [[ ${#keys[@]} -gt 0 ]] || { echo "::error::no update.public-keys in $properties" >&2; return 1; }
   for key in "${keys[@]}"; do
@@ -70,8 +78,31 @@ sign)
     echo "signed $(basename "$apk")"
   done
   ;;
+verify)
+  signature_dir="$2"
+  shift 2
+  check_keys
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+  IFS=, read -ra keys <<<"$(pinned_keys)"
+  for apk in "$@"; do
+    name="$(basename "$apk")"
+    openssl base64 -d -A -in "$signature_dir/$name.update-signature" -out "$work/signature"
+    verified=
+    for key in "${keys[@]}"; do
+      printf '%s' "$key" | openssl base64 -d -A >"$work/public.der"
+      if openssl dgst -sha256 -keyform DER -verify "$work/public.der" \
+        -signature "$work/signature" "$apk" >/dev/null 2>&1; then
+        verified=1
+        break
+      fi
+    done
+    [[ -n "$verified" ]] || { echo "::error::update signature does not match $name" >&2; exit 1; }
+    echo "verified $name"
+  done
+  ;;
 *)
-  echo "usage: $0 sign <output-dir> <apk>... | keygen <new-private-key.pem> | check-keys" >&2
+  echo "usage: $0 sign <output-dir> <apk>... | verify <signature-dir> <apk>... | keygen <new-private-key.pem> | check-keys" >&2
   exit 2
   ;;
 esac
