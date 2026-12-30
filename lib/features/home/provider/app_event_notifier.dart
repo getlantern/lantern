@@ -93,6 +93,8 @@ class AppEventNotifier extends _$AppEventNotifier {
     if (!ref.mounted) return;
     // A failed read keeps the old value, so the rejected Pro profile is dropped before the retry.
     if (!reloaded) {
+      // The user signed in before this event arrived.
+      if (home.hasAcceptedAccount) return;
       home.dropAccount();
       try {
         await home.refreshUser();

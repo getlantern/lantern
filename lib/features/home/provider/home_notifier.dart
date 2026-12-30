@@ -73,6 +73,10 @@ class HomeNotifier extends _$HomeNotifier {
     return user != null && !_isAnonymous(user);
   }
 
+  /// Whether the account shown came from [updateUserData], whose callers pass
+  /// accounts the server just accepted, rather than from the startup read.
+  bool get hasAcceptedAccount => _accountUpdates > 0 && hasIdentifiedAccount;
+
   /// A sign-out whose event Flutter missed leaves the saved login flag on an anonymous account.
   void _clearStaleLogin(UserResponseModel userData) {
     if (!_isAnonymous(userData)) return;
