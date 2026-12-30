@@ -567,8 +567,9 @@ jobs:
       installer_base_name: ${{ needs.set-metadata.outputs.installer_base_name }}
       stealth_leakage_mode: ${{ needs.set-metadata.outputs.stealth_leakage_mode }}
 
-  # The in-app updater accepts whatever this key signs, so only this job can read
-  # it. Nightlies publish no Android update metadata and need no signature.
+  # The in-app updater requires this signature as well as a certificate listed in
+  # android/sideload-update.properties. Only this job can read the key. Nightlies
+  # publish no Android update metadata and need no signature.
   sign-android-updates:
     needs: [set-metadata, build-android]
     if: |

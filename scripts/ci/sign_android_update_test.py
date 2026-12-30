@@ -79,6 +79,7 @@ class SignAndroidUpdateTest(TestCase):
         self.assertEqual(self.sign(key).returncode, 0)
         result = self.verify()
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotEqual(self.run_script("verify", str(self.out)).returncode, 0)
 
         self.pin(other_public)
         self.assertIn("does not match lantern-installer.apk", self.verify().stderr)
@@ -104,6 +105,14 @@ class SignAndroidUpdateTest(TestCase):
             with self.subTest(extra=extra):
                 self.properties.write_text(good + extra)
                 self.assertNotEqual(self.run_script("check-keys").returncode, 0)
+        for stray in ("\r", "\\", " ", "\t", "!", "\u00e9"):
+            for value in (public, "a" * 64):
+                with self.subTest(stray=stray, value=value):
+                    broken = good.replace(value, f"{value[:40]}{stray}{value[40:]}")
+                    self.properties.write_bytes(broken.encode())
+                    self.assertNotEqual(self.run_script("check-keys").returncode, 0)
+        self.properties.write_text(good.replace("\n\n", "\n"))
+        self.assertEqual(self.run_script("check-keys").returncode, 0)
 
     def test_committed_keys_are_usable(self) -> None:
         self.properties = PROPERTIES
@@ -112,7 +121,7 @@ class SignAndroidUpdateTest(TestCase):
 
     def test_refuses_a_malformed_key_beside_a_working_one(self) -> None:
         key, public = self.keygen("key.pem")
-        for bad in ("not-base64", base64.b64encode(b"not a key").decode(), public[:-8], f"{public[:40]}!{public[40:]}"):
+        for bad in ("bm90", base64.b64encode(b"not a key").decode(), public[:-8]):
             for pinned in (f"{public},{bad}", f"{bad},{public}"):
                 with self.subTest(pinned=pinned):
                     self.pin(pinned)
@@ -124,7 +133,7 @@ class SignAndroidUpdateTest(TestCase):
     def test_refuses_an_unpinned_or_missing_key(self) -> None:
         key, _ = self.keygen("key.pem")
         _, other_public = self.keygen("other.pem")
-        for pinned, error in (("", "no update.public-keys"), (other_public, "does not match a key")):
+        for pinned, error in (("", "unexpected characters"), (other_public, "does not match a key")):
             self.pin(pinned)
             result = self.sign(key)
             self.assertNotEqual(result.returncode, 0)

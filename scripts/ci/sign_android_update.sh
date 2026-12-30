@@ -16,19 +16,22 @@ properties="${SIDELOAD_UPDATE_PROPERTIES:-$(dirname "$0")/../../android/sideload
 
 public_key() { openssl pkey -in "$1" -pubout -outform DER | openssl base64 -A; }
 
-pinned_keys() { sed -n 's/^update\.public-keys=//p' "$properties" | tr -d '[:space:]'; }
+pinned_keys() { sed -n 's/^update\.public-keys=//p' "$properties"; }
 
 check_keys() {
   local settings keys key canonical
-  # Gradle's parser keeps the last duplicate and allows other spellings, so accept
-  # only a file that it and this script read the same way.
-  settings="$(grep -vE '^(#|$)' "$properties" | sed 's/=.*/=/' | sort)"
-  if [[ "$settings" != $'signing.certificates=\nupdate.public-keys=' ]] || grep -q '\\' "$properties"; then
+  # Gradle reads this file too, with a parser that has escapes, continuations and
+  # duplicate keys. Allow only lines that both read the same way.
+  if LC_ALL=C grep -qvE '^(#[ -~]*|signing\.certificates=[0-9a-f,]+|update\.public-keys=[A-Za-z0-9+/=,]+)?$' "$properties"; then
+    echo "::error::unexpected characters or settings in $(basename "$properties")" >&2
+    return 1
+  fi
+  settings="$(grep -oE '^[a-z.-]+=' "$properties" | sort)"
+  if [[ "$settings" != $'signing.certificates=\nupdate.public-keys=' ]]; then
     echo "::error::$(basename "$properties") must set signing.certificates= and update.public-keys= exactly once" >&2
     return 1
   fi
   IFS=, read -ra keys <<<"$(pinned_keys)"
-  [[ ${#keys[@]} -gt 0 ]] || { echo "::error::no update.public-keys in $properties" >&2; return 1; }
   for key in "${keys[@]}"; do
     # Re-encoding catches stray characters that openssl skips and Android rejects.
     canonical="$(printf '%s' "$key" | openssl base64 -d -A 2>/dev/null |
@@ -81,6 +84,7 @@ sign)
 verify)
   signature_dir="$2"
   shift 2
+  [[ $# -gt 0 ]] || { echo "no APKs to verify" >&2; exit 2; }
   check_keys
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' EXIT
