@@ -84,7 +84,6 @@ class AppEventNotifier extends _$AppEventNotifier {
   /// Drops the cached Pro and sign-in state, then tells the user once.
   Future<void> _accountNotAuthorized() async {
     final home = ref.read(homeProvider.notifier);
-    final updatesBefore = home.accountUpdates;
     var reloaded = false;
     try {
       reloaded = await home.reloadUserData();
@@ -92,10 +91,6 @@ class AppEventNotifier extends _$AppEventNotifier {
       appLogger.error('Error reloading user data after sign-out: $e');
     }
     if (!ref.mounted) return;
-    // The user signed in during the reload, so the cached account is the new one.
-    if (home.accountUpdates != updatesBefore && home.hasIdentifiedAccount) {
-      return;
-    }
     // A failed read keeps the old value, so the rejected Pro profile is dropped before the retry.
     if (!reloaded) {
       home.dropAccount();

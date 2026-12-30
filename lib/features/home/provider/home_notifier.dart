@@ -19,9 +19,8 @@ class HomeNotifier extends _$HomeNotifier {
   // before new user data arrives.
   bool _isPro = false;
 
-  /// Counts [updateUserData] calls, so a slow sign-out cleanup can tell that
-  /// the user signed in while it waited.
-  int get accountUpdates => _accountUpdates;
+  // Counts updateUserData() calls, so a slow read can tell that the user
+  // signed in while it was pending.
   int _accountUpdates = 0;
 
   @override
@@ -80,7 +79,18 @@ class HomeNotifier extends _$HomeNotifier {
     ref.read(appSettingProvider.notifier).setUserLoggedIn(false);
   }
 
-  /// Re-reads cached user data from Go without a loading state. Reports whether it loaded.
+  /// Reads the cached user data from Go, again if the account was updated
+  /// meanwhile, since the older answer may predate a sign-in.
+  Future<Either<Failure, UserResponseModel>> _readCachedUser() async {
+    while (true) {
+      final updates = _accountUpdates;
+      final result = await ref.read(lanternServiceProvider).getUserData();
+      if (!ref.mounted || updates == _accountUpdates) return result;
+    }
+  }
+
+  /// Re-reads cached user data from Go without a loading state. Reports whether
+  /// the account shown is current: it loaded, or was updated during the read.
   Future<bool> reloadUserData({bool afterLogout = false}) async {
     // Let a pending build() finish first so its older read cannot overwrite
     // the fresher data.
@@ -88,12 +98,13 @@ class HomeNotifier extends _$HomeNotifier {
       await future;
     } catch (_) {}
     if (!ref.mounted) return false;
-    final result = await ref.read(lanternServiceProvider).getUserData();
+    final updates = _accountUpdates;
+    final result = await _readCachedUser();
     if (!ref.mounted) return false;
     return result.fold(
       (failure) {
         appLogger.error('Error reloading user data: ${failure.error}');
-        return false;
+        return updates != _accountUpdates;
       },
       (userData) {
         appLogger.debug('Reloaded cached user data');
@@ -111,10 +122,13 @@ class HomeNotifier extends _$HomeNotifier {
   Future<void> refreshUser() async {
     state = const AsyncValue.loading();
 
-    final result = await ref.read(lanternServiceProvider).getUserData();
+    final updates = _accountUpdates;
+    final result = await _readCachedUser();
+    if (!ref.mounted) return;
     result.fold(
       (failure) {
         appLogger.error('Error refreshing user data: ${failure.error}');
+        if (updates != _accountUpdates) return;
         state = AsyncValue.error(failure, StackTrace.current);
       },
       (userData) {

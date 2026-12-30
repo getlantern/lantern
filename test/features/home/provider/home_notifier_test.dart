@@ -221,6 +221,69 @@ void main() {
     expect(shown?.legacyUserData.isPro, isFalse);
   });
 
+  group('a sign-in while a read is pending', () {
+    const newer = UserResponseModel(
+      legacyID: 2,
+      legacyToken: 'new',
+      emailConfirmed: true,
+      success: true,
+      legacyUserData: UserDataModel(email: 'new@example.com'),
+    );
+    final failed = left<Failure, UserResponseModel>(
+      Failure(error: 'read failed', localizedErrorMessage: ''),
+    );
+    final anonymous = right<Failure, UserResponseModel>(
+      UserResponseModel.fromJson({}),
+    );
+
+    for (final (name, stale, reread) in [
+      (
+        'a stale anonymous answer',
+        anonymous,
+        right<Failure, UserResponseModel>(newer),
+      ),
+      ('a stale answer, then a failed read', anonymous, failed),
+      ('failed reads', failed, failed),
+    ]) {
+      for (final refresh in [false, true]) {
+        test('${refresh ? 'refresh' : 'reload'} survives $name', () async {
+          final service = _FakeLanternService()..ready.complete();
+          final container = ProviderContainer(
+            overrides: [
+              lanternServiceProvider.overrideWithValue(service),
+              appSettingProvider.overrideWith(_Settings.new),
+              dataCapInfoProvider.overrideWith(_DataCap.new),
+            ],
+          );
+          addTearDown(container.dispose);
+          await container.read(homeProvider.future);
+          final home = container.read(homeProvider.notifier);
+
+          final readStarted = Completer<void>();
+          final response = Completer<Either<Failure, UserResponseModel>>();
+          service.readUser = () {
+            readStarted.complete();
+            return response.future;
+          };
+          final Future<Object?> pending = refresh
+              ? home.refreshUser().then((_) => null)
+              : home.reloadUserData();
+          await readStarted.future;
+          home.updateUserData(newer);
+          service.readUser = () async => reread;
+          response.complete(stale);
+          final result = await pending;
+
+          if (!refresh) expect(result, true);
+          final shown = container.read(homeProvider);
+          expect(shown.hasError, false);
+          expect(shown.value, newer);
+          expect(home.hasIdentifiedAccount, true);
+        });
+      }
+    }
+  });
+
   test('reload ignores a result after the provider is disposed', () async {
     final service = _FakeLanternService();
     final container = ProviderContainer(

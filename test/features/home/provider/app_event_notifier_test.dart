@@ -44,7 +44,6 @@ class _Home extends HomeNotifier {
   int refreshes = 0;
   bool reloadOk = true;
   bool signedIn = false;
-  bool signsInDuringReload = false;
   final calls = <String>[];
   @override
   Future<UserResponseModel> build() async => const UserResponseModel(
@@ -65,15 +64,17 @@ class _Home extends HomeNotifier {
     await Future<void>.delayed(Duration.zero);
     reloads++;
     calls.add('reload');
-    const newer = UserResponseModel(
-      legacyID: 456,
-      legacyToken: 'new',
-      emailConfirmed: true,
-      success: true,
-      legacyUserData: UserDataModel(email: 'new@example.com'),
-    );
-    if (signedIn) state = const AsyncData(newer);
-    if (signsInDuringReload) updateUserData(newer);
+    if (signedIn) {
+      state = const AsyncData(
+        UserResponseModel(
+          legacyID: 456,
+          legacyToken: 'new',
+          emailConfirmed: true,
+          success: true,
+          legacyUserData: UserDataModel(email: 'new@example.com'),
+        ),
+      );
+    }
     return reloadOk;
   }
 
@@ -266,7 +267,6 @@ void main() {
       required bool canShow,
       bool reloadOk = true,
       bool signedIn = false,
-      bool signsInDuringReload = false,
     }) async {
       final service = _Service();
       var told = 0;
@@ -288,7 +288,6 @@ void main() {
       home = c.read(homeProvider.notifier) as _Home;
       home.reloadOk = reloadOk;
       home.signedIn = signedIn;
-      home.signsInDuringReload = signsInDuringReload;
       addTearDown(() async {
         c.dispose();
         await service.events.close();
@@ -319,19 +318,6 @@ void main() {
       expect(await prompts(canShow: true, signedIn: true), 0);
       expect(home.cleared, 0);
       expect(home.refreshes, 0);
-    });
-
-    test('a failed reload keeps an account signed in meanwhile', () async {
-      expect(
-        await prompts(
-          canShow: true,
-          reloadOk: false,
-          signsInDuringReload: true,
-        ),
-        0,
-      );
-      expect(home.calls.toSet(), {'reload'});
-      expect(home.hasIdentifiedAccount, true);
     });
 
     test('a failed reload and retry still clear the rejected profile', () async {
