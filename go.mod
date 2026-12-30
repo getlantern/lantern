@@ -78,10 +78,10 @@ replace github.com/refraction-networking/water => github.com/getlantern/water v0
 require (
 	github.com/alecthomas/assert/v2 v2.3.0
 	github.com/getlantern/broflake v0.0.0-20261120001200-65a56bdcb295
-	github.com/getlantern/common v1.2.1-0.20261227034840-9bc3c390af15
+	github.com/getlantern/common v1.2.1-0.20261228164451-02f8eecc5557
 	github.com/getlantern/lantern-box v0.0.288
 	github.com/getlantern/lantern-server-provisioner v0.0.0-20251031121934-8ea031fccfa9
-	github.com/getlantern/radiance v0.0.0-20261228125819-83e1c2e2d94c
+	github.com/getlantern/radiance v0.0.0-20261229191140-bad89a2d950f
 	github.com/sagernet/gvisor v0.0.0-20250325023245-7a9c0f5725fb
 	github.com/sagernet/sing-box v1.14.2
 	github.com/sagernet/sing-tun v0.9.6-0.20260924001923-ddaa4ca25e3b
