@@ -2540,3 +2540,9 @@ msgstr "%s au total"
 
 msgid "subscription_commitment_info"
 msgstr "Vous vous engagez à %s paiements mensuels de %s (%s au total), facturés à votre identifiant Apple. L’engagement se renouvelle automatiquement pour %s mois supplémentaires, sauf annulation au moins un jour avant la date de renouvellement. En cas d’annulation anticipée, les paiements restants sont tout de même facturés. Gérez ou annulez dans les réglages de l’App Store."
+
+msgid "signed_out_title"
+msgstr "Session fermée"
+
+msgid "signed_out_body"
+msgstr "Nous n'avons pas pu vérifier votre compte sur cet appareil. Votre session a donc été fermée pour le protéger. Connectez-vous de nouveau pour continuer."

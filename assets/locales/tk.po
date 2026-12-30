@@ -2700,3 +2700,9 @@ msgstr "Jemi: %s"
 
 msgid "subscription_commitment_info"
 msgstr "Siz aýlyk tölegleri tölemäge borçlanýarsyňyz. Tölegleriň sany: %s, her töleg: %s (jemi: %s), Apple ID hasabyňyzdan alynýar. Täzelenme senesinden azyndan bir gün öň ýatyrylmasa, borçnama ýene-de awtomatik täzelenýär (aý): %s. Öň ýatyrsaňyz, galan tölegler barybir alynýar. App Store sazlamalarynda dolandyryň ýa-da ýatyryň."
+
+msgid "signed_out_title"
+msgstr "Hasapdan çykaryldyňyz"
+
+msgid "signed_out_body"
+msgstr "Bu enjamda hasabyňyzy tassyklap bilmedik, şonuň üçin howpsuzlygy üçin hasapdan çykaryldyňyz. Dowam etmek üçin täzeden içeri giriň."

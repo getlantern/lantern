@@ -2569,3 +2569,9 @@ msgstr "共 %s"
 
 msgid "subscription_commitment_info"
 msgstr "您承诺支付 %s 期月付款，每期 %s（共 %s），从您的 Apple ID 扣款。除非在续订日期前至少一天取消，否则承诺期将自动续订 %s 个月。如提前取消，剩余款项仍会扣除。可在 App Store 设置中管理或取消。"
+
+msgid "signed_out_title"
+msgstr "您已退出登录"
+
+msgid "signed_out_body"
+msgstr "我们无法在此设备上验证您的账户，为保障账户安全，已将您退出登录。重新登录即可继续。"

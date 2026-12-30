@@ -2718,3 +2718,9 @@ msgstr "Tổng cộng %s"
 
 msgid "subscription_commitment_info"
 msgstr "Bạn cam kết thanh toán %s lần hằng tháng, mỗi lần %s (tổng cộng %s), tính vào Apple ID của bạn. Cam kết tự động gia hạn thêm %s tháng trừ khi được hủy ít nhất một ngày trước ngày gia hạn. Nếu bạn hủy sớm hơn, các khoản thanh toán còn lại vẫn bị tính phí. Quản lý hoặc hủy trong Cài đặt App Store."
+
+msgid "signed_out_title"
+msgstr "Bạn đã bị đăng xuất"
+
+msgid "signed_out_body"
+msgstr "Chúng tôi không thể xác minh tài khoản của bạn trên thiết bị này, nên bạn đã bị đăng xuất để giữ an toàn cho tài khoản. Hãy đăng nhập lại để tiếp tục."

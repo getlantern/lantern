@@ -2734,3 +2734,9 @@ msgstr "%s en total"
 
 msgid "subscription_commitment_info"
 msgstr "Te comprometes a %s pagos mensuales de %s (%s en total), que se cobran a tu Apple ID. El compromiso se renueva automáticamente por otros %s meses, salvo que lo canceles al menos un día antes de la fecha de renovación. Si cancelas antes, los pagos restantes se cobran igualmente. Administra o cancela en la configuración de App Store."
+
+msgid "signed_out_title"
+msgstr "Se cerró tu sesión"
+
+msgid "signed_out_body"
+msgstr "No pudimos verificar tu cuenta en este dispositivo, así que cerramos tu sesión para mantenerla segura. Vuelve a iniciar sesión para continuar."
