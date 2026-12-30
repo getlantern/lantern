@@ -317,6 +317,16 @@ jobs:
             Write-Warning "Release directory does not exist"
           }
 
+      - name: Verify bundled native assets
+        shell: pwsh
+        # tray_manager loads this DLL. Without it the app has no tray icon and
+        # does not handle closing the window.
+        run: |
+          $dll = 'build/windows/x64/runner/Release/cnativeapi.dll'
+          if (-not (Test-Path -LiteralPath $dll -PathType Leaf)) {
+            throw "Windows bundle is missing $dll"
+          }
+
       - name: Windows payment smoke
         if: ${{ inputs.run_payment_smoke }}
         shell: pwsh
