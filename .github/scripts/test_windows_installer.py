@@ -132,6 +132,37 @@ def test_generated_project(output, msbuild):
         print(f"PASS: generated CMake {configuration} project stages the real toolchain redistributable")
 
 
+def test_native_assets(output):
+    fixture = Path(tempfile.mkdtemp(prefix="native assets ", dir=output))
+    windows = fixture / "windows"
+    build = fixture / "build"
+    bundle = fixture / "bundle"
+    for path in ("windows/flutter", "windows/runner", "bin/windows", "build/flutter_assets"):
+        (fixture / path).mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(ROOT / "windows/CMakeLists.txt", windows / "CMakeLists.txt")
+    (windows / "flutter/generated_plugins.cmake").touch()
+    (windows / "flutter/CMakeLists.txt").write_text(
+        'set(PROJECT_BUILD_DIR "${CMAKE_BINARY_DIR}/" PARENT_SCOPE)\n'
+        'foreach(var FLUTTER_LIBRARY FLUTTER_ICU_DATA_FILE AOT_LIBRARY)\n'
+        '  file(WRITE "${CMAKE_BINARY_DIR}/${var}" "")\n'
+        '  set(${var} "${CMAKE_BINARY_DIR}/${var}" PARENT_SCOPE)\n'
+        'endforeach()\n', encoding="utf-8")
+    (fixture / "bin/windows/liblantern.dll").touch()
+    (windows / "runner/CMakeLists.txt").write_text('add_executable(${BINARY_NAME} main.cpp)\n')
+    (windows / "runner/main.cpp").write_text('int main() { return 0; }\n')
+
+    # Flutter produces native assets after CMake has configured the install rules.
+    asset = build / "native_assets/windows/cnativeapi.dll"
+    subprocess.run(["cmake", "-S", str(windows), "-B", str(build), "-A", "x64",
+                    f"-DCMAKE_INSTALL_PREFIX={bundle}"], check=True, timeout=120)
+    asset.parent.mkdir(parents=True, exist_ok=True)
+    asset.write_bytes(b"native asset")
+    subprocess.run(["cmake", "--build", str(build), "--config", "Release", "--target", "INSTALL"],
+                   check=True, timeout=120)
+    assert (bundle / asset.name).read_bytes() == asset.read_bytes()
+    print("PASS: Windows installs native assets generated after configuration")
+
+
 def render_compile_fixture(source, payload):
     config = {
         "app_id": "LanternInstallerCompileFixture",
@@ -192,6 +223,7 @@ def run(output, compiler):
     msbuild = find_msbuild()
     test_staging(output, msbuild)
     test_generated_project(output, msbuild)
+    test_native_assets(output)
     for script in ("compile-fixture.iss", HARNESS.name):
         subprocess.run([compiler, "/Qp", str(output / script)], check=True, timeout=120)
 

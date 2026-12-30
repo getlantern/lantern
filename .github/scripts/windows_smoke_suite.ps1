@@ -372,6 +372,10 @@ function Install-FromInstaller {
   # The installer must provision its service; repairing it here masks regressions.
   Write-Step "Waiting for Windows service after installer"
   Wait-ServiceRunning -Name $Name -TimeoutSeconds $TimeoutSeconds
+  $nativeAsset = Join-Path $env:ProgramFiles 'Lantern\cnativeapi.dll'
+  if (-not (Test-Path -LiteralPath $nativeAsset -PathType Leaf)) {
+    throw "Installed Windows app is missing $nativeAsset"
+  }
 }
 
 function Uninstall-FromInstalledService {
