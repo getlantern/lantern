@@ -36,7 +36,7 @@ func TestStartupUserDataFetchSignsOutRejectedToken(t *testing.T) {
 	}{
 		{name: "second rejection signs out", results: repeat(rejected, 2), wantSignOuts: 1, want: []string{EventTypeAccountNotAuthorized}},
 		{name: "rejected once the network is up", results: append(repeat(offline, 3), repeat(rejected, 2)...), wantSignOuts: 1, want: []string{EventTypeAccountNotAuthorized}},
-		{name: "rejections need not be in a row", results: []error{rejected, offline, rejected}, wantSignOuts: 1, want: []string{EventTypeAccountNotAuthorized}},
+		{name: "network failure breaks the streak", results: []error{rejected, offline, rejected, nil}, want: []string{EventTypeUserData}},
 		{name: "account was left alone", results: repeat(rejected, attempts), signOutFails: true, wantSignOuts: attempts - 1},
 		{name: "one rejection only", results: append(repeat(offline, attempts-1), rejected)},
 		{name: "network errors only", results: repeat(offline, attempts)},

@@ -54,15 +54,22 @@ class HomeNotifier extends _$HomeNotifier {
     );
   }
 
+  static bool _isAnonymous(UserResponseModel user) {
+    final profile = user.legacyUserData;
+    return user.id.isEmpty &&
+        profile.email.isEmpty &&
+        !profile.unpassRegistered &&
+        !profile.isPro;
+  }
+
+  bool get hasIdentifiedAccount {
+    final user = state.value;
+    return user != null && !_isAnonymous(user);
+  }
+
   /// A sign-out whose event Flutter missed leaves the saved login flag on an anonymous account.
   void _clearStaleLogin(UserResponseModel userData) {
-    final profile = userData.legacyUserData;
-    if (userData.id.isNotEmpty ||
-        profile.email.isNotEmpty ||
-        profile.unpassRegistered ||
-        profile.isPro) {
-      return;
-    }
+    if (!_isAnonymous(userData)) return;
     if (!ref.read(appSettingProvider).userLoggedIn) return;
     appLogger.info('Anonymous account at startup. Clearing stale login.');
     ref.read(appSettingProvider.notifier).setUserLoggedIn(false);
@@ -86,12 +93,7 @@ class HomeNotifier extends _$HomeNotifier {
       (userData) {
         appLogger.debug('Reloaded cached user data');
         // Unlinking can succeed even when the anonymous account request fails.
-        final profile = userData.legacyUserData;
-        if (afterLogout &&
-            userData.id.isEmpty &&
-            profile.email.isEmpty &&
-            !profile.unpassRegistered &&
-            !profile.isPro) {
+        if (afterLogout && _isAnonymous(userData)) {
           clearLogoutData();
         }
         _applyUserData(userData);

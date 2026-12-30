@@ -43,6 +43,7 @@ class _Home extends HomeNotifier {
   int reloads = 0;
   int refreshes = 0;
   bool reloadOk = true;
+  bool signedIn = false;
   final calls = <String>[];
   @override
   Future<UserResponseModel> build() async => const UserResponseModel(
@@ -63,6 +64,17 @@ class _Home extends HomeNotifier {
     await Future<void>.delayed(Duration.zero);
     reloads++;
     calls.add('reload');
+    if (signedIn) {
+      state = const AsyncData(
+        UserResponseModel(
+          legacyID: 456,
+          legacyToken: 'new',
+          emailConfirmed: true,
+          success: true,
+          legacyUserData: UserDataModel(email: 'new@example.com'),
+        ),
+      );
+    }
     return reloadOk;
   }
 
@@ -73,6 +85,7 @@ class _Home extends HomeNotifier {
   Future<void> refreshUser() async {
     refreshes++;
     calls.add('refresh');
+    if (!reloadOk) throw StateError('refresh failed');
   }
 }
 
@@ -250,7 +263,11 @@ void main() {
   group('account-not-authorized', () {
     late _Home home;
 
-    Future<int> prompts({required bool canShow, bool reloadOk = true}) async {
+    Future<int> prompts({
+      required bool canShow,
+      bool reloadOk = true,
+      bool signedIn = false,
+    }) async {
       final service = _Service();
       var told = 0;
       final original = AppEventNotifier.showSignedOut;
@@ -270,6 +287,7 @@ void main() {
       );
       home = c.read(homeProvider.notifier) as _Home;
       home.reloadOk = reloadOk;
+      home.signedIn = signedIn;
       addTearDown(() async {
         c.dispose();
         await service.events.close();
@@ -296,12 +314,24 @@ void main() {
       expect(home.calls.take(3), ['reload', 'clear', 'tell']);
     });
 
-    test('a failed reload does not keep the rejected profile', () async {
+    test('a delayed event keeps a newer sign-in', () async {
+      expect(await prompts(canShow: true, signedIn: true), 0);
+      expect(home.cleared, 0);
+      expect(home.refreshes, 0);
+    });
+
+    test('a failed reload and retry still clear the rejected profile', () async {
       expect(await prompts(canShow: true, reloadOk: false), 1);
       expect(home.cleared, 2);
       expect(home.refreshes, 2);
       // A failed refresh keeps the value it started with, so the drop comes first.
-      expect(home.calls.take(5), ['reload', 'clear', 'drop', 'refresh', 'tell']);
+      expect(home.calls.take(5), [
+        'reload',
+        'drop',
+        'refresh',
+        'clear',
+        'tell',
+      ]);
     });
 
     test('tells the user again when the dialog could not be shown', () async {

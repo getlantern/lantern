@@ -91,15 +91,18 @@ class AppEventNotifier extends _$AppEventNotifier {
       appLogger.error('Error reloading user data after sign-out: $e');
     }
     if (!ref.mounted) return;
-    // After the reload: a startup read still in flight would log the old Pro account back in.
-    home.clearLogoutData();
     // A failed read keeps the old value, so the rejected Pro profile is dropped before the retry.
     if (!reloaded) {
       home.dropAccount();
-      await home.refreshUser();
+      try {
+        await home.refreshUser();
+      } catch (e) {
+        appLogger.error('Error refreshing user data after sign-out: $e');
+      }
     }
-    if (!ref.mounted) return;
-    // Last, so a sign-in started from the dialog cannot be undone by the cleanup above.
+    // A delayed sign-out event may arrive after a new sign-in.
+    if (!ref.mounted || home.hasIdentifiedAccount) return;
+    home.clearLogoutData();
     if (!_signedOutShown) _signedOutShown = showSignedOut();
   }
 
