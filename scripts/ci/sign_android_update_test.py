@@ -111,6 +111,12 @@ class SignAndroidUpdateTest(TestCase):
                     broken = good.replace(value, f"{value[:40]}{stray}{value[40:]}")
                     self.properties.write_bytes(broken.encode())
                     self.assertNotEqual(self.run_script("check-keys").returncode, 0)
+        for certificates in ("", "a" * 63, "a" * 65, f"{'a' * 64},", f"{'a' * 64},b"):
+            with self.subTest(certificates=certificates):
+                self.properties.write_text(good.replace("a" * 64, certificates))
+                self.assertNotEqual(self.run_script("check-keys").returncode, 0)
+        self.properties.write_text(good.replace("a" * 64, f"{'a' * 64},{'b' * 64}"))
+        self.assertEqual(self.run_script("check-keys").returncode, 0)
         self.properties.write_text(good.replace("\n\n", "\n"))
         self.assertEqual(self.run_script("check-keys").returncode, 0)
 

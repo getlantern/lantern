@@ -22,7 +22,7 @@ check_keys() {
   local settings keys key canonical
   # Gradle reads this file too, with a parser that has escapes, continuations and
   # duplicate keys. Allow only lines that both read the same way.
-  if LC_ALL=C grep -qvE '^(#[ -~]*|signing\.certificates=[0-9a-f,]+|update\.public-keys=[A-Za-z0-9+/=,]+)?$' "$properties"; then
+  if LC_ALL=C grep -qvE '^(#[ -~]*|signing\.certificates=[0-9a-f]{64}(,[0-9a-f]{64})*|update\.public-keys=[A-Za-z0-9+/=,]+)?$' "$properties"; then
     echo "::error::unexpected characters or settings in $(basename "$properties")" >&2
     return 1
   fi
