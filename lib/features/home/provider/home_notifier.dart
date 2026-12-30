@@ -19,6 +19,11 @@ class HomeNotifier extends _$HomeNotifier {
   // before new user data arrives.
   bool _isPro = false;
 
+  /// Counts [updateUserData] calls, so a slow sign-out cleanup can tell that
+  /// the user signed in while it waited.
+  int get accountUpdates => _accountUpdates;
+  int _accountUpdates = 0;
+
   @override
   Future<UserResponseModel> build() async {
     /// Check if user data is stored locally
@@ -128,6 +133,7 @@ class HomeNotifier extends _$HomeNotifier {
   /// Updates the user data in state and local storage.
   /// notifies UI about changes.
   void updateUserData(UserResponseModel userData) {
+    _accountUpdates++;
     _applyUserData(userData);
   }
 

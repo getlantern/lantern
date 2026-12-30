@@ -42,7 +42,7 @@ final class AppEventNotifierProvider
   AppEventNotifier create() => AppEventNotifier();
 }
 
-String _$appEventNotifierHash() => r'917a34dbebbcc7b8bd9b23872177d30591848b05';
+String _$appEventNotifierHash() => r'a7abcdb4c548cf16082ae70f93aff2c1e349eb90';
 
 /// Listens for application-wide events and triggers corresponding actions.
 /// This can be used for all listening to events that go sends and handling them
