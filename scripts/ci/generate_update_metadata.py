@@ -67,6 +67,24 @@ def updater_signature(path: Path, signature_dir: Path) -> str:
     return signature
 
 
+def android_update_signature(path: Path, signature_dir: Path) -> str:
+    # Made by scripts/ci/sign_android_update.sh on the Android build runner.
+    signature_path = signature_dir / f"{path.name}.update-signature"
+    try:
+        signature = signature_path.read_text(encoding="ascii").strip()
+    except FileNotFoundError as err:
+        raise RuntimeError(f"missing update signature for {path.name}") from err
+
+    try:
+        decoded = base64.b64decode(signature, validate=True)
+    except (binascii.Error, ValueError) as err:
+        raise RuntimeError(f"invalid update signature for {path.name}") from err
+    # A DER sequence of two P-256 integers.
+    if not 8 <= len(decoded) <= 72 or decoded[0] != 0x30 or decoded[1] != len(decoded) - 2:
+        raise RuntimeError(f"invalid update signature for {path.name}")
+    return signature
+
+
 def sidecar_for(
     path: Path,
     build_type: str,
@@ -108,6 +126,10 @@ def sidecar_for(
             raise RuntimeError(f"missing signature directory for {path.name}")
         metadata["sparkle_version"] = sparkle_version
         metadata["sparkle_ed_signature"] = updater_signature(path, signature_dir)
+    if platform == "android":
+        if signature_dir is None:
+            raise RuntimeError(f"missing signature directory for {path.name}")
+        metadata["android_update_signature"] = android_update_signature(path, signature_dir)
     return metadata
 
 

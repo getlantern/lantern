@@ -5,8 +5,8 @@
 #   verify_android_signing.sh aab <file> <sha1>
 #   verify_android_signing.sh apk <file>
 #
-# APKs must carry the certificate the in-app updater pins in
-# android/app/build.gradle, or installed apps reject the update.
+# APKs must carry the first certificate in android/sideload-update.properties,
+# or installed apps reject the update.
 set -euo pipefail
 
 # keytool reports its errors on stdout, so show the output when it fails.
@@ -35,8 +35,8 @@ aab)
   actual="$(sed -n 's/^[[:space:]]*SHA1:[[:space:]]*//p' <<<"$output" | head -n 1)"
   ;;
 apk)
-  gradle="$(dirname "$0")/../../android/app/build.gradle"
-  expected="$(sed -nE 's/^[[:space:]]*: "([0-9a-f]{64})"$/\1/p' "$gradle")"
+  properties="$(dirname "$0")/../../android/sideload-update.properties"
+  expected="$(sed -nE 's/^signing\.certificates=([0-9a-f]{64})(,.*)?$/\1/p' "$properties")"
   apksigner="$(command -v apksigner || true)"
   if [[ -z "$apksigner" ]]; then
     apksigner="$(find "${ANDROID_HOME:?}/build-tools" -name apksigner | sort -V | tail -n 1)"

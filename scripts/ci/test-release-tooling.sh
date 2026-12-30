@@ -10,6 +10,7 @@ python3 -m pip install -r scripts/requirements.txt
 python3 -m unittest \
   scripts/ci/version_test.py \
   scripts/ci/generate_update_metadata_test.py \
+  scripts/ci/sign_android_update_test.py \
   scripts/ci/verify_release_alignment_test.py \
   scripts/ci/verify_update_service_test.py \
   scripts/ci/release_workflow_test.py \

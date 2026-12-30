@@ -1072,6 +1072,15 @@ jobs:
           name: lantern-installer-exe-signature
           path: update-signatures
 
+      - name: Download Android update signatures
+        if: |
+          needs.set-metadata.outputs.platform == 'all' ||
+          contains(needs.set-metadata.outputs.platform, 'android')
+        uses: actions/download-artifact@v4
+        with:
+          name: lantern-installer-apk-signature
+          path: update-signatures
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
