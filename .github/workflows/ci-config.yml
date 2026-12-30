@@ -9,6 +9,7 @@ on:
       - "scripts/ci/**"
       - "scripts/requirements.txt"
       - "android/abi-targets.properties"
+      - "android/sideload-update.properties"
       - "Makefile"
       - "tools/localization/**"
       - "assets/locales/**"

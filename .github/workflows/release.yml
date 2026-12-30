@@ -567,6 +567,45 @@ jobs:
       installer_base_name: ${{ needs.set-metadata.outputs.installer_base_name }}
       stealth_leakage_mode: ${{ needs.set-metadata.outputs.stealth_leakage_mode }}
 
+  # The in-app updater requires this signature as well as a certificate listed in
+  # android/sideload-update.properties. Only this job can read the key. Nightlies
+  # publish no Android update metadata and need no signature.
+  sign-android-updates:
+    needs: [set-metadata, build-android]
+    if: |
+      !cancelled() &&
+      needs.build-android.result == 'success' &&
+      needs.set-metadata.outputs.build_type != 'nightly'
+    runs-on: ubuntu-latest
+    environment: android-update-signing
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Download APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: lantern-installer-apk
+          path: apks
+
+      - name: Sign APKs for the in-app updater
+        env:
+          ANDROID_UPDATE_SIGNING_KEY: ${{ secrets.ANDROID_UPDATE_SIGNING_KEY }}
+        run: bash scripts/ci/sign_android_update.sh sign update-signatures apks/*.apk
+
+      - name: Upload APK update signatures
+        uses: actions/upload-artifact@v4
+        with:
+          name: lantern-installer-apk-signature
+          path: update-signatures/*.update-signature
+          if-no-files-found: error
+          retention-days: 2
+
   release-create:
     needs: [set-metadata, nightly-gate]
     if: ${{ !cancelled() && needs.set-metadata.result == 'success' && needs.nightly-gate.result == 'success' }}
@@ -618,6 +657,7 @@ jobs:
         build-windows,
         build-linux,
         build-android,
+        sign-android-updates,
         build-ios,
       ]
     if: ${{ always() && !cancelled() }}
@@ -630,6 +670,8 @@ jobs:
       WINDOWS_RESULT: ${{ needs.build-windows.result }}
       LINUX_RESULT: ${{ needs.build-linux.result }}
       ANDROID_RESULT: ${{ needs.build-android.result }}
+      ANDROID_SIGNING_RESULT: ${{ needs.sign-android-updates.result }}
+      BUILD_TYPE: ${{ needs.set-metadata.outputs.build_type }}
       IOS_RESULT: ${{ needs.build-ios.result }}
     steps:
       - name: Require every requested candidate to pass
@@ -662,6 +704,10 @@ jobs:
           check_candidate linux "$LINUX_RESULT"
           check_candidate android "$ANDROID_RESULT"
           check_candidate ios "$IOS_RESULT"
+          if [[ "$BUILD_TYPE" != "nightly" ]] && platform_requested android &&
+             [[ "$ANDROID_SIGNING_RESULT" != "success" ]]; then
+            failures+=("android update signing: $ANDROID_SIGNING_RESULT")
+          fi
 
           {
             echo "## Candidate gate"
@@ -1072,6 +1118,15 @@ jobs:
           name: lantern-installer-exe-signature
           path: update-signatures
 
+      - name: Download Android update signatures
+        if: |
+          needs.set-metadata.outputs.platform == 'all' ||
+          contains(needs.set-metadata.outputs.platform, 'android')
+        uses: actions/download-artifact@v4
+        with:
+          name: lantern-installer-apk-signature
+          path: update-signatures
+
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -1105,6 +1160,11 @@ jobs:
           if [[ "${#artifacts[@]}" -eq 0 ]]; then
             echo "No updater-backed release artifacts found; skipping update metadata"
             exit 0
+          fi
+
+          mapfile -t apks < <(printf '%s\n' "${artifacts[@]}" | grep '\.apk$' || true)
+          if [[ "${#apks[@]}" -gt 0 ]]; then
+            bash scripts/ci/sign_android_update.sh verify update-signatures "${apks[@]}"
           fi
 
           python3 scripts/ci/generate_update_metadata.py \
