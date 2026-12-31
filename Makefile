@@ -650,11 +650,9 @@ stage-macos-profile: build-macos-profile
 # 2026-10-28 nightly, so stapling waits through six attempts (15 minutes).
 STAPLER_RETRY = "$(CURDIR)/scripts/ci/retry-transient.sh" -n 6 -b 60 --
 
-.PHONY: notarize-darwin
-notarize-darwin: require-ac-username require-ac-password
-	scripts/ci/sign_macos_dmg.sh "$(DARWIN_RELEASE_BUILD)" "$(MACOS_INSTALLER)"
-	@echo "Notarizing distribution package..."
-	xcrun notarytool submit $(MACOS_INSTALLER) \
+define notarize_macos
+	@echo "Notarizing $(1)..."
+	@xcrun notarytool submit "$(1)" \
 		--apple-id $$AC_USERNAME \
 		--team-id "ACZRKC3LQ9" \
 		--password $$AC_PASSWORD \
@@ -670,10 +668,22 @@ notarize-darwin: require-ac-username require-ac-password
 			--password $$AC_PASSWORD || true; \
 		exit 1; \
 	fi
-	@echo "Stapling notarization ticket..."
-	$(STAPLER_RETRY) xcrun stapler staple $(MACOS_INSTALLER)
+	$(STAPLER_RETRY) xcrun stapler staple "$(2)"
+	$(STAPLER_RETRY) xcrun stapler validate "$(2)"
+endef
+
+# Sparkle mounts the DMG with hdiutil, so Gatekeeper may never see the DMG's ticket.
+.PHONY: notarize-app
+notarize-app: sign-app require-ac-username require-ac-password
+	ditto -c -k --keepParent "$(DARWIN_RELEASE_BUILD)" "$(DARWIN_RELEASE_BUILD).zip"
+	$(call notarize_macos,$(DARWIN_RELEASE_BUILD).zip,$(DARWIN_RELEASE_BUILD))
+	$(RM) "$(DARWIN_RELEASE_BUILD).zip"
+
+.PHONY: notarize-darwin
+notarize-darwin: require-ac-username require-ac-password
+	scripts/ci/sign_macos_dmg.sh "$(DARWIN_RELEASE_BUILD)" "$(MACOS_INSTALLER)"
+	$(call notarize_macos,$(MACOS_INSTALLER),$(MACOS_INSTALLER))
 	codesign --verify --strict --verbose=2 "$(MACOS_INSTALLER)"
-	$(STAPLER_RETRY) xcrun stapler validate "$(MACOS_INSTALLER)"
 	spctl --assess --type open --context context:primary-signature --verbose=4 "$(MACOS_INSTALLER)"
 	@echo "Notarization complete"
 
@@ -696,13 +706,13 @@ package-macos: require-appdmg
 	appdmg appdmg.json $(MACOS_INSTALLER)
 
 .PHONY: macos-release
-macos-release: clean macos pubget gen build-macos-release sign-app package-macos notarize-darwin
+macos-release: clean macos pubget gen build-macos-release notarize-app package-macos notarize-darwin
 
 .PHONY: macos-release-ci
-macos-release-ci: macos pubget gen build-macos-release sign-app package-macos notarize-darwin
+macos-release-ci: macos pubget gen build-macos-release notarize-app package-macos notarize-darwin
 
 .PHONY: macos-profile-ci
-macos-profile-ci: macos pubget gen stage-macos-profile sign-app package-macos notarize-darwin
+macos-profile-ci: macos pubget gen stage-macos-profile notarize-app package-macos notarize-darwin
 
 # Linux Build
 .PHONY: install-linux-deps
