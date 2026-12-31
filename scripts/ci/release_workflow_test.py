@@ -532,6 +532,8 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
         rotate = next(i for i, run in enumerate(runs) if "rotate_android_signing.sh" in run)
         sign = next(i for i, run in enumerate(runs) if "sign_android_update.sh sign" in run)
         self.assertLess(rotate, sign)
+        lineage = runs[rotate].split("rotate_android_signing.sh ")[1].split()[0]
+        self.assertTrue((ROOT / lineage).is_file(), f"{lineage} is not committed")
 
         # The re-signed APKs replace the built ones, and every job that publishes them waits.
         downloaded = next(step["with"] for step in steps if "download-artifact" in step.get("uses", ""))
