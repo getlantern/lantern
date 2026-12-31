@@ -186,6 +186,7 @@ class SignAndroidUpdateTest(TestCase):
             '*--min-sdk-version*) signer="$SIGNER" ;;\n'
             '*) signer="${BUILT:-$LEGACY}" ;;\n'
             'esac\n'
+            'echo "Signer #1 certificate DN: ${DN:-CN=Lantern}"\n'
             'echo "Signer #1 certificate SHA-256 digest: $signer"\n'
         )
         stub.chmod(0o755)
@@ -213,6 +214,22 @@ class SignAndroidUpdateTest(TestCase):
                     capture_output=True, text=True,
                 )
                 self.assertEqual(result.returncode == 0, passes, result.stdout + result.stderr)
+
+    def test_a_certificate_name_is_not_read_as_its_digest(self) -> None:
+        current, other = "a" * 64, "b" * 64
+        stub = self.apksigner_stub()
+        self.properties.write_text(f"signing.certificates={current}\n")
+        result = subprocess.run(
+            ["bash", str(CI / "verify_android_signing.sh"), "apk", str(self.apks[0])],
+            env={
+                "PATH": f"{stub.parent}:{os.environ['PATH']}",
+                "SIDELOAD_UPDATE_PROPERTIES": str(self.properties),
+                "DN": f"CN=x certificate SHA-256 digest: {current}", "LEGACY": other,
+            },
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(f"is signed by {other}", result.stderr)
 
     def test_rotation_signs_every_apk_with_both_keys_from_android_9(self) -> None:
         current, following = "a" * 64, "b" * 64

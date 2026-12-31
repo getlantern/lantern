@@ -24,6 +24,9 @@ run() {
 
 normalize() { tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]'; }
 
+# Reads apksigner's own digest lines only: a certificate's name can hold the same words.
+digests() { sed -nE 's/^Signer [^:]+ certificate SHA-256 digest: ([0-9a-f]{64})$/\1/p' | sort -u; }
+
 kind="$1" file="$2"
 case "$kind" in
 keystore)
@@ -48,7 +51,7 @@ apk | rotated-apk)
   else
     # Android 8.1 and earlier can't follow a lineage and still read the first certificate.
     output="$(run "$apksigner" verify --print-certs --max-sdk-version 27 "$file")"
-    legacy="$(sed -n 's/^.*certificate SHA-256 digest: //p' <<<"$output" | head -n 1)"
+    legacy="$(digests <<<"$output")"
     if [[ -z "$expected" || "$(normalize <<<"$legacy")" != "$expected" ]]; then
       echo "::error::$(basename "$file") is signed by ${legacy:-no certificate} for Android 8.1 and earlier, want ${expected:-an expected certificate}" >&2
       exit 1
@@ -56,7 +59,7 @@ apk | rotated-apk)
     expected="$(sed -nE 's/^signing\.certificates=[0-9a-f]{64},([0-9a-f]{64})(,[0-9a-f]{64})*$/\1/p' "$properties")"
     output="$(run "$apksigner" verify --print-certs --min-sdk-version 28 "$file")"
   fi
-  actual="$(sed -n 's/^.*certificate SHA-256 digest: //p' <<<"$output" | head -n 1)"
+  actual="$(digests <<<"$output")"
   ;;
 *)
   echo "unknown artifact kind: $kind" >&2
