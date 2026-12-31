@@ -19,20 +19,27 @@ class HomeNotifier extends _$HomeNotifier {
   // before new user data arrives.
   bool _isPro = false;
 
+  // Counts updateUserData() calls, so a slow read can tell that the user
+  // signed in while it was pending.
+  int _accountUpdates = 0;
+
   @override
   Future<UserResponseModel> build() async {
     /// Check if user data is stored locally
     /// If yes, load it first to avoid delay in UI
-    final service = ref.read(lanternServiceProvider);
-    await service.waitForRadiance();
-    final result = await service.getUserData();
+    final updates = _accountUpdates;
+    await ref.read(lanternServiceProvider).waitForRadiance();
+    final result = await _readCachedUser();
     return result.fold(
       (failure) {
         appLogger.error('Error getting user data: ${failure.error}');
+        final current = state.value;
+        if (updates != _accountUpdates && current != null) return current;
         throw Exception('Failed to get user data');
       },
       (userData) {
         appLogger.debug('Loaded cached user data');
+        _clearStaleLogin(userData);
         _applyUserData(userData);
         return userData;
       },
@@ -53,32 +60,66 @@ class HomeNotifier extends _$HomeNotifier {
     );
   }
 
-  /// Re-reads cached user data from Go without a loading state.
-  Future<void> reloadUserData({bool afterLogout = false}) async {
+  static bool _isAnonymous(UserResponseModel user) {
+    final profile = user.legacyUserData;
+    return user.id.isEmpty &&
+        profile.email.isEmpty &&
+        !profile.unpassRegistered &&
+        !profile.isPro;
+  }
+
+  bool get hasIdentifiedAccount {
+    final user = state.value;
+    return user != null && !_isAnonymous(user);
+  }
+
+  /// Whether the account shown came from [updateUserData], whose callers pass
+  /// accounts the server just accepted, rather than from the startup read.
+  bool get hasAcceptedAccount => _accountUpdates > 0 && hasIdentifiedAccount;
+
+  /// A sign-out whose event Flutter missed leaves the saved login flag on an anonymous account.
+  void _clearStaleLogin(UserResponseModel userData) {
+    if (!_isAnonymous(userData)) return;
+    if (!ref.read(appSettingProvider).userLoggedIn) return;
+    appLogger.info('Anonymous account at startup. Clearing stale login.');
+    ref.read(appSettingProvider.notifier).setUserLoggedIn(false);
+  }
+
+  /// Reads the cached user data from Go, again if the account was updated
+  /// meanwhile, since the older answer may predate a sign-in.
+  Future<Either<Failure, UserResponseModel>> _readCachedUser() async {
+    while (true) {
+      final updates = _accountUpdates;
+      final result = await ref.read(lanternServiceProvider).getUserData();
+      if (!ref.mounted || updates == _accountUpdates) return result;
+    }
+  }
+
+  /// Re-reads cached user data from Go without a loading state. Reports whether
+  /// the account shown is current: it loaded, or was updated during the read.
+  Future<bool> reloadUserData({bool afterLogout = false}) async {
     // Let a pending build() finish first so its older read cannot overwrite
     // the fresher data.
     try {
       await future;
     } catch (_) {}
-    if (!ref.mounted) return;
-    final result = await ref.read(lanternServiceProvider).getUserData();
-    if (!ref.mounted) return;
-    result.fold(
+    if (!ref.mounted) return false;
+    final updates = _accountUpdates;
+    final result = await _readCachedUser();
+    if (!ref.mounted) return false;
+    return result.fold(
       (failure) {
         appLogger.error('Error reloading user data: ${failure.error}');
+        return updates != _accountUpdates;
       },
       (userData) {
         appLogger.debug('Reloaded cached user data');
         // Unlinking can succeed even when the anonymous account request fails.
-        final profile = userData.legacyUserData;
-        if (afterLogout &&
-            userData.id.isEmpty &&
-            profile.email.isEmpty &&
-            !profile.unpassRegistered &&
-            !profile.isPro) {
+        if (afterLogout && _isAnonymous(userData)) {
           clearLogoutData();
         }
         _applyUserData(userData);
+        return true;
       },
     );
   }
@@ -87,10 +128,13 @@ class HomeNotifier extends _$HomeNotifier {
   Future<void> refreshUser() async {
     state = const AsyncValue.loading();
 
-    final result = await ref.read(lanternServiceProvider).getUserData();
+    final updates = _accountUpdates;
+    final result = await _readCachedUser();
+    if (!ref.mounted) return;
     result.fold(
       (failure) {
         appLogger.error('Error refreshing user data: ${failure.error}');
+        if (updates != _accountUpdates) return;
         state = AsyncValue.error(failure, StackTrace.current);
       },
       (userData) {
@@ -100,9 +144,16 @@ class HomeNotifier extends _$HomeNotifier {
     );
   }
 
+  /// Shows an anonymous account in place of one Go signed out. A failed read keeps the old value.
+  void dropAccount() {
+    if (!ref.mounted) return;
+    _applyUserData(UserResponseModel.fromJson({}));
+  }
+
   /// Updates the user data in state and local storage.
   /// notifies UI about changes.
   void updateUserData(UserResponseModel userData) {
+    _accountUpdates++;
     _applyUserData(userData);
   }
 

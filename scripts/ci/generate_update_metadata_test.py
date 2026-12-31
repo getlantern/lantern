@@ -61,12 +61,18 @@ class GenerateUpdateMetadataTest(TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             artifact = pathlib.Path(tmp) / "lantern-installer-beta.apk"
             artifact.write_bytes(b"apk bytes")
+            signature = base64.b64encode(b"\x30\x06" + b"s" * 6).decode("ascii")
+            (pathlib.Path(tmp) / f"{artifact.name}.update-signature").write_text(
+                signature,
+                encoding="ascii",
+            )
 
             metadata = generate_update_metadata.sidecar_for(
                 artifact,
                 "beta",
                 "9.2.0-beta",
                 "lantern.io",
+                pathlib.Path(tmp),
             )
 
         self.assertEqual(
@@ -88,6 +94,7 @@ class GenerateUpdateMetadataTest(TestCase):
                 ),
                 "size": len(b"apk bytes"),
                 "sha256": hashlib.sha256(b"apk bytes").hexdigest(),
+                "android_update_signature": signature,
             },
         )
 
@@ -181,6 +188,28 @@ class GenerateUpdateMetadataTest(TestCase):
             "https://github.com/getlantern/lantern-update-fixtures/releases/"
             "download/v9.2.0-beta.e2e.123/lantern-installer-beta.exe",
         )
+
+    def test_android_sidecar_requires_a_valid_update_signature(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            artifact = pathlib.Path(tmp) / "lantern-installer.apk"
+            artifact.write_bytes(b"apk bytes")
+
+            def sidecar(signature_dir):
+                return generate_update_metadata.sidecar_for(
+                    artifact, "production", "9.2.0", "lantern.io", signature_dir
+                )
+
+            with self.assertRaisesRegex(RuntimeError, "missing signature directory"):
+                sidecar(None)
+            with self.assertRaisesRegex(RuntimeError, "missing update signature"):
+                sidecar(pathlib.Path(tmp))
+            for signature in ("not base64!", "", base64.b64encode(b"s" * 64).decode("ascii")):
+                with self.subTest(signature=signature):
+                    (pathlib.Path(tmp) / f"{artifact.name}.update-signature").write_text(
+                        signature, encoding="ascii"
+                    )
+                    with self.assertRaisesRegex(RuntimeError, "invalid update signature"):
+                        sidecar(pathlib.Path(tmp))
 
     def test_updater_signature_rejects_invalid_base64(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

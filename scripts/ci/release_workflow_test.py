@@ -19,6 +19,14 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def evaluate_condition(condition: str, values: dict[str, str], cancelled: bool = False) -> bool:
+    condition = re.sub(r"needs\.([\w.-]+)", lambda match: repr(values[match[1]]), condition)
+    condition = condition.replace("always()", "True").replace("cancelled()", str(cancelled))
+    condition = re.sub(r"!(?!=)", " not ", condition).replace("&&", " and ").replace("||", " or ")
+    scope = {"contains": lambda text, part: part in text}
+    return eval(" ".join(condition.split()), {"__builtins__": {}}, scope)
+
+
 class ReleaseWorkflowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
@@ -107,9 +115,8 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
             environment.get("IS_TEST_RUN", "false"),
         )
 
-    def run_metadata(self, tag: str, existing_tags: tuple[str, ...] = ()) -> tuple[subprocess.CompletedProcess, dict[str, str]]:
+    def modern_bash(self) -> str:
         # The Linux runner uses Bash 4+; macOS's system Bash lacks associative arrays.
-        shell = None
         for candidate in (shutil.which("bash"), "/opt/homebrew/bin/bash", "/usr/local/bin/bash"):
             if candidate and Path(candidate).is_file():
                 version = subprocess.run(
@@ -117,11 +124,11 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
                     capture_output=True, timeout=10,
                 )
                 if version.returncode == 0:
-                    shell = candidate
-                    break
-        if shell is None:
-            self.skipTest("release metadata requires Bash 4 or newer")
+                    return candidate
+        raise unittest.SkipTest("this step requires Bash 4 or newer")
 
+    def run_metadata(self, tag: str, existing_tags: tuple[str, ...] = ()) -> tuple[subprocess.CompletedProcess, dict[str, str]]:
+        shell = self.modern_bash()
         step = next(step for step in self.jobs["set-metadata"]["steps"] if step.get("id") == "meta")
         expressions = {
             "github.event_name": "push",
@@ -457,6 +464,109 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
                         self.assertIn(versioned, result.stdout)
                         self.assertEqual(result.stdout.count(latest), 0 if is_test_run == "true" else 1)
 
+    def test_candidate_gate_requires_android_update_signatures(self) -> None:
+        self.assertIn("sign-android-updates", self.jobs["nightly-gate"]["needs"])
+        script = self.jobs["nightly-gate"]["steps"][0]["run"]
+        results = ("METADATA", "PREFLIGHT", "MACOS", "WINDOWS", "LINUX", "ANDROID", "IOS")
+        for build_type, platforms, signing, passes in (
+            ("production", "all", "success", True),
+            ("production", "all", "failure", False),
+            ("beta", "linux,android", "skipped", False),
+            ("beta", "linux", "skipped", True),
+            ("nightly", "all", "skipped", True),
+        ):
+            with self.subTest(build_type=build_type, platforms=platforms, signing=signing):
+                result = subprocess.run(
+                    ["bash", "-c", script],
+                    env={
+                        "PATH": os.environ["PATH"],
+                        "GITHUB_STEP_SUMMARY": str(self.work / "summary"),
+                        "BUILD_TYPE": build_type,
+                        "PLATFORMS": platforms,
+                        "ANDROID_SIGNING_RESULT": signing,
+                        **{f"{name}_RESULT": "success" for name in results},
+                    },
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode == 0, passes, result.stdout + result.stderr)
+
+    def test_only_the_protected_job_reads_the_android_update_key(self) -> None:
+        workflows = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+        readers = [
+            (path.name, line.strip())
+            for path in sorted(workflows.glob("*.yml"))
+            for line in path.read_text().splitlines()
+            if "secrets.ANDROID_UPDATE_SIGNING_KEY" in line
+        ]
+        self.assertEqual([name for name, _ in readers], ["release.yml"])
+        job = self.jobs["sign-android-updates"]
+        self.assertEqual(job["environment"], "android-update-signing")
+        self.assertIn("secrets.ANDROID_UPDATE_SIGNING_KEY", str(job["steps"]))
+        # Metadata generation must look for the signatures where this job puts them.
+        uploaded = next(step["with"]["name"] for step in job["steps"] if "upload-artifact" in step.get("uses", ""))
+        download = next(step for step in self.jobs["publish-update-metadata"]["steps"]
+                        if step.get("with", {}).get("name") == uploaded)
+        self.assertEqual(download["with"]["path"], "update-signatures")
+        for platform, wanted in (("all", True), ("linux,android", True), ("macos,windows", False)):
+            values = {"set-metadata.outputs.platform": platform}
+            self.assertEqual(evaluate_condition(download["if"], values), wanted)
+
+        # It must sign the APKs that build-android.yml uploads.
+        apks = next(step["with"]["name"] for step in job["steps"] if "download-artifact" in step.get("uses", ""))
+        build = yaml.safe_load((workflows / "build-android.yml").read_text())["jobs"]
+        built = [step["with"]["name"] for item in build.values() for step in item["steps"]
+                 if "upload-artifact" in step.get("uses", "")]
+        self.assertIn(apks, built)
+
+    def test_metadata_is_published_only_for_verified_apks(self) -> None:
+        shell = self.modern_bash()
+        step = next(step for step in self.jobs["publish-update-metadata"]["steps"]
+                    if step["name"] == "Publish update metadata sidecars")
+        script = step["run"].replace("${{ needs.set-metadata.outputs.sparkle_version }}", "123")
+        verifier = self.work / "scripts/ci/sign_android_update.sh"
+        verifier.parent.mkdir(parents=True)
+        verifier.write_text('echo "verify $*" >>"$CALLS"\nexit "$VERIFY_EXIT"\n')
+        for name, body in (
+            ("gh", '[ "$2" != download ] || for f in $ASSETS; do : >"release-assets/$f"; done'),
+            ("python3", 'echo metadata >>"$CALLS"; : >update-metadata/x.update.json'),
+            ("aws", 'echo upload >>"$CALLS"'),
+        ):
+            (self.bin / name).write_text(f"#!/bin/sh\n{body}\n")
+        apks = "lantern-installer.apk lantern-installer-armv7.apk"
+        verified = ("verify verify update-signatures release-assets/lantern-installer-armv7.apk"
+                    " release-assets/lantern-installer.apk")
+        for assets, verify_exit, calls in (
+            (f"{apks} lantern-installer.dmg", 0, [verified, "metadata", "upload"]),
+            (apks, 1, [verified]),
+            ("lantern-installer.dmg", 1, ["metadata", "upload"]),
+        ):
+            with self.subTest(assets=assets, verify_exit=verify_exit):
+                log = self.work / "calls"
+                log.write_text("")
+                result = subprocess.run(
+                    [shell, "-e", "-o", "pipefail", "-c", script], cwd=self.work,
+                    env={**self.env, "LC_ALL": "C", "CALLS": str(log), "ASSETS": assets,
+                         "VERIFY_EXIT": str(verify_exit), "APPLICATION_VERSION": "9.2.0"},
+                    text=True, capture_output=True, timeout=10,
+                )
+                self.assertEqual(log.read_text().splitlines(), calls, result.stderr)
+                self.assertEqual(result.returncode == 0, "upload" in calls, result.stderr)
+
+    def test_android_updates_are_signed_only_for_published_channels(self) -> None:
+        condition = self.jobs["sign-android-updates"]["if"]
+        for build_type, build, cancelled, runs in (
+            ("production", "success", False, True),
+            ("beta", "success", False, True),
+            ("nightly", "success", False, False),
+            ("beta", "skipped", False, False),
+            ("beta", "failure", False, False),
+            ("beta", "success", True, False),
+        ):
+            with self.subTest(build_type=build_type, build=build, cancelled=cancelled):
+                values = {"set-metadata.outputs.build_type": build_type, "build-android.result": build}
+                self.assertEqual(evaluate_condition(condition, values, cancelled), runs)
+
     def test_successful_branch_nightlies_can_upload_and_notify(self) -> None:
         def eligible(job_name: str, is_test_run: str, *, cancelled: bool = False,
                      failed_job: str | None = None) -> bool:
@@ -470,13 +580,7 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
             })
             if failed_job:
                 values[f"{failed_job}.result"] = "failure"
-            condition = re.sub(
-                r"needs\.([\w.-]+)", lambda match: repr(values[match[1]]),
-                self.jobs[job_name]["if"],
-            )
-            condition = condition.replace("always()", "True").replace("cancelled()", str(cancelled))
-            condition = re.sub(r"!(?!=)", " not ", condition).replace("&&", " and ").replace("||", " or ")
-            return eval(" ".join(condition.split()), {"__builtins__": {}}, {})
+            return evaluate_condition(self.jobs[job_name]["if"], values, cancelled)
 
         for is_test_run in ("false", "true"):
             for job in ("upload-s3", "upload-release-artifacts", "release-success-notify"):

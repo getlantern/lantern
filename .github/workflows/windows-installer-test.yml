@@ -4,6 +4,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - windows/CMakeLists.txt
       - windows/packaging/exe/**
       - windows/runner/CMakeLists.txt
       - windows/runner/stage_vcredist.props

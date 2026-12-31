@@ -7,18 +7,21 @@ import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.util.Base64
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.getlantern.lantern.BuildConfig
 import org.getlantern.lantern.MainActivity
 import org.getlantern.lantern.utils.AppLogger
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
-import java.util.Locale
 
 data class AndroidSideloadUpdateRequest(
     val url: String,
@@ -37,6 +40,11 @@ object AndroidSideloadInstaller {
     private const val APK_MIME_TYPE = "application/vnd.android.package-archive"
     private const val DOWNLOAD_TIMEOUT_MS = 30_000
 
+    // CI publishes this next to beta and production APKs
+    // (scripts/ci/generate_update_metadata.py).
+    private const val METADATA_SUFFIX = ".update.json"
+    private const val METADATA_MAX_BYTES = 64 * 1024
+
     suspend fun install(
         activity: MainActivity,
         update: AndroidSideloadUpdateRequest,
@@ -49,8 +57,9 @@ object AndroidSideloadInstaller {
         }
 
         val apkFile = withContext(Dispatchers.IO) {
+            val signature = downloadSignature(update.url)
             val file = downloadApk(activity, update.url)
-            verifyDownloadedApk(activity, file, update)
+            verifyDownloadedApk(activity, file, update, signature)
             file
         }
 
@@ -74,11 +83,6 @@ object AndroidSideloadInstaller {
 
     private fun downloadApk(activity: MainActivity, rawUrl: String): File {
         try {
-            val parsedUrl = URL(rawUrl)
-            require(parsedUrl.protocol == "https") {
-                "Android sideload update URL must use HTTPS"
-            }
-
             val updatesDir = File(activity.cacheDir, "updates")
             check(updatesDir.exists() || updatesDir.mkdirs()) {
                 "Unable to create update cache directory"
@@ -89,25 +93,10 @@ object AndroidSideloadInstaller {
             if (partialFile.exists()) partialFile.delete()
 
             AppLogger.d(TAG, "Downloading sideload APK from $rawUrl")
-            val connection = (parsedUrl.openConnection() as HttpURLConnection).apply {
-                connectTimeout = DOWNLOAD_TIMEOUT_MS
-                readTimeout = DOWNLOAD_TIMEOUT_MS
-                instanceFollowRedirects = true
-                requestMethod = "GET"
-            }
-
-            try {
-                val statusCode = connection.responseCode
-                check(statusCode in 200..299) {
-                    "APK download failed with HTTP $statusCode"
+            fetch(rawUrl) { input ->
+                FileOutputStream(partialFile).use { output ->
+                    input.copyTo(output)
                 }
-                connection.inputStream.use { input ->
-                    FileOutputStream(partialFile).use { output ->
-                        input.copyTo(output)
-                    }
-                }
-            } finally {
-                connection.disconnect()
             }
 
             if (apkFile.exists()) apkFile.delete()
@@ -122,20 +111,68 @@ object AndroidSideloadInstaller {
         }
     }
 
+    private fun downloadSignature(apkUrl: String): ByteArray {
+        try {
+            val metadata = fetch(apkUrl + METADATA_SUFFIX) { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                    check(output.size() <= METADATA_MAX_BYTES) { "metadata is too large" }
+                }
+                JSONObject(output.toString("UTF-8"))
+            }
+            return Base64.decode(metadata.getString("android_update_signature"), Base64.DEFAULT)
+        } catch (e: Exception) {
+            val reason = e.localizedMessage ?: e.javaClass.simpleName
+            throw IllegalStateException("Update signature download failed: $reason", e)
+        }
+    }
+
+    private fun <T> fetch(rawUrl: String, read: (InputStream) -> T): T {
+        val url = URL(rawUrl)
+        require(url.protocol == "https") {
+            "Android sideload update URL must use HTTPS"
+        }
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            connectTimeout = DOWNLOAD_TIMEOUT_MS
+            readTimeout = DOWNLOAD_TIMEOUT_MS
+            instanceFollowRedirects = true
+            requestMethod = "GET"
+        }
+        try {
+            val statusCode = connection.responseCode
+            check(statusCode in 200..299) { "HTTP $statusCode" }
+            return connection.inputStream.use(read)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     private fun verifyDownloadedApk(
         activity: MainActivity,
         apkFile: File,
         update: AndroidSideloadUpdateRequest,
+        signature: ByteArray,
     ) {
         require(update.checksum.isNotBlank()) {
             "Update response missing APK SHA256 checksum"
         }
 
-        val expectedChecksum = normalizeHex(update.checksum)
+        val expectedChecksum = SideloadUpdateTrust.normalizeHex(update.checksum)
         val actualChecksum = sha256(apkFile)
         require(actualChecksum == expectedChecksum) {
             "APK checksum mismatch"
         }
+
+        SideloadUpdateTrust.requireValidSignature(
+            apkFile,
+            signature,
+            SideloadUpdateTrust.splitList(BuildConfig.SIDELOAD_UPDATE_PUBLIC_KEYS)
+                .map { Base64.decode(it, Base64.DEFAULT) },
+        )
 
         val archiveInfo = archivePackageInfo(
             activity.packageManager,
@@ -154,14 +191,10 @@ object AndroidSideloadInstaller {
             "APK versionCode $archiveVersionCode is not newer than installed $currentVersionCode"
         }
 
-        val expectedCert = normalizeHex(BuildConfig.SIDELOAD_SIGNING_CERTIFICATE_SHA256)
-        require(expectedCert.isNotBlank()) {
-            "Expected sideload signing certificate is not configured"
-        }
-        val certDigests = signingCertificateSha256s(activity.packageManager, apkFile)
-        require(certDigests.contains(expectedCert)) {
-            "APK signing certificate does not match expected sideload certificate"
-        }
+        SideloadUpdateTrust.requireTrustedCertificate(
+            signingCertificateSha256(activity.packageManager, apkFile),
+            BuildConfig.SIDELOAD_SIGNING_CERTIFICATES,
+        )
     }
 
     private fun launchPackageInstaller(activity: MainActivity, apkFile: File) {
@@ -178,20 +211,14 @@ object AndroidSideloadInstaller {
         activity.startActivity(intent)
     }
 
-    private fun signingCertificateSha256s(
+    private fun signingCertificateSha256(
         packageManager: PackageManager,
         apkFile: File,
-    ): Set<String> {
-        @Suppress("DEPRECATION")
-        val signatureFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            PackageManager.GET_SIGNING_CERTIFICATES
-        } else {
-            PackageManager.GET_SIGNATURES
-        }
+    ): String {
         val info = archivePackageInfo(
             packageManager,
             apkFile,
-            signatureFlags,
+            SideloadUpdateTrust.archiveCertificateFlags(Build.VERSION.SDK_INT),
         ) ?: throw IllegalStateException("Unable to read APK signing metadata")
 
         val signatures: Array<Signature>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -206,9 +233,7 @@ object AndroidSideloadInstaller {
         require(signatures != null && signatures.size == 1) {
             "Expected exactly one APK signing certificate, found ${signatures?.size ?: 0}"
         }
-        return signatures.map { signature: Signature ->
-            sha256(signature.toByteArray())
-        }.toSet()
+        return sha256(signatures.single().toByteArray())
     }
 
     @Suppress("DEPRECATION")
@@ -260,13 +285,6 @@ object AndroidSideloadInstaller {
 
     private fun sha256(bytes: ByteArray): String {
         return MessageDigest.getInstance("SHA-256").digest(bytes).toHex()
-    }
-
-    private fun normalizeHex(value: String): String {
-        return value.trim()
-            .replace(":", "")
-            .replace(" ", "")
-            .lowercase(Locale.US)
     }
 
     private fun ByteArray.toHex(): String =

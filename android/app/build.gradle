@@ -40,10 +40,16 @@ def lanternFlutterTargets = lanternAbis.collect { flutterAbiNames[it] }
 project.ext.set("target-platform", lanternFlutterTargets.join(','))
 apply plugin: "dev.flutter.flutter-gradle-plugin"
 
-def sideloadSigningCertificateSha256 =
+def sideloadTrust = new Properties()
+file("${rootProject.projectDir}/sideload-update.properties").withInputStream { sideloadTrust.load(it) }
+// A local build can trust its own signer as well; the pinned ones always stay.
+def sideloadSigningCertificates = [
+        sideloadTrust.getProperty("signing.certificates"),
         hasRelProp('SIDELOAD_SIGNING_CERTIFICATE_SHA256')
                 ? project.property('SIDELOAD_SIGNING_CERTIFICATE_SHA256').toString().trim()
-                : "108f612ae55354078ec12b10bb705362840d48fa78b9262c11b6d0adeff6f289"
+                : null,
+].findAll { it }.join(',')
+def sideloadUpdatePublicKeys = sideloadTrust.getProperty("update.public-keys", "").trim()
 def sideloadUpdates = project.findProperty("lantern.sideloadUpdates") == "true"
 def sideloadManifestPath = "$buildDir/generated/lantern/sideload/AndroidManifest.xml"
 // Play AAB passes false; sideload builds keep cleartext for the Alipay gateway.
@@ -385,7 +391,8 @@ android {
         versionCode = code
         // Direct Gradle test builds do not refresh Flutter's local.properties.
         versionName = project.findProperty("lantern.versionName") ?: flutter.versionName
-        buildConfigField "String", "SIDELOAD_SIGNING_CERTIFICATE_SHA256", "\"${sideloadSigningCertificateSha256}\""
+        buildConfigField "String", "SIDELOAD_SIGNING_CERTIFICATES", buildConfigString(sideloadSigningCertificates)
+        buildConfigField "String", "SIDELOAD_UPDATE_PUBLIC_KEYS", buildConfigString(sideloadUpdatePublicKeys)
         manifestPlaceholders = [
                 appName: androidIdentity.appLabel,
                 appLabel: androidIdentity.appLabel,
@@ -466,7 +473,7 @@ android {
             debuggable true
             signingConfig signingConfigs.debug
             buildConfigField "boolean", "DEVELOPMENT_MODE", "true"
-            buildConfigField "String", "SIDELOAD_SIGNING_CERTIFICATE_SHA256", "\"\""
+            buildConfigField "String", "SIDELOAD_SIGNING_CERTIFICATES", "\"\""
         }
 
         release {

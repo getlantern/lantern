@@ -2720,3 +2720,9 @@ msgstr "Toplam %s"
 
 msgid "subscription_commitment_info"
 msgstr "Apple ID hesabınızdan tahsil edilecek, her biri %s tutarında aylık ödeme taahhüt ediyorsunuz. Ödeme sayısı: %s (toplam %s). Yenileme tarihinden en az bir gün önce iptal edilmezse taahhüt otomatik olarak %s ay daha yenilenir. Daha önce iptal ederseniz kalan ödemeler yine de tahsil edilir. App Store Ayarları'ndan yönetin veya iptal edin."
+
+msgid "signed_out_title"
+msgstr "Oturumunuz kapatıldı"
+
+msgid "signed_out_body"
+msgstr "Bu cihazda hesabınızı doğrulayamadık, bu yüzden güvenliği için oturumunuz kapatıldı. Devam etmek için tekrar giriş yapın."

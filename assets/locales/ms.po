@@ -2727,3 +2727,9 @@ msgstr "Jumlah %s"
 
 msgid "subscription_commitment_info"
 msgstr "Anda komited kepada %s bayaran bulanan sebanyak %s (jumlah %s), yang dicaj kepada Apple ID anda. Komitmen diperbaharui secara automatik untuk %s bulan lagi kecuali dibatalkan sekurang-kurangnya satu hari sebelum tarikh pembaharuan. Jika anda membatalkan lebih awal, baki bayaran tetap dicaj. Urus atau batalkan dalam Tetapan App Store."
+
+msgid "signed_out_title"
+msgstr "Anda telah dilog keluar"
+
+msgid "signed_out_body"
+msgstr "Kami tidak dapat mengesahkan akaun anda pada peranti ini, jadi anda telah dilog keluar untuk memastikannya selamat. Log masuk semula untuk meneruskan."
