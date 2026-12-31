@@ -76,10 +76,6 @@ class _SettingState extends ConsumerState<Setting>
         .watch(featureFlagProvider)
         .getBool(FeatureFlag.unbounded);
 
-    final hasProSession = hasRegisteredProAccount(user);
-
-    final isAuthenticated = appSetting.userLoggedIn || hasProSession;
-
     final locale = appSetting.locale;
     final themeMode = appSetting.themeMode;
     final textTheme = Theme.of(context).textTheme;
@@ -137,7 +133,7 @@ class _SettingState extends ConsumerState<Setting>
               ),
             ),
           const SizedBox(height: defaultSize),
-          if (!isAuthenticated)
+          if (!userLoggedIn)
             AppCard(
               padding: EdgeInsets.zero,
               child: Column(
@@ -148,15 +144,17 @@ class _SettingState extends ConsumerState<Setting>
                     icon: AppImagePaths.signIn,
                     onPressed: () => settingMenuTap(_SettingType.signIn),
                   ),
-                  DividerSpace(),
-                  // Pre-v10 users look for the old device link code here.
-                  AppTile(
-                    tileKey: const Key('setting.authorize_device_tile'),
-                    label: 'authorize_device_for_pro'.i18n,
-                    icon: AppImagePaths.connectDevice,
-                    onPressed: () =>
-                        settingMenuTap(_SettingType.authorizeDevice),
-                  ),
+                  if (!hasRegisteredProAccount(user)) ...[
+                    DividerSpace(),
+                    // Pre-v10 users look for the old device link code here.
+                    AppTile(
+                      tileKey: const Key('setting.authorize_device_tile'),
+                      label: 'authorize_device_for_pro'.i18n,
+                      icon: AppImagePaths.connectDevice,
+                      onPressed: () =>
+                          settingMenuTap(_SettingType.authorizeDevice),
+                    ),
+                  ],
                 ],
               ),
             ),
