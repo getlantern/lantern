@@ -1,0 +1,15 @@
+Screen on: 45s (10.0%) 1x
+Statistics since last charge:
+  Screen on: 5s 1ms (25.0%) 1x, Interactive: 9s (45.0%)
+  Cellular Statistics:
+     Cellular Radio Access Technology:
+       LTE 1m 10s (30.0%)
+       LTE_CA 1m 10s (30.0%)
+       NR 31s 250ms (10.0%)
+       hspa 40s (10.0%)
+       gsm 30s (5.0%)
+       other 55s (5.0%)
+       none 45s (5.0%)
+       oos 45s (5.0%)
+     Cellular Rx signal strength (RSRP):
+       test only: 50s (20.0%)
