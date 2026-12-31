@@ -174,13 +174,18 @@ class SignAndroidUpdateTest(TestCase):
                 self.assertEqual(result.returncode == 0, passes, result.stdout + result.stderr)
 
     def apksigner_stub(self) -> pathlib.Path:
-        # Prints $LEGACY for the Android 8.1 view and $SIGNER otherwise; records "sign" calls.
+        # Prints $LEGACY for the Android 8.1 view, $SIGNER from Android 9 and $BUILT
+        # (default $LEGACY) for an APK as built; records "sign" calls.
         stub = self.work / "bin" / "apksigner"
         stub.parent.mkdir()
         stub.write_text(
             '#!/bin/sh\n'
             'if [ "$1" = sign ]; then echo "$*" >>"$CALLS"; exit 0; fi\n'
-            'case "$*" in *--max-sdk-version*) signer="$LEGACY" ;; *) signer="$SIGNER" ;; esac\n'
+            'case "$*" in\n'
+            '*--max-sdk-version*) signer="$LEGACY" ;;\n'
+            '*--min-sdk-version*) signer="$SIGNER" ;;\n'
+            '*) signer="${BUILT:-$LEGACY}" ;;\n'
+            'esac\n'
             'echo "Signer #1 certificate SHA-256 digest: $signer"\n'
         )
         stub.chmod(0o755)
@@ -258,6 +263,12 @@ class SignAndroidUpdateTest(TestCase):
                 result = rotate(overrides, path)
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(error, result.stderr)
+
+        # An APK the build didn't sign with the current key is never signed.
+        result = rotate({"BUILT": "c" * 64})
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("is signed by", result.stderr)
+        self.assertEqual(calls.read_text(), "")
 
     def test_the_app_reads_the_published_metadata_field(self) -> None:
         installer = next((CI.parents[1] / "android/app/src/main").rglob("AndroidSideloadInstaller.kt")).read_text()

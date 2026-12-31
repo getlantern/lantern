@@ -15,6 +15,11 @@ shift
 [[ $# -gt 0 ]] || { echo "no APKs to sign" >&2; exit 2; }
 [[ -f "$lineage" ]] || { echo "::error::missing signing lineage: $lineage" >&2; exit 1; }
 
+# Only rotate what build-android.yml signed with the current key.
+for apk in "$@"; do
+  bash "$(dirname "$0")/verify_android_signing.sh" apk "$apk"
+done
+
 property() {
   sed -nE "s/^$1[[:space:]]*[=:][[:space:]]*//p" <<<"${GRADLE_PROPERTIES:?}" | tr -d '\r' | head -n 1
 }
