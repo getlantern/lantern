@@ -257,7 +257,7 @@ msgid "allow_unknown_app_installs"
 msgstr "Allow app installs"
 
 msgid "android_sideload_install_permission_message"
-msgstr "Android needs permission to install updates from Lantern. Turn on Allow from this source, then check for updates again."
+msgstr "Lantern سے اپ ڈیٹس انسٹال کرنے کے لیے Android کو اجازت درکار ہے۔ اجازت دیں پر ٹیپ کریں، پھر اس ماخذ سے اجازت دیں آن کریں۔ آپ کے واپس آنے پر اپ ڈیٹ جاری رہے گی۔"
 
 msgid "error_install_update"
 msgstr "Unable to install update"
@@ -2556,3 +2556,27 @@ msgstr "آپ کو سائن آؤٹ کر دیا گیا ہے"
 
 msgid "signed_out_body"
 msgstr "ہم اس ڈیوائس پر آپ کے اکاؤنٹ کی تصدیق نہیں کر سکے، اس لیے اسے محفوظ رکھنے کے لیے آپ کو سائن آؤٹ کر دیا گیا۔ جاری رکھنے کے لیے دوبارہ سائن ان کریں۔"
+
+msgid "update_available_version"
+msgstr "Lantern %s دستیاب ہے۔"
+
+msgid "update_downloading"
+msgstr "اپ ڈیٹ ڈاؤن لوڈ ہو رہی ہے"
+
+msgid "update_downloading_percent"
+msgstr "اپ ڈیٹ ڈاؤن لوڈ ہو رہی ہے %s"
+
+msgid "update_download_continues"
+msgstr "اپ ڈیٹ ڈاؤن لوڈ ہونے کے دوران آپ Lantern استعمال کرتے رہ سکتے ہیں۔ ایپ بند نہ کریں، ورنہ ڈاؤن لوڈ رک جائے گا۔"
+
+msgid "update_downloaded"
+msgstr "اپ ڈیٹ ڈاؤن لوڈ ہو گئی"
+
+msgid "update_tap_to_install"
+msgstr "انسٹال کرنے کے لیے ٹیپ کریں"
+
+msgid "install"
+msgstr "انسٹال کریں"
+
+msgid "hide"
+msgstr "چھپائیں"

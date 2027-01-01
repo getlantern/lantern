@@ -234,9 +234,7 @@ msgid "allow_unknown_app_installs"
 msgstr "অ্যাপ ইনস্টলের অনুমতি দিন"
 
 msgid "android_sideload_install_permission_message"
-msgstr ""
-"Lantern থেকে আপডেট ইনস্টল করতে Android-এর অনুমতি প্রয়োজন। 'এই উৎস থেকে "
-"অনুমতি দিন' চালু করুন, তারপর আবার আপডেটের জন্য চেক করুন।"
+msgstr "Lantern থেকে আপডেট ইনস্টল করতে Android-এর অনুমতি প্রয়োজন। অনুমতি দিন-এ ট্যাপ করুন, তারপর এই উৎস থেকে অনুমতি দিন চালু করুন। আপনি ফিরে এলে আপডেট চলতে থাকবে।"
 
 msgid "error_install_update"
 msgstr "আপডেট ইনস্টল করা যায়নি"
@@ -2720,3 +2718,27 @@ msgstr "আপনাকে সাইন আউট করা হয়েছে"
 
 msgid "signed_out_body"
 msgstr "আমরা এই ডিভাইসে আপনার অ্যাকাউন্ট যাচাই করতে পারিনি, তাই এটি সুরক্ষিত রাখতে আপনাকে সাইন আউট করা হয়েছে। চালিয়ে যেতে আবার সাইন ইন করুন।"
+
+msgid "update_available_version"
+msgstr "Lantern %s উপলব্ধ।"
+
+msgid "update_downloading"
+msgstr "আপডেট ডাউনলোড হচ্ছে"
+
+msgid "update_downloading_percent"
+msgstr "আপডেট ডাউনলোড হচ্ছে %s"
+
+msgid "update_download_continues"
+msgstr "আপডেট ডাউনলোড হওয়ার সময় আপনি Lantern ব্যবহার চালিয়ে যেতে পারেন। অ্যাপটি বন্ধ করবেন না, নইলে ডাউনলোড থেমে যাবে।"
+
+msgid "update_downloaded"
+msgstr "আপডেট ডাউনলোড হয়েছে"
+
+msgid "update_tap_to_install"
+msgstr "ইনস্টল করতে ট্যাপ করুন"
+
+msgid "install"
+msgstr "ইনস্টল করুন"
+
+msgid "hide"
+msgstr "লুকান"

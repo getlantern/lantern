@@ -237,9 +237,7 @@ msgid "allow_unknown_app_installs"
 msgstr "Benarkan pemasangan aplikasi"
 
 msgid "android_sideload_install_permission_message"
-msgstr ""
-"Android memerlukan kebenaran untuk memasang kemas kini daripada Lantern. "
-"Hidupkan Benarkan daripada sumber ini, kemudian semak kemas kini semula."
+msgstr "Android memerlukan kebenaran untuk memasang kemas kini daripada Lantern. Ketik Benarkan, kemudian hidupkan Benarkan daripada sumber ini. Kemas kini akan diteruskan apabila anda kembali."
 
 msgid "error_install_update"
 msgstr "Tidak dapat memasang kemas kini"
@@ -2733,3 +2731,27 @@ msgstr "Anda telah dilog keluar"
 
 msgid "signed_out_body"
 msgstr "Kami tidak dapat mengesahkan akaun anda pada peranti ini, jadi anda telah dilog keluar untuk memastikannya selamat. Log masuk semula untuk meneruskan."
+
+msgid "update_available_version"
+msgstr "Lantern %s tersedia."
+
+msgid "update_downloading"
+msgstr "Memuat turun kemas kini"
+
+msgid "update_downloading_percent"
+msgstr "Memuat turun kemas kini %s"
+
+msgid "update_download_continues"
+msgstr "Anda boleh terus menggunakan Lantern semasa kemas kini dimuat turun. Jangan tutup apl, atau muat turun akan berhenti."
+
+msgid "update_downloaded"
+msgstr "Kemas kini dimuat turun"
+
+msgid "update_tap_to_install"
+msgstr "Ketik untuk memasang"
+
+msgid "install"
+msgstr "Pasang"
+
+msgid "hide"
+msgstr "Sembunyikan"

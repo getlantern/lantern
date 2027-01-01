@@ -235,9 +235,7 @@ msgid "allow_unknown_app_installs"
 msgstr "အက်ပ်ထည့်သွင်းခြင်းကို ခွင့်ပြုရန်"
 
 msgid "android_sideload_install_permission_message"
-msgstr ""
-"Lantern မှ အပ်ဒိတ်များ ထည့်သွင်းရန် Android တွင် ခွင့်ပြုချက် လိုအပ်သည်။ "
-"ဤရင်းမြစ်မှ ခွင့်ပြုရန်ကို ဖွင့်ပြီး အပ်ဒိတ်များကို ထပ်စစ်ဆေးပါ။"
+msgstr "Lantern မှ အပ်ဒိတ်များ ထည့်သွင်းရန် Android ၏ ခွင့်ပြုချက် လိုအပ်ပါသည်။ ခွင့်ပြုရန် ကိုနှိပ်ပြီး ဤရင်းမြစ်မှ ခွင့်ပြုရန် ကို ဖွင့်ပါ။ သင်ပြန်လာသောအခါ အပ်ဒိတ် ဆက်လုပ်ပါမည်။"
 
 msgid "error_install_update"
 msgstr "အပ်ဒိတ် ထည့်သွင်း၍မရပါ"
@@ -2757,3 +2755,30 @@ msgstr "သင်သည် လစဉ်ပေးချေမှု %s ကြိ�
 
 msgid "signed_out_title"
 msgstr "သင် အကောင့်မှ ထွက်သွားပါပြီ"
+
+msgid "update_available_version"
+msgstr "Lantern %s ရနိုင်ပါပြီ။"
+
+msgid "update_downloading"
+msgstr "အပ်ဒိတ် ဒေါင်းလုဒ်လုပ်နေသည်"
+
+msgid "update_downloading_percent"
+msgstr "အပ်ဒိတ် ဒေါင်းလုဒ်လုပ်နေသည် %s"
+
+msgid "update_download_continues"
+msgstr "အပ်ဒိတ် ဒေါင်းလုဒ်လုပ်နေစဉ် Lantern ကို ဆက်သုံးနိုင်ပါသည်။ အက်ပ်ကို မပိတ်ပါနှင့်၊ ပိတ်လျှင် ဒေါင်းလုဒ် ရပ်သွားပါမည်။"
+
+msgid "update_downloaded"
+msgstr "အပ်ဒိတ် ဒေါင်းလုဒ်လုပ်ပြီးပါပြီ"
+
+msgid "update_tap_to_install"
+msgstr "ထည့်သွင်းရန် နှိပ်ပါ"
+
+msgid "install"
+msgstr "ထည့်သွင်းပါ"
+
+msgid "hide"
+msgstr "ဖျောက်ရန်"
+
+msgid "signed_out_body"
+msgstr "ဤစက်ပစ္စည်းပေါ်တွင် သင့်အကောင့်ကို အတည်ပြု၍မရသဖြင့် လုံခြုံရေးအတွက် သင့်ကို အကောင့်မှ ထွက်ပေးလိုက်ပါသည်။ ဆက်လက်အသုံးပြုရန် ထပ်မံဝင်ရောက်ပါ။"

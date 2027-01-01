@@ -233,9 +233,7 @@ msgid "allow_unknown_app_installs"
 msgstr "د اپ انسټال اجازه ورکړئ"
 
 msgid "android_sideload_install_permission_message"
-msgstr ""
-"اندروید د Lantern څخه د اپډیټونو انسټالولو لپاره اجازې ته اړتیا لري. له دې "
-"سرچینې څخه اجازه فعاله کړئ، بیا یو ځل بیا اپډیټونه وګورئ."
+msgstr "Android د Lantern څخه د اپډیټونو د نصبولو اجازې ته اړتیا لري. اجازه ورکړئ باندې ټک وکړئ، بیا له دې سرچینې اجازه ورکړئ فعال کړئ. کله چې بیرته راشئ، اپډیټ به دوام وکړي."
 
 msgid "error_install_update"
 msgstr "اپډیټ نه شي انسټالېدلی"
@@ -2745,3 +2743,27 @@ msgstr "تاسو له حساب څخه ووېستل شوئ"
 
 msgid "signed_out_body"
 msgstr "موږ ستاسو حساب په دې وسیله تایید نه کړای شو، نو د خوندي ساتلو لپاره له حساب څخه ووېستل شوئ. د دوام لپاره بیا ننوځئ."
+
+msgid "update_available_version"
+msgstr "Lantern %s شتون لري."
+
+msgid "update_downloading"
+msgstr "اپډیټ ډاونلوډ کیږي"
+
+msgid "update_downloading_percent"
+msgstr "اپډیټ ډاونلوډ کیږي %s"
+
+msgid "update_download_continues"
+msgstr "تاسو کولی شئ د اپډیټ د ډاونلوډ پر مهال Lantern وکاروئ. اپ مه بندوئ، کنه ډاونلوډ به ودریږي."
+
+msgid "update_downloaded"
+msgstr "اپډیټ ډاونلوډ شو"
+
+msgid "update_tap_to_install"
+msgstr "د نصبولو لپاره ټک وکړئ"
+
+msgid "install"
+msgstr "نصب کړئ"
+
+msgid "hide"
+msgstr "پټ کړئ"

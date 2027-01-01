@@ -243,9 +243,7 @@ msgid "allow_unknown_app_installs"
 msgstr "Разрешить установку приложений"
 
 msgid "android_sideload_install_permission_message"
-msgstr ""
-"Android требуется разрешение на установку обновлений из Lantern. Включите "
-"«Разрешить из этого источника», затем снова проверьте обновления."
+msgstr "Android нужно разрешение на установку обновлений из Lantern. Нажмите «Разрешить», затем включите «Разрешить установку из этого источника». Обновление продолжится, когда вы вернётесь."
 
 msgid "error_install_update"
 msgstr "Не удалось установить обновление"
@@ -2736,3 +2734,27 @@ msgstr "Не удалось подтвердить ваш аккаунт на э
 
 msgid "offer_price_every"
 msgstr "%s раз в %s"
+
+msgid "update_available_version"
+msgstr "Доступна версия Lantern %s."
+
+msgid "update_downloading"
+msgstr "Загрузка обновления"
+
+msgid "update_downloading_percent"
+msgstr "Загрузка обновления %s"
+
+msgid "update_download_continues"
+msgstr "Вы можете пользоваться Lantern, пока загружается обновление. Не закрывайте приложение, иначе загрузка прервётся."
+
+msgid "update_downloaded"
+msgstr "Обновление загружено"
+
+msgid "update_tap_to_install"
+msgstr "Нажмите, чтобы установить"
+
+msgid "install"
+msgstr "Установить"
+
+msgid "hide"
+msgstr "Скрыть"

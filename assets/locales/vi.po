@@ -238,9 +238,7 @@ msgid "allow_unknown_app_installs"
 msgstr "Cho phép cài đặt ứng dụng"
 
 msgid "android_sideload_install_permission_message"
-msgstr ""
-"Android cần quyền để cài đặt bản cập nhật từ Lantern. Hãy bật Cho phép từ "
-"nguồn này, sau đó kiểm tra cập nhật lại."
+msgstr "Android cần quyền để cài đặt bản cập nhật từ Lantern. Nhấn Cho phép, sau đó bật Cho phép từ nguồn này. Quá trình cập nhật sẽ tiếp tục khi bạn quay lại."
 
 msgid "error_install_update"
 msgstr "Không thể cài đặt bản cập nhật"
@@ -2724,3 +2722,27 @@ msgstr "Bạn đã bị đăng xuất"
 
 msgid "signed_out_body"
 msgstr "Chúng tôi không thể xác minh tài khoản của bạn trên thiết bị này, nên bạn đã bị đăng xuất để giữ an toàn cho tài khoản. Hãy đăng nhập lại để tiếp tục."
+
+msgid "update_available_version"
+msgstr "Đã có Lantern %s."
+
+msgid "update_downloading"
+msgstr "Đang tải bản cập nhật"
+
+msgid "update_downloading_percent"
+msgstr "Đang tải bản cập nhật %s"
+
+msgid "update_download_continues"
+msgstr "Bạn có thể tiếp tục dùng Lantern trong khi tải bản cập nhật. Đừng đóng ứng dụng, nếu không quá trình tải xuống sẽ dừng."
+
+msgid "update_downloaded"
+msgstr "Đã tải xuống bản cập nhật"
+
+msgid "update_tap_to_install"
+msgstr "Nhấn để cài đặt"
+
+msgid "install"
+msgstr "Cài đặt"
+
+msgid "hide"
+msgstr "Ẩn"

@@ -231,9 +231,7 @@ msgid "allow_unknown_app_installs"
 msgstr "Programma gurnamaga rugsat beriň"
 
 msgid "android_sideload_install_permission_message"
-msgstr ""
-"Android Lantern-den täzelenmeleri gurnamak üçin rugsat gerek. Bu çeşmeden "
-"rugsat ber opsiýasyny açyň, soňra täzelenmeleri ýene barlaň."
+msgstr "Android-e Lantern-den täzelenmeleri gurnamak üçin rugsat gerek. Rugsat ber düwmesine basyň, soňra Bu çeşmeden rugsat ber sazlamasyny açyň. Yzyňyza gaýdyp gelseňiz, täzelenme dowam eder."
 
 msgid "error_install_update"
 msgstr "Täzelenmäni gurnap bolmady"
@@ -2706,3 +2704,27 @@ msgstr "Hasapdan çykaryldyňyz"
 
 msgid "signed_out_body"
 msgstr "Bu enjamda hasabyňyzy tassyklap bilmedik, şonuň üçin howpsuzlygy üçin hasapdan çykaryldyňyz. Dowam etmek üçin täzeden içeri giriň."
+
+msgid "update_available_version"
+msgstr "Lantern %s elýeterli."
+
+msgid "update_downloading"
+msgstr "Täzelenme ýüklenýär"
+
+msgid "update_downloading_percent"
+msgstr "Täzelenme ýüklenýär %s"
+
+msgid "update_download_continues"
+msgstr "Täzelenme ýüklenip alynýarka Lantern-i ulanmagy dowam edip bilersiňiz. Programmany ýapmaň, ýogsa ýüklemek duruzylar."
+
+msgid "update_downloaded"
+msgstr "Täzelenme ýüklendi"
+
+msgid "update_tap_to_install"
+msgstr "Gurmak üçin basyň"
+
+msgid "install"
+msgstr "Gur"
+
+msgid "hide"
+msgstr "Gizle"

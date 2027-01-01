@@ -227,7 +227,7 @@ msgid "allow_unknown_app_installs"
 msgstr "允许安装应用"
 
 msgid "android_sideload_install_permission_message"
-msgstr "Android 需要权限才能安装来自蓝灯的更新。请开启“允许来自此来源的应用”，然后再次检查更新。"
+msgstr "Android 需要权限才能安装来自蓝灯的更新。点按“允许”，然后开启“允许来自此来源的应用”。返回后更新将继续。"
 
 msgid "error_install_update"
 msgstr "无法安装更新"
@@ -2575,3 +2575,27 @@ msgstr "您已退出登录"
 
 msgid "signed_out_body"
 msgstr "我们无法在此设备上验证您的账户，为保障账户安全，已将您退出登录。重新登录即可继续。"
+
+msgid "update_available_version"
+msgstr "蓝灯 %s 已推出。"
+
+msgid "update_downloading"
+msgstr "正在下载更新"
+
+msgid "update_downloading_percent"
+msgstr "正在下载更新 %s"
+
+msgid "update_download_continues"
+msgstr "下载更新期间，您可以继续使用蓝灯。请勿关闭应用，否则下载将停止。"
+
+msgid "update_downloaded"
+msgstr "更新已下载"
+
+msgid "update_tap_to_install"
+msgstr "点按即可安装"
+
+msgid "install"
+msgstr "安装"
+
+msgid "hide"
+msgstr "隐藏"

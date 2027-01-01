@@ -229,7 +229,7 @@ msgid "allow_unknown_app_installs"
 msgstr "允許安裝應用程式"
 
 msgid "android_sideload_install_permission_message"
-msgstr "Android 需要權限才能安裝來自 Lantern 的更新。請開啟「允許來自此來源」，然後再次檢查更新。"
+msgstr "Android 需要權限才能安裝來自 Lantern 的更新。輕觸「允許」，然後開啟「允許這個來源的應用程式」。你返回後更新會繼續。"
 
 msgid "error_install_update"
 msgstr "無法安裝更新"
@@ -2580,3 +2580,27 @@ msgstr "你已登出"
 
 msgid "signed_out_body"
 msgstr "我們無法在這台裝置上驗證你的帳號，為了保護帳號安全，已將你登出。重新登入即可繼續。"
+
+msgid "update_available_version"
+msgstr "Lantern %s 已推出。"
+
+msgid "update_downloading"
+msgstr "正在下載更新"
+
+msgid "update_downloading_percent"
+msgstr "正在下載更新 %s"
+
+msgid "update_download_continues"
+msgstr "下載更新期間，你可以繼續使用 Lantern。請勿關閉應用程式，否則下載會停止。"
+
+msgid "update_downloaded"
+msgstr "更新已下載"
+
+msgid "update_tap_to_install"
+msgstr "輕觸即可安裝"
+
+msgid "install"
+msgstr "安裝"
+
+msgid "hide"
+msgstr "隱藏"

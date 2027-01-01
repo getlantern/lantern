@@ -241,10 +241,7 @@ msgid "allow_unknown_app_installs"
 msgstr "Uygulama yüklemeye izin ver"
 
 msgid "android_sideload_install_permission_message"
-msgstr ""
-"Android'in Lantern'den güncelleme yüklemek için izne ihtiyacı var. Bu "
-"kaynaktan izin ver seçeneğini açın, ardından güncellemeleri yeniden kontrol "
-"edin."
+msgstr "Android, Lantern üzerinden güncelleme yüklemek için izin istiyor. İzin Ver'e dokunun, ardından Bu kaynaktan izin ver seçeneğini açın. Geri döndüğünüzde güncelleme devam eder."
 
 msgid "error_install_update"
 msgstr "Güncelleme yüklenemedi"
@@ -2726,3 +2723,27 @@ msgstr "Oturumunuz kapatıldı"
 
 msgid "signed_out_body"
 msgstr "Bu cihazda hesabınızı doğrulayamadık, bu yüzden güvenliği için oturumunuz kapatıldı. Devam etmek için tekrar giriş yapın."
+
+msgid "update_available_version"
+msgstr "Lantern %s mevcut."
+
+msgid "update_downloading"
+msgstr "Güncelleme indiriliyor"
+
+msgid "update_downloading_percent"
+msgstr "Güncelleme indiriliyor %s"
+
+msgid "update_download_continues"
+msgstr "Güncelleme indirilirken Lantern'i kullanmaya devam edebilirsiniz. Uygulamayı kapatmayın, aksi halde indirme durur."
+
+msgid "update_downloaded"
+msgstr "Güncelleme indirildi"
+
+msgid "update_tap_to_install"
+msgstr "Yüklemek için dokunun"
+
+msgid "install"
+msgstr "Yükle"
+
+msgid "hide"
+msgstr "Gizle"

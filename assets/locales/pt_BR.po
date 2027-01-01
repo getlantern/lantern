@@ -241,9 +241,7 @@ msgid "allow_unknown_app_installs"
 msgstr "Permitir instalação de apps"
 
 msgid "android_sideload_install_permission_message"
-msgstr ""
-"O Android precisa de permissão para instalar atualizações do Lantern. Ative "
-"Permitir desta fonte e verifique as atualizações novamente."
+msgstr "O Android precisa de permissão para instalar atualizações do Lantern. Toque em Permitir e ative Permitir desta fonte. A atualização continua quando você voltar."
 
 msgid "error_install_update"
 msgstr "Não foi possível instalar a atualização"
@@ -2736,3 +2734,27 @@ msgstr "Sessão encerrada"
 
 msgid "signed_out_body"
 msgstr "Não conseguimos verificar sua conta neste dispositivo, então encerramos sua sessão para mantê-la segura. Entre novamente para continuar."
+
+msgid "update_available_version"
+msgstr "Lantern %s está disponível."
+
+msgid "update_downloading"
+msgstr "Baixando atualização"
+
+msgid "update_downloading_percent"
+msgstr "Baixando atualização %s"
+
+msgid "update_download_continues"
+msgstr "Você pode continuar usando o Lantern enquanto a atualização é baixada. Não feche o app, ou o download será interrompido."
+
+msgid "update_downloaded"
+msgstr "Atualização baixada"
+
+msgid "update_tap_to_install"
+msgstr "Toque para instalar"
+
+msgid "install"
+msgstr "Instalar"
+
+msgid "hide"
+msgstr "Ocultar"

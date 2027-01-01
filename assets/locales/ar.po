@@ -243,9 +243,7 @@ msgid "allow_unknown_app_installs"
 msgstr "السماح بتثبيت التطبيقات"
 
 msgid "android_sideload_install_permission_message"
-msgstr ""
-"يحتاج أندرويد إلى إذن لتثبيت التحديثات من Lantern. فعّل خيار السماح من هذا "
-"المصدر، ثم تحقق من التحديثات مرة أخرى."
+msgstr "يحتاج Android إلى إذن لتثبيت التحديثات من Lantern. انقر على «سماح»، ثم فعّل «السماح من هذا المصدر». يستمر التحديث عند عودتك."
 
 msgid "error_install_update"
 msgstr "تعذّر تثبيت التحديث"
@@ -2690,3 +2688,27 @@ msgstr "تم تسجيل خروجك"
 
 msgid "signed_out_body"
 msgstr "تعذر التحقق من حسابك على هذا الجهاز، لذا تم تسجيل خروجك للحفاظ على أمانه. يلزم تسجيل الدخول مرة أخرى للمتابعة."
+
+msgid "update_available_version"
+msgstr "يتوفر Lantern %s."
+
+msgid "update_downloading"
+msgstr "جارٍ تنزيل التحديث"
+
+msgid "update_downloading_percent"
+msgstr "جارٍ تنزيل التحديث %s"
+
+msgid "update_download_continues"
+msgstr "يمكنك متابعة استخدام Lantern أثناء تنزيل التحديث. لا تغلق التطبيق، وإلا سيتوقف التنزيل."
+
+msgid "update_downloaded"
+msgstr "تم تنزيل التحديث"
+
+msgid "update_tap_to_install"
+msgstr "انقر للتثبيت"
+
+msgid "install"
+msgstr "تثبيت"
+
+msgid "hide"
+msgstr "إخفاء"

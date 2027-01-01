@@ -235,9 +235,7 @@ msgid "allow_unknown_app_installs"
 msgstr "อนุญาตการติดตั้งแอป"
 
 msgid "android_sideload_install_permission_message"
-msgstr ""
-"Android ต้องการสิทธิ์ในการติดตั้งอัปเดตจาก Lantern เปิดใช้ "
-"อนุญาตจากแหล่งที่มานี้ แล้วตรวจหาอัปเดตอีกครั้ง"
+msgstr "Android ต้องการสิทธิ์ในการติดตั้งอัปเดตจาก Lantern แตะอนุญาต แล้วเปิดอนุญาตจากแหล่งที่มานี้ การอัปเดตจะดำเนินต่อเมื่อคุณกลับมา"
 
 msgid "error_install_update"
 msgstr "ไม่สามารถติดตั้งอัปเดตได้"
@@ -2693,3 +2691,27 @@ msgstr "คุณถูกลงชื่อออกแล้ว"
 
 msgid "signed_out_body"
 msgstr "เราไม่สามารถยืนยันบัญชีของคุณบนอุปกรณ์นี้ได้ คุณจึงถูกลงชื่อออกเพื่อความปลอดภัย ลงชื่อเข้าใช้อีกครั้งเพื่อดำเนินการต่อ"
+
+msgid "update_available_version"
+msgstr "Lantern %s พร้อมใช้งานแล้ว"
+
+msgid "update_downloading"
+msgstr "กำลังดาวน์โหลดอัปเดต"
+
+msgid "update_downloading_percent"
+msgstr "กำลังดาวน์โหลดอัปเดต %s"
+
+msgid "update_download_continues"
+msgstr "คุณใช้ Lantern ต่อได้ขณะดาวน์โหลดอัปเดต อย่าปิดแอป มิฉะนั้นการดาวน์โหลดจะหยุด"
+
+msgid "update_downloaded"
+msgstr "ดาวน์โหลดอัปเดตแล้ว"
+
+msgid "update_tap_to_install"
+msgstr "แตะเพื่อติดตั้ง"
+
+msgid "install"
+msgstr "ติดตั้ง"
+
+msgid "hide"
+msgstr "ซ่อน"
