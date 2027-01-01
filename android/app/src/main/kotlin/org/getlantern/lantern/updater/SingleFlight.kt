@@ -2,24 +2,26 @@ package org.getlantern.lantern.updater
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 
-/** Runs one job at a time; a call for the key already running joins it. */
+/** Runs one job at a time; a call for a key that is queued or running joins it. */
 class SingleFlight<T>(private val scope: CoroutineScope) {
-    private var key: String? = null
-    private var running: Deferred<T>? = null
+    private val active = mutableMapOf<String, Deferred<T>>()
+    private var last: Job? = null
 
     @Synchronized
     fun join(key: String, block: suspend () -> T): Deferred<T> {
-        val current = running
-        if (current != null && current.isActive && this.key == key) return current
+        active.values.removeAll { !it.isActive }
+        active[key]?.let { return it }
+        val previous = last
         val next = scope.async {
-            // Jobs share the same files, so a different key waits its turn.
-            current?.join()
+            // Jobs share the same files, so each waits for the one before it.
+            previous?.join()
             block()
         }
-        this.key = key
-        running = next
+        active[key] = next
+        last = next
         return next
     }
 }

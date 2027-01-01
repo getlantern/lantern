@@ -55,4 +55,20 @@ class SingleFlightTest {
         assertEquals(1, first.await())
         assertEquals(listOf("a", "b"), order)
     }
+
+    @Test
+    fun callForTheRunningKeyJoinsItBehindAQueuedOne() = runBlocking {
+        val runs = AtomicInteger()
+        val gate = CompletableDeferred<Unit>()
+
+        val first = flights.join("a") { runs.incrementAndGet(); gate.await(); 1 }
+        val queued = flights.join("b") { 2 }
+        val again = flights.join("a") { runs.incrementAndGet(); 3 }
+        gate.complete(Unit)
+
+        assertSame(first, again)
+        assertEquals(1, again.await())
+        assertEquals(2, queued.await())
+        assertEquals(1, runs.get())
+    }
 }

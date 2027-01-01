@@ -362,6 +362,47 @@ void main() {
       );
     });
 
+    test('downloads again when the kept download is gone', () async {
+      await updater.startUpdate(_update);
+      platform.installResult =
+          AndroidSideloadInstallStatus.downloadRequired.tag;
+
+      await updater.startUpdate(_update);
+
+      expect(platform.installs, 1);
+      expect(platform.downloads, 2);
+      expect(
+        updater.downloadState.value.phase,
+        AndroidSideloadDownloadPhase.ready,
+      );
+    });
+
+    test('a state reply older than a failure is ignored', () async {
+      platform.stateJson = _stateJson(
+        'downloading',
+        downloaded: 50,
+        total: 100,
+      );
+      platform.stateGate = Completer<void>();
+
+      final restored = updater.restoreDownloadState();
+      await pumpEventQueue();
+      events.add(
+        AppEvent(
+          eventType: androidSideloadUpdateEventType,
+          message: _stateJson('failed'),
+        ),
+      );
+      await pumpEventQueue();
+      platform.stateGate!.complete();
+      await restored;
+
+      expect(
+        updater.downloadState.value.phase,
+        AndroidSideloadDownloadPhase.idle,
+      );
+    });
+
     test('follows a download that outlived the Flutter engine', () async {
       platform.stateJson = _stateJson(
         'downloading',
@@ -415,6 +456,8 @@ class _FakePlatform extends AndroidSideloadPlatform {
   int installs = 0;
   int settingsOpened = 0;
   Completer<void>? downloadGate;
+  Completer<void>? stateGate;
+  String installResult = AndroidSideloadInstallStatus.installerStarted.tag;
   Object? downloadError;
   String stateJson = '{"phase":"idle"}';
 
@@ -425,7 +468,10 @@ class _FakePlatform extends AndroidSideloadPlatform {
   Future<void> openInstallSettings() async => settingsOpened++;
 
   @override
-  Future<String> state() async => stateJson;
+  Future<String> state() async {
+    await stateGate?.future;
+    return stateJson;
+  }
 
   @override
   Future<void> download(AndroidSideloadUpdate update) async {
@@ -438,6 +484,6 @@ class _FakePlatform extends AndroidSideloadPlatform {
   @override
   Future<String> install(AndroidSideloadUpdate update) async {
     installs++;
-    return AndroidSideloadInstallStatus.installerStarted.tag;
+    return installResult;
   }
 }

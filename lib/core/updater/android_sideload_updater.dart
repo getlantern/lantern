@@ -25,7 +25,8 @@ enum AndroidSideloadUpdateCheckSource { startup, manual }
 
 enum AndroidSideloadInstallStatus {
   installerStarted('installer_started'),
-  permissionRequired('permission_required');
+  permissionRequired('permission_required'),
+  downloadRequired('download_required');
 
   const AndroidSideloadInstallStatus(this.tag);
 
@@ -156,8 +157,8 @@ class AndroidSideloadUpdater {
   bool _starting = false;
   // A Dart call to the native installer is in flight and handles its own result.
   bool _nativeCallActive = false;
-  bool _reopenProgressOnDownload = false;
-  bool _installing = false;
+  // Native state events seen, to spot a state reply that is older than one.
+  int _nativeEvents = 0;
   bool _readyNoticePending = false;
   // Identity of the open progress dialog, and its route once built.
   Object? _progressDialog;
@@ -474,7 +475,13 @@ class AndroidSideloadUpdater {
           current.phase == AndroidSideloadDownloadPhase.ready &&
           current.update?.checksum == update.checksum;
       _nativeCallActive = true;
-      if (!downloaded) {
+      final downloadRequired =
+          AndroidSideloadInstallStatus.downloadRequired.tag;
+      // A kept download that has gone missing is downloaded again.
+      var status = downloaded
+          ? await _platform.install(update)
+          : downloadRequired;
+      if (status == downloadRequired) {
         downloadState.value = AndroidSideloadDownloadState.downloading(update);
         _showProgressDialog();
         await _platform.download(update);
@@ -485,14 +492,12 @@ class AndroidSideloadUpdater {
           await _announceReady();
           return;
         }
+        status = await _platform.install(update);
       }
-
-      // If the kept file is gone the installer downloads it again.
-      _reopenProgressOnDownload = downloaded;
-      _installing = true;
-      final status = await _platform.install(update);
-      downloadState.value = AndroidSideloadDownloadState.ready(update);
       _closeProgressDialog();
+      if (status == downloadRequired) {
+        throw StateError('Downloaded update is missing');
+      }
       if (status == AndroidSideloadInstallStatus.permissionRequired.tag) {
         _onPermissionRequired(update);
         return;
@@ -517,8 +522,6 @@ class AndroidSideloadUpdater {
     } finally {
       _starting = false;
       _nativeCallActive = false;
-      _reopenProgressOnDownload = false;
-      _installing = false;
     }
   }
 
@@ -673,9 +676,11 @@ class AndroidSideloadUpdater {
     final state = downloadState.value;
     final update = state.update;
     final context = _context;
+    // Off screen it stays pending, and the notification stays up.
     if (state.phase != AndroidSideloadDownloadPhase.ready ||
         update == null ||
-        context == null) {
+        context == null ||
+        !_isForeground()) {
       return;
     }
     final messenger = ScaffoldMessenger.maybeOf(context);
@@ -751,10 +756,12 @@ class AndroidSideloadUpdater {
   Future<void> restoreDownloadState() async {
     _listenForEvents();
     try {
+      final seen = _nativeEvents;
       final state = AndroidSideloadDownloadState.tryParse(
         await _platform.state(),
       );
-      if (state != null) _applyNativeState(state);
+      // An event that arrived meanwhile is newer than this reply.
+      if (state != null && seen == _nativeEvents) _applyNativeState(state);
     } catch (e, st) {
       appLogger.error('Failed to read Android sideload update state', e, st);
     }
@@ -769,6 +776,7 @@ class AndroidSideloadUpdater {
             : null);
     _eventSubscription = events?.listen((event) {
       if (event.eventType != androidSideloadUpdateEventType) return;
+      _nativeEvents++;
       final state = AndroidSideloadDownloadState.tryParse(event.message);
       if (state != null) _applyNativeState(state);
     }, onError: (Object _) {});
@@ -779,16 +787,11 @@ class AndroidSideloadUpdater {
       case AndroidSideloadDownloadPhase.downloading:
         // A late progress event must not undo a finished download.
         final current = downloadState.value;
-        if (!_installing &&
-            current.phase == AndroidSideloadDownloadPhase.ready &&
+        if (current.phase == AndroidSideloadDownloadPhase.ready &&
             current.update?.checksum == state.update?.checksum) {
           return;
         }
         downloadState.value = state;
-        if (_reopenProgressOnDownload) {
-          _reopenProgressOnDownload = false;
-          _showProgressDialog();
-        }
       case AndroidSideloadDownloadPhase.ready:
         if (_nativeCallActive) return;
         final watching = _progressDialogOpen && _isForeground();
@@ -802,7 +805,9 @@ class AndroidSideloadUpdater {
         downloadState.value = const AndroidSideloadDownloadState.idle();
         _closeProgressDialog();
         final update = state.update;
-        if (watching && update != null) _showInstallFailedDialog(update);
+        if (update != null && (watching || _isForeground())) {
+          _showInstallFailedDialog(update);
+        }
     }
   }
 

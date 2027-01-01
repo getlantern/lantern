@@ -39,6 +39,7 @@ data class AndroidSideloadUpdateRequest(
 object AndroidSideloadInstallStatus {
     const val InstallerStarted = "installer_started"
     const val PermissionRequired = "permission_required"
+    const val DownloadRequired = "download_required"
 }
 
 object AndroidSideloadInstaller {
@@ -79,7 +80,7 @@ object AndroidSideloadInstaller {
         prepared(context.applicationContext, update).await()
     }
 
-    /** Verifies the downloaded APK again, fetching it if needed, then opens the installer. */
+    /** Opens the installer for the APK this process downloaded and verified. */
     suspend fun install(
         activity: Activity,
         update: AndroidSideloadUpdateRequest,
@@ -88,7 +89,10 @@ object AndroidSideloadInstaller {
             return AndroidSideloadInstallStatus.PermissionRequired
         }
 
-        val apkFile = prepared(activity.applicationContext, update).await()
+        val apkFile = apkFile(activity.applicationContext)
+        if (!apkFile.exists() || verified != verifiedApk(apkFile, update)) {
+            return AndroidSideloadInstallStatus.DownloadRequired
+        }
 
         withContext(Dispatchers.Main.immediate) {
             launchPackageInstaller(activity, apkFile)
