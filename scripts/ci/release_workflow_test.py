@@ -519,6 +519,33 @@ if name == "aws" and sys.argv[1:3] == ["s3", "cp"] and sys.argv[3].endswith(".up
                  if "upload-artifact" in step.get("uses", "")]
         self.assertIn(apks, built)
 
+    def test_only_the_protected_job_reads_the_next_android_signing_key(self) -> None:
+        workflows = Path(__file__).resolve().parents[2] / ".github" / "workflows"
+        readers = {path.name for path in workflows.glob("*.yml") if "secrets.ANDROID_NEXT_" in path.read_text()}
+        self.assertEqual(readers, {"release.yml"})
+        for name, job in self.jobs.items():
+            self.assertEqual("secrets.ANDROID_NEXT_" in str(job), name == "sign-android-updates", name)
+
+        # The update signature covers the whole file, so the re-sign comes first.
+        steps = self.jobs["sign-android-updates"]["steps"]
+        runs = [step.get("run", "") for step in steps]
+        rotate = next(i for i, run in enumerate(runs) if "rotate_android_signing.sh" in run)
+        sign = next(i for i, run in enumerate(runs) if "sign_android_update.sh sign" in run)
+        self.assertLess(rotate, sign)
+        lineage = runs[rotate].split("rotate_android_signing.sh ")[1].split()[0]
+        self.assertTrue((ROOT / lineage).is_file(), f"{lineage} is not committed")
+
+        # The re-signed APKs replace the built ones, and every job that publishes them waits.
+        downloaded = next(step["with"] for step in steps if "download-artifact" in step.get("uses", ""))
+        replaced = next(step["with"] for step in steps[sign:]
+                        if step.get("with", {}).get("name") == downloaded["name"]
+                        and "upload-artifact" in step.get("uses", ""))
+        self.assertIs(replaced["overwrite"], True)
+        self.assertEqual(replaced["path"], f"{downloaded['path']}/*.apk")
+        self.assertIn("sign-android-updates", self.jobs["nightly-gate"]["needs"])
+        for name in ("upload-s3", "upload-release-artifacts"):
+            self.assertIn("nightly-gate", self.jobs[name]["needs"])
+
     def test_metadata_is_published_only_for_verified_apks(self) -> None:
         shell = self.modern_bash()
         step = next(step for step in self.jobs["publish-update-metadata"]["steps"]

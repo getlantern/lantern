@@ -570,6 +570,8 @@ jobs:
   # The in-app updater requires this signature as well as a certificate listed in
   # android/sideload-update.properties. Only this job can read the key. Nightlies
   # publish no Android update metadata and need no signature.
+  # It also re-signs the APKs so Android 9 and later move to the next signing key,
+  # which only this job can read. Nightlies stay on the current key.
   sign-android-updates:
     needs: [set-metadata, build-android]
     if: |
@@ -593,6 +595,17 @@ jobs:
           name: lantern-installer-apk
           path: apks
 
+      - name: Re-sign APKs with the next signing key
+        env:
+          KEYSTORE: ${{ secrets.KEYSTORE }}
+          GRADLE_PROPERTIES: ${{ secrets.GRADLE_PROPERTIES }}
+          ANDROID_NEXT_KEYSTORE: ${{ secrets.ANDROID_NEXT_KEYSTORE }}
+          ANDROID_NEXT_KEYSTORE_PWD: ${{ secrets.ANDROID_NEXT_KEYSTORE_PWD }}
+          ANDROID_NEXT_KEY_ALIAS: ${{ secrets.ANDROID_NEXT_KEY_ALIAS }}
+          ANDROID_NEXT_KEY_PWD: ${{ secrets.ANDROID_NEXT_KEY_PWD }}
+        run: bash scripts/ci/rotate_android_signing.sh android/sideload-signing.lineage apks/*.apk
+
+      # The update signature covers the whole file, so it comes after the re-sign.
       - name: Sign APKs for the in-app updater
         env:
           ANDROID_UPDATE_SIGNING_KEY: ${{ secrets.ANDROID_UPDATE_SIGNING_KEY }}
@@ -603,6 +616,16 @@ jobs:
         with:
           name: lantern-installer-apk-signature
           path: update-signatures/*.update-signature
+          if-no-files-found: error
+          retention-days: 2
+
+      # The publish jobs wait for this job and download the re-signed APKs.
+      - name: Replace the built APKs with the re-signed ones
+        uses: actions/upload-artifact@v4
+        with:
+          name: lantern-installer-apk
+          path: apks/*.apk
+          overwrite: true
           if-no-files-found: error
           retention-days: 2
 
