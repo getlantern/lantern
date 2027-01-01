@@ -13,12 +13,10 @@ if [[ ! -f "$DEB_PATH" ]]; then
 	exit 1
 fi
 
-if [[ -n "$EXPECTED_ARCH" ]]; then
-	PKG_ARCH="$(dpkg-deb -f "$DEB_PATH" Architecture)"
-	if [[ "$PKG_ARCH" != "$EXPECTED_ARCH" ]]; then
-		echo "package architecture mismatch: expected '$EXPECTED_ARCH', got '$PKG_ARCH'"
-		exit 1
-	fi
+PKG_ARCH="$(dpkg-deb -f "$DEB_PATH" Architecture)"
+if [[ -n "$EXPECTED_ARCH" && "$PKG_ARCH" != "$EXPECTED_ARCH" ]]; then
+	echo "package architecture mismatch: expected '$EXPECTED_ARCH', got '$PKG_ARCH'"
+	exit 1
 fi
 
 TMP_DIR="$(mktemp -d)"
@@ -44,8 +42,18 @@ require_grep() {
 	fi
 }
 
-require_file "$TMP_DIR/root/usr/lib/lantern/lanternd"
-require_file "$TMP_DIR/root/usr/lib/lantern/lantern"
+for binary in lantern lanternd; do
+	path="$TMP_DIR/root/usr/lib/lantern/$binary"
+	require_file "$path"
+	if [[ "$PKG_ARCH" == amd64 ]]; then
+		notes="$(LC_ALL=C readelf --notes --wide "$path")"
+		if grep -Eq 'x86 ISA needed:.*x86-64-v[34]' <<<"$notes"; then
+			echo "$binary requires a CPU newer than x86-64-v2"
+			exit 1
+		fi
+	fi
+done
+
 require_file "$TMP_DIR/control/postinst"
 
 require_grep "lanternd install" "$TMP_DIR/control/postinst"
