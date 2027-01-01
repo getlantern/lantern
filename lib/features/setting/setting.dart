@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 import 'package:lantern/core/common/common.dart';
 import 'package:lantern/core/localization/localization_constants.dart';
+import 'package:lantern/core/updater/android_sideload_updater.dart';
 import 'package:lantern/core/updater/updater.dart';
 import 'package:lantern/core/utils/pro_utils.dart';
 import 'package:lantern/core/widgets/subscription_tags.dart';
@@ -46,6 +48,10 @@ class Setting extends StatefulHookConsumerWidget {
 class _SettingState extends ConsumerState<Setting>
     with RestorePurchaseMixin<Setting> {
   late final Future<bool> _canCheckForUpdates = _canCheckForUpdatesSafely();
+  late final ValueListenable<AndroidSideloadDownloadState> _updateDownload =
+      sl.isRegistered<Updater>()
+      ? sl<Updater>().androidDownloadState
+      : ValueNotifier(const AndroidSideloadDownloadState.idle());
 
   Future<bool> _canCheckForUpdatesSafely() async {
     if (!sl.isRegistered<Updater>()) {
@@ -246,14 +252,30 @@ class _SettingState extends ConsumerState<Setting>
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         DividerSpace(),
-                        AppTile(
-                          tileKey: const Key('setting.check_for_updates_tile'),
-                          label: 'check_for_updates'.i18n,
-                          semanticsLabel: 'check_for_updates'.i18n,
-                          icon: AppImagePaths.update,
-                          onPressed: () async => await settingMenuTap(
-                            _SettingType.checkForUpdates,
-                          ),
+                        ValueListenableBuilder<AndroidSideloadDownloadState>(
+                          valueListenable: _updateDownload,
+                          builder: (context, state, _) {
+                            final status = androidSideloadDownloadLabel(state);
+                            return AppTile(
+                              tileKey: const Key(
+                                'setting.check_for_updates_tile',
+                              ),
+                              label: 'check_for_updates'.i18n,
+                              semanticsLabel: 'check_for_updates'.i18n,
+                              icon: AppImagePaths.update,
+                              subtitle: status == null
+                                  ? null
+                                  : Text(
+                                      status,
+                                      style: textTheme.labelMedium!.copyWith(
+                                        color: context.textSecondary,
+                                      ),
+                                    ),
+                              onPressed: () async => await settingMenuTap(
+                                _SettingType.checkForUpdates,
+                              ),
+                            );
+                          },
                         ),
                       ],
                     );

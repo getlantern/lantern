@@ -88,6 +88,7 @@ class _LanternAppState extends ConsumerState<LanternApp>
 
   void _onResume() {
     _retryPendingUpdate();
+    if (sl.isRegistered<Updater>()) sl<Updater>().onAppResumed();
     unawaited(ref.read(lanternServiceProvider).syncTimeZone());
     unawaited(ref.read(helpersProvider.notifier).refreshIfUsed());
   }

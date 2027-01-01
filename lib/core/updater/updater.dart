@@ -241,6 +241,16 @@ class Updater with UpdaterLifecycleListener {
     _scheduleCheck(delay, 'retry');
   }
 
+  /// Download progress of the Android sideload update, for Settings.
+  ValueListenable<AndroidSideloadDownloadState> get androidDownloadState =>
+      _androidSideloadUpdater.downloadState;
+
+  /// Lets the Android updater carry on when the user returns to the app.
+  void onAppResumed() {
+    if (_disposed || !_isAndroidPlatform) return;
+    unawaited(_androidSideloadUpdater.onAppResumed());
+  }
+
   /// Retries failed setup or a Windows update check after reconnecting or resuming.
   void retryPendingCheck() {
     if (!_needsRetry ||
