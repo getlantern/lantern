@@ -8,18 +8,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:lantern/core/common/common.dart';
+import 'package:lantern/core/models/app_event.dart';
 import 'package:lantern/core/models/feature_flags.dart';
 import 'package:lantern/core/models/notification_event.dart';
+import 'package:lantern/core/router/router.dart';
 import 'package:lantern/core/services/injection_container.dart';
 import 'package:lantern/core/services/local_storage_service.dart';
 import 'package:lantern/core/services/notification_service.dart';
 import 'package:lantern/core/utils/store_utils.dart';
 import 'package:lantern/core/telemetry/telemetry.dart';
+import 'package:lantern/lantern/lantern_service.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:pub_semver/pub_semver.dart';
-
-typedef AndroidSideloadInstaller =
-    Future<String> Function(AndroidSideloadUpdate update);
 
 enum AndroidSideloadUpdateCheckSource { startup, manual }
 
@@ -32,25 +32,138 @@ enum AndroidSideloadInstallStatus {
   final String tag;
 }
 
+enum AndroidSideloadDownloadPhase { idle, downloading, ready, failed }
+
+/// Where the update download stands, for the progress dialog and Settings.
+class AndroidSideloadDownloadState {
+  const AndroidSideloadDownloadState._(this.phase, this.update, this.progress);
+
+  const AndroidSideloadDownloadState.idle()
+    : this._(AndroidSideloadDownloadPhase.idle, null, null);
+
+  AndroidSideloadDownloadState.downloading(
+    AndroidSideloadUpdate update, [
+    double? progress,
+  ]) : this._(AndroidSideloadDownloadPhase.downloading, update, progress);
+
+  AndroidSideloadDownloadState.ready(AndroidSideloadUpdate update)
+    : this._(AndroidSideloadDownloadPhase.ready, update, null);
+
+  final AndroidSideloadDownloadPhase phase;
+  final AndroidSideloadUpdate? update;
+
+  /// 0 to 1, or null while the download size is unknown.
+  final double? progress;
+
+  int? get percent => progress == null ? null : (progress! * 100).floor();
+
+  /// Parses the state JSON the native installer sends; null when unusable.
+  static AndroidSideloadDownloadState? tryParse(String message) {
+    try {
+      final json = jsonDecode(message);
+      if (json is! Map<String, dynamic>) return null;
+      final phase = AndroidSideloadDownloadPhase.values
+          .asNameMap()[json['phase']];
+      if (phase == null) return null;
+      if (phase == AndroidSideloadDownloadPhase.idle) {
+        return const AndroidSideloadDownloadState.idle();
+      }
+      final downloaded = json['downloaded'];
+      final total = json['total'];
+      final progress = downloaded is num && total is num && total > 0
+          ? (downloaded / total).clamp(0.0, 1.0).toDouble()
+          : null;
+      return AndroidSideloadDownloadState._(
+        phase,
+        AndroidSideloadUpdate.fromJson(json),
+        phase == AndroidSideloadDownloadPhase.downloading ? progress : null,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+const androidSideloadUpdateEventType = 'sideload-update';
+
+/// The native installer calls. Tests replace it.
+class AndroidSideloadPlatform {
+  const AndroidSideloadPlatform();
+
+  Future<bool> canInstall() async =>
+      await _sideloadMethodChannel.invokeMethod<bool>(
+        'canInstallSideloadUpdates',
+      ) ??
+      false;
+
+  Future<void> openInstallSettings() =>
+      _sideloadMethodChannel.invokeMethod<void>('openSideloadInstallSettings');
+
+  Future<String> state() async =>
+      await _sideloadMethodChannel.invokeMethod<String>(
+        'sideloadUpdateState',
+      ) ??
+      '';
+
+  Future<void> download(AndroidSideloadUpdate update) => _sideloadMethodChannel
+      .invokeMethod<void>('downloadSideloadUpdate', _arguments(update));
+
+  Future<String> install(AndroidSideloadUpdate update) async =>
+      await _sideloadMethodChannel.invokeMethod<String>(
+        'installSideloadUpdate',
+        _arguments(update),
+      ) ??
+      '';
+
+  Map<String, String> _arguments(AndroidSideloadUpdate update) => {
+    'url': update.url,
+    'checksum': update.checksum,
+    'version': update.version,
+  };
+}
+
 class AndroidSideloadUpdater {
   AndroidSideloadUpdater({
     http.Client? httpClient,
-    AndroidSideloadInstaller? installer,
+    AndroidSideloadPlatform platform = const AndroidSideloadPlatform(),
+    Stream<AppEvent>? appEvents,
+    bool Function()? isForeground,
   }) : _httpClient = httpClient,
-       _installer = installer ?? installSideloadUpdate;
+       _platform = platform,
+       _appEvents = appEvents,
+       _isForeground = isForeground ?? _isAppForeground;
 
   static const firstPromptDelay = Duration(seconds: 45);
   static const startupCheckThrottle = Duration(days: 1);
   static const requestTimeout = Duration(seconds: 20);
+  static const readyNoticeDuration = Duration(seconds: 10);
   static const _lastStartupCheckAtKey =
       'android_sideload_update_last_startup_check_at';
 
   final Uri endpoint = Uri.parse(AppUrls.androidSideloadUpdateEndpoint);
   final http.Client? _httpClient;
-  final AndroidSideloadInstaller _installer;
+  final AndroidSideloadPlatform _platform;
+  final Stream<AppEvent>? _appEvents;
+  final bool Function() _isForeground;
+
+  final ValueNotifier<AndroidSideloadDownloadState> downloadState =
+      ValueNotifier(const AndroidSideloadDownloadState.idle());
 
   bool _initialized = false;
   String? _lastPromptedVersion;
+  StreamSubscription<AppEvent>? _eventSubscription;
+  AndroidSideloadUpdate? _awaitingPermission;
+  bool _starting = false;
+  // A Dart call to the native installer is in flight and handles its own result.
+  bool _nativeCallActive = false;
+  bool _reopenProgressOnDownload = false;
+  bool _installing = false;
+  bool _readyNoticePending = false;
+  // Identity of the open progress dialog, and its route once built.
+  Object? _progressDialog;
+  ModalRoute<Object?>? _progressRoute;
+
+  bool get _progressDialogOpen => _progressDialog != null;
 
   /// Schedules the first throttled startup update check after a short delay.
   /// Runs once per instance and is a no-op when the updater is disabled.
@@ -59,8 +172,10 @@ class AndroidSideloadUpdater {
     _initialized = true;
     if (!isEnabled(flags)) return;
 
+    unawaited(restoreDownloadState());
     unawaited(
       Future<void>.delayed(firstPromptDelay, () async {
+        if (_readyNoticePending) _showReadySnackbar();
         try {
           await checkForUpdate(
             promptIfAvailable: true,
@@ -138,6 +253,10 @@ class AndroidSideloadUpdater {
     // User-initiated checks show a loading overlay and a result dialog for
     // every outcome; background startup checks stay silent.
     final isManual = source == AndroidSideloadUpdateCheckSource.manual;
+    if (isManual && _isDownloading) {
+      _showProgressDialog();
+      return null;
+    }
     if (isManual) _showLoading();
 
     appLogger.info(
@@ -261,6 +380,7 @@ class AndroidSideloadUpdater {
     AndroidSideloadUpdate update, {
     bool forcePrompt = false,
   }) async {
+    if (_isDownloading) return;
     if (!forcePrompt && _lastPromptedVersion == update.version) return;
     _lastPromptedVersion = update.version;
 
@@ -273,40 +393,22 @@ class AndroidSideloadUpdater {
   }
 
   void _showUpdateAvailableDialog(AndroidSideloadUpdate update) {
-    final context = appRouter.navigatorKey.currentContext;
-    if (context == null || !context.mounted) return;
-    AppDialog.customDialog(
+    final context = _context;
+    if (context == null) return;
+    final state = downloadState.value;
+    final downloaded =
+        state.phase == AndroidSideloadDownloadPhase.ready &&
+        state.update?.checksum == update.checksum;
+    AppDialog.show(
       context: context,
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(height: 24),
-          Text(
-            'update_available'.i18n,
-            style: Theme.of(context).textTheme.headlineMedium,
-          ),
-          SizedBox(height: defaultSize),
-          Text(
-            'update_ready_to_install'.i18n.fill([update.version]),
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-        ],
-      ),
-      action: [
-        AppTextButton(
-          label: 'later'.i18n,
-          onPressed: () => appRouter.maybePop(),
-        ),
-        AppTextButton(
-          label: 'update_now'.i18n,
-          onPressed: () {
-            unawaited(() async {
-              await appRouter.maybePop();
-              await _installUpdate(update);
-            }());
-          },
-        ),
-      ],
+      title: (downloaded ? 'update_downloaded' : 'update_available').i18n,
+      body:
+          (downloaded ? 'update_ready_to_install' : 'update_available_version')
+              .i18n
+              .fill([update.version]),
+      primaryLabel: (downloaded ? 'install' : 'update_now').i18n,
+      onPrimaryPressed: () => unawaited(startUpdate(update)),
+      secondaryLabel: 'later'.i18n,
     );
   }
 
@@ -347,21 +449,52 @@ class AndroidSideloadUpdater {
     );
   }
 
-  /// Hands the [update] to the platform installer and surfaces the outcome:
-  /// a permission dialog, success telemetry, or an error dialog on failure.
-  Future<void> _installUpdate(AndroidSideloadUpdate update) async {
+  bool get _isDownloading =>
+      downloadState.value.phase == AndroidSideloadDownloadPhase.downloading;
+
+  /// Downloads [update] and opens Android's installer, asking for the install
+  /// permission first. A repeat call while one is running only shows progress.
+  Future<void> startUpdate(AndroidSideloadUpdate update) async {
+    if (_isDownloading) {
+      _showProgressDialog();
+      return;
+    }
+    if (_starting) return;
+    _starting = true;
+    _listenForEvents();
     appLogger.info('Installing Android sideload update ${update.version}');
     try {
-      final status = await _installer(update);
+      if (!await _platform.canInstall()) {
+        _onPermissionRequired(update);
+        return;
+      }
+
+      final current = downloadState.value;
+      final downloaded =
+          current.phase == AndroidSideloadDownloadPhase.ready &&
+          current.update?.checksum == update.checksum;
+      _nativeCallActive = true;
+      if (!downloaded) {
+        downloadState.value = AndroidSideloadDownloadState.downloading(update);
+        _showProgressDialog();
+        await _platform.download(update);
+        downloadState.value = AndroidSideloadDownloadState.ready(update);
+        // Hidden or in the background: the user picks when to install.
+        if (!_progressDialogOpen || !_isForeground()) {
+          _closeProgressDialog();
+          await _announceReady();
+          return;
+        }
+      }
+
+      // If the kept file is gone the installer downloads it again.
+      _reopenProgressOnDownload = downloaded;
+      _installing = true;
+      final status = await _platform.install(update);
+      downloadState.value = AndroidSideloadDownloadState.ready(update);
+      _closeProgressDialog();
       if (status == AndroidSideloadInstallStatus.permissionRequired.tag) {
-        appLogger.info(
-          'Android sideload install needs unknown-sources permission',
-        );
-        Telemetry.track(
-          AndroidSideloadUpdateTelemetryEvent.installerPermissionRequired,
-          {'version': update.version},
-        );
-        _showInstallPermissionDialog();
+        _onPermissionRequired(update);
         return;
       }
       if (status == AndroidSideloadInstallStatus.installerStarted.tag) {
@@ -373,30 +506,310 @@ class AndroidSideloadUpdater {
         });
       }
     } catch (e, st) {
+      downloadState.value = const AndroidSideloadDownloadState.idle();
+      _closeProgressDialog();
       Telemetry.track(androidSideloadInstallFailureTelemetryEvent(e), {
         'version': update.version,
         'error': androidSideloadErrorDescription(e),
       });
       appLogger.error('Failed to install Android sideload update', e, st);
-      final context = appRouter.navigatorKey.currentContext;
-      if (context == null || !context.mounted) return;
-      AppDialog.errorDialog(
-        context: context,
-        title: 'error_install_update'.i18n,
-        content: 'android_sideload_install_failed_message'.i18n,
-      );
+      _showInstallFailedDialog(update);
+    } finally {
+      _starting = false;
+      _nativeCallActive = false;
+      _reopenProgressOnDownload = false;
+      _installing = false;
     }
   }
 
-  /// Prompts the user to grant the "install unknown apps" permission.
-  void _showInstallPermissionDialog() {
-    final context = appRouter.navigatorKey.currentContext;
-    if (context == null || !context.mounted) return;
-    AppDialog.dialog(
+  /// Continues an update that was waiting on the install permission, or shows
+  /// the "update downloaded" notice. Call when the app returns to the front.
+  Future<void> onAppResumed() async {
+    final update = _awaitingPermission;
+    _awaitingPermission = null;
+    try {
+      if (update != null && await _platform.canInstall()) {
+        await startUpdate(update);
+        return;
+      }
+    } catch (e, st) {
+      appLogger.error('Failed to resume Android sideload update', e, st);
+    }
+    if (_readyNoticePending) _showReadySnackbar();
+  }
+
+  /// Opens Android's "install unknown apps" page for Lantern.
+  @visibleForTesting
+  Future<void> openInstallSettings(AndroidSideloadUpdate update) async {
+    // Continue this update when the user comes back.
+    _awaitingPermission = update;
+    try {
+      await _platform.openInstallSettings();
+    } catch (e, st) {
+      appLogger.error('Failed to open install permission settings', e, st);
+    }
+  }
+
+  void _onPermissionRequired(AndroidSideloadUpdate update) {
+    appLogger.info('Android sideload install needs unknown-sources permission');
+    Telemetry.track(
+      AndroidSideloadUpdateTelemetryEvent.installerPermissionRequired,
+      {'version': update.version},
+    );
+    final context = _context;
+    if (context == null) return;
+    AppDialog.show(
       context: context,
       title: 'allow_unknown_app_installs'.i18n,
-      content: 'android_sideload_install_permission_message'.i18n,
+      body: 'android_sideload_install_permission_message'.i18n,
+      primaryLabel: 'allow'.i18n,
+      onPrimaryPressed: () => unawaited(openInstallSettings(update)),
+      secondaryLabel: 'not_now'.i18n,
     );
+  }
+
+  void _showInstallFailedDialog(AndroidSideloadUpdate update) {
+    final context = _context;
+    if (context == null) return;
+    AppDialog.show(
+      context: context,
+      title: 'error_install_update'.i18n,
+      body: 'android_sideload_install_failed_message'.i18n,
+      primaryLabel: 'retry'.i18n,
+      onPrimaryPressed: () => unawaited(startUpdate(update)),
+      secondaryLabel: 'cancel'.i18n,
+    );
+  }
+
+  /// Shows download progress. Hiding it leaves the download running.
+  void _showProgressDialog() {
+    if (_progressDialogOpen) return;
+    final context = _context;
+    if (context == null) return;
+    final dialog = Object();
+    _progressDialog = dialog;
+    final textTheme = Theme.of(context).textTheme;
+    unawaited(
+      AppDialog.show(
+        context: context,
+        title: 'update_downloading'.i18n,
+        body: 'update_download_continues'.i18n,
+        primaryLabel: 'hide'.i18n,
+        content: Builder(
+          builder: (dialogContext) {
+            final route = ModalRoute.of(dialogContext);
+            if (!identical(_progressDialog, dialog)) {
+              // Closed before its first frame.
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => _removeRoute(route),
+              );
+              return const SizedBox.shrink();
+            }
+            _progressRoute = route;
+            return ValueListenableBuilder<AndroidSideloadDownloadState>(
+              valueListenable: downloadState,
+              builder: (context, state, _) {
+                final done = state.phase == AndroidSideloadDownloadPhase.ready;
+                final percent = done ? 100 : state.percent;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(height: defaultSize),
+                    LinearProgressIndicator(
+                      value: done ? 1 : state.progress,
+                      minHeight: 8,
+                      borderRadius: const BorderRadius.all(Radius.circular(8)),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      percent == null ? '' : '$percent%',
+                      style: textTheme.labelMedium,
+                      textAlign: TextAlign.end,
+                    ),
+                  ],
+                );
+              },
+            );
+          },
+        ),
+      ).whenComplete(() {
+        if (!identical(_progressDialog, dialog)) return;
+        _progressDialog = null;
+        _progressRoute = null;
+      }),
+    );
+  }
+
+  void _closeProgressDialog() {
+    final route = _progressRoute;
+    _progressDialog = null;
+    _progressRoute = null;
+    _removeRoute(route);
+  }
+
+  // Removes this route only; another dialog may be on top of it.
+  void _removeRoute(ModalRoute<Object?>? route) {
+    if (route != null && route.isActive) route.navigator?.removeRoute(route);
+  }
+
+  /// Tells the user a downloaded update is waiting: a snackbar in the app, or
+  /// a notification when the app is in the background.
+  Future<void> _announceReady() async {
+    _readyNoticePending = true;
+    if (_isForeground()) {
+      _showReadySnackbar();
+      return;
+    }
+    if (!sl.isRegistered<NotificationService>()) return;
+    await sl<NotificationService>().showNotification(
+      id: NotificationEvent.updateAvailable.id,
+      title: 'update_downloaded'.i18n,
+      body: 'update_tap_to_install'.i18n,
+    );
+  }
+
+  void _showReadySnackbar() {
+    final state = downloadState.value;
+    final update = state.update;
+    final context = _context;
+    if (state.phase != AndroidSideloadDownloadPhase.ready ||
+        update == null ||
+        context == null) {
+      return;
+    }
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    if (messenger == null) return;
+    _readyNoticePending = false;
+    if (sl.isRegistered<NotificationService>()) {
+      unawaited(
+        sl<NotificationService>().cancelNotification(
+          NotificationEvent.updateAvailable.id,
+        ),
+      );
+    }
+    final textTheme = Theme.of(context).textTheme;
+    messenger
+        .showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: context.bgElevated,
+            elevation: 6,
+            duration: readyNoticeDuration,
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 12, 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(color: context.borderInput),
+            ),
+            content: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'update_downloaded'.i18n,
+                        style: textTheme.titleMedium!.copyWith(
+                          color: context.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'update_ready_to_install'.i18n.fill([update.version]),
+                        style: textTheme.labelMedium!.copyWith(
+                          color: context.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                PrimaryButton(
+                  label: 'install'.i18n,
+                  expanded: false,
+                  onPressed: () {
+                    messenger.hideCurrentSnackBar();
+                    unawaited(startUpdate(update));
+                  },
+                ),
+              ],
+            ),
+          ),
+        )
+        .closed
+        .then((reason) {
+          // Timed out unseen: show it again next time the app is opened.
+          if (reason == SnackBarClosedReason.timeout) {
+            _readyNoticePending = true;
+          }
+        });
+  }
+
+  /// Picks up a download the native side kept running while Flutter restarted.
+  @visibleForTesting
+  Future<void> restoreDownloadState() async {
+    _listenForEvents();
+    try {
+      final state = AndroidSideloadDownloadState.tryParse(
+        await _platform.state(),
+      );
+      if (state != null) _applyNativeState(state);
+    } catch (e, st) {
+      appLogger.error('Failed to read Android sideload update state', e, st);
+    }
+  }
+
+  void _listenForEvents() {
+    if (_eventSubscription != null) return;
+    final events =
+        _appEvents ??
+        (sl.isRegistered<LanternService>()
+            ? sl<LanternService>().watchAppEvents()
+            : null);
+    _eventSubscription = events?.listen((event) {
+      if (event.eventType != androidSideloadUpdateEventType) return;
+      final state = AndroidSideloadDownloadState.tryParse(event.message);
+      if (state != null) _applyNativeState(state);
+    }, onError: (Object _) {});
+  }
+
+  void _applyNativeState(AndroidSideloadDownloadState state) {
+    switch (state.phase) {
+      case AndroidSideloadDownloadPhase.downloading:
+        // A late progress event must not undo a finished download.
+        final current = downloadState.value;
+        if (!_installing &&
+            current.phase == AndroidSideloadDownloadPhase.ready &&
+            current.update?.checksum == state.update?.checksum) {
+          return;
+        }
+        downloadState.value = state;
+        if (_reopenProgressOnDownload) {
+          _reopenProgressOnDownload = false;
+          _showProgressDialog();
+        }
+      case AndroidSideloadDownloadPhase.ready:
+        if (_nativeCallActive) return;
+        final watching = _progressDialogOpen && _isForeground();
+        downloadState.value = state;
+        _closeProgressDialog();
+        unawaited(watching ? startUpdate(state.update!) : _announceReady());
+      case AndroidSideloadDownloadPhase.failed:
+      case AndroidSideloadDownloadPhase.idle:
+        if (_nativeCallActive) return;
+        final watching = _progressDialogOpen;
+        downloadState.value = const AndroidSideloadDownloadState.idle();
+        _closeProgressDialog();
+        final update = state.update;
+        if (watching && update != null) _showInstallFailedDialog(update);
+    }
+  }
+
+  BuildContext? get _context {
+    if (!sl.isRegistered<AppRouter>()) return null;
+    final context = appRouter.navigatorKey.currentContext;
+    return context != null && context.mounted ? context : null;
   }
 
   /// Shows the global loading overlay using the active navigator context.
@@ -456,14 +869,25 @@ class AndroidSideloadUpdater {
 
 const _sideloadMethodChannel = MethodChannel('org.getlantern.lantern/method');
 
-/// Invokes the native installer over the method channel, returning its status
-/// tag (e.g. `installer_started` or `permission_required`).
-Future<String> installSideloadUpdate(AndroidSideloadUpdate update) async {
-  final status = await _sideloadMethodChannel.invokeMethod<String>(
-    'installSideloadUpdate',
-    {'url': update.url, 'checksum': update.checksum, 'version': update.version},
-  );
-  return status ?? '';
+bool _isAppForeground() {
+  final state = WidgetsBinding.instance.lifecycleState;
+  return state == null || state == AppLifecycleState.resumed;
+}
+
+/// The Settings row's status line for [state], or null when there is none.
+String? androidSideloadDownloadLabel(AndroidSideloadDownloadState state) {
+  switch (state.phase) {
+    case AndroidSideloadDownloadPhase.downloading:
+      final percent = state.percent;
+      return percent == null
+          ? 'update_downloading'.i18n
+          : 'update_downloading_percent'.i18n.fill(['$percent%']);
+    case AndroidSideloadDownloadPhase.ready:
+      return 'update_ready_to_install'.i18n.fill([state.update!.version]);
+    case AndroidSideloadDownloadPhase.idle:
+    case AndroidSideloadDownloadPhase.failed:
+      return null;
+  }
 }
 
 /// Returns true when [now] is at least [throttle] past [lastCheckAt]

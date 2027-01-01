@@ -52,6 +52,7 @@ class AppEventNotifier extends _$AppEventNotifier {
     'unbounded-snapshot',
     'peer-snapshot',
     'user-message-available',
+    'sideload-update',
   };
 
   /// Shows a message to the user. Tests replace it.

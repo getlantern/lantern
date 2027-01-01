@@ -93,7 +93,9 @@ class _LanternAppState extends ConsumerState<LanternApp>
   }
 
   void _retryPendingUpdate() {
-    if (sl.isRegistered<Updater>()) sl<Updater>().retryPendingCheck();
+    if (!sl.isRegistered<Updater>()) return;
+    sl<Updater>().retryPendingCheck();
+    sl<Updater>().onAppResumed();
   }
 
   @override

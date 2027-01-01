@@ -1,19 +1,26 @@
 package org.getlantern.lantern.updater
 
+import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.pm.Signature
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Base64
 import androidx.core.content.FileProvider
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.withContext
+import lantern.io.utils.FlutterEvent
 import org.getlantern.lantern.BuildConfig
-import org.getlantern.lantern.MainActivity
 import org.getlantern.lantern.utils.AppLogger
+import org.getlantern.lantern.utils.FlutterEventStream
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -45,23 +52,42 @@ object AndroidSideloadInstaller {
     private const val METADATA_SUFFIX = ".update.json"
     private const val METADATA_MAX_BYTES = 64 * 1024
 
+    // Flutter hears download progress and results as this app event.
+    private const val EVENT_TYPE = "sideload-update"
+    private const val PROGRESS_INTERVAL_MS = 250L
+    private const val IDLE_STATE = """{"phase":"idle"}"""
+
+    private val flights = SingleFlight<File>(CoroutineScope(Dispatchers.IO + SupervisorJob()))
+
+    // Last state sent to Flutter, for an engine that starts mid-download.
+    @Volatile
+    private var lastState = IDLE_STATE
+
+    // The APK this process last verified, so installing it does not verify twice.
+    @Volatile
+    private var verified: VerifiedApk? = null
+
+    private data class VerifiedApk(val checksum: String, val length: Long, val modified: Long)
+
+    fun state(): String = lastState
+
+    fun canInstall(context: Context): Boolean = !needsUnknownAppSourcePermission(context)
+
+    /** Downloads and verifies the update; a second call for it joins the first. */
+    suspend fun download(context: Context, update: AndroidSideloadUpdateRequest) {
+        prepared(context.applicationContext, update).await()
+    }
+
+    /** Verifies the downloaded APK again, fetching it if needed, then opens the installer. */
     suspend fun install(
-        activity: MainActivity,
+        activity: Activity,
         update: AndroidSideloadUpdateRequest,
     ): String {
         if (needsUnknownAppSourcePermission(activity)) {
-            withContext(Dispatchers.Main.immediate) {
-                openUnknownAppSourceSettings(activity)
-            }
             return AndroidSideloadInstallStatus.PermissionRequired
         }
 
-        val apkFile = withContext(Dispatchers.IO) {
-            val signature = downloadSignature(update.url)
-            val file = downloadApk(activity, update.url)
-            verifyDownloadedApk(activity, file, update, signature)
-            file
-        }
+        val apkFile = prepared(activity.applicationContext, update).await()
 
         withContext(Dispatchers.Main.immediate) {
             launchPackageInstaller(activity, apkFile)
@@ -69,33 +95,122 @@ object AndroidSideloadInstaller {
         return AndroidSideloadInstallStatus.InstallerStarted
     }
 
-    private fun needsUnknownAppSourcePermission(activity: MainActivity): Boolean {
-        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
-            !activity.packageManager.canRequestPackageInstalls()
+    /** Deletes a leftover download that is no newer than the installed app. */
+    fun cleanUp(context: Context) {
+        if (lastState != IDLE_STATE) return
+        val apkFile = apkFile(context)
+        if (!apkFile.exists()) return
+        val stale = runCatching {
+            val archive = archivePackageInfo(context.packageManager, apkFile, flags = 0)
+            archive == null || longVersionCode(archive) <=
+                longVersionCode(packageInfo(context.packageManager, TARGET_PACKAGE_NAME))
+        }.getOrDefault(true)
+        if (stale) apkFile.delete()
     }
 
-    private fun openUnknownAppSourceSettings(activity: MainActivity) {
+    private fun prepared(
+        context: Context,
+        update: AndroidSideloadUpdateRequest,
+    ): Deferred<File> = flights.join(update.checksum) { prepare(context, update) }
+
+    private fun prepare(context: Context, update: AndroidSideloadUpdateRequest): File {
+        val apkFile = apkFile(context)
+        if (apkFile.exists() && verified == verifiedApk(apkFile, update)) return apkFile
+        verified = null
+        try {
+            val signature = downloadSignature(update.url)
+            if (!isDownloaded(apkFile, update)) downloadApk(context, update)
+            try {
+                verifyDownloadedApk(context, apkFile, update, signature)
+            } catch (e: Exception) {
+                apkFile.delete()
+                throw e
+            }
+            verified = verifiedApk(apkFile, update)
+            publish("ready", update)
+            return apkFile
+        } catch (e: Exception) {
+            publish("failed", update, error = e.localizedMessage ?: e.javaClass.simpleName)
+            lastState = IDLE_STATE
+            throw e
+        }
+    }
+
+    private fun verifiedApk(apkFile: File, update: AndroidSideloadUpdateRequest) =
+        VerifiedApk(update.checksum, apkFile.length(), apkFile.lastModified())
+
+    private fun isDownloaded(apkFile: File, update: AndroidSideloadUpdateRequest): Boolean {
+        return apkFile.exists() &&
+            sha256(apkFile) == SideloadUpdateTrust.normalizeHex(update.checksum)
+    }
+
+    private fun updatesDir(context: Context) = File(context.cacheDir, "updates")
+
+    private fun apkFile(context: Context) = File(updatesDir(context), "Lantern.apk")
+
+    private fun publish(
+        phase: String,
+        update: AndroidSideloadUpdateRequest,
+        downloaded: Long = 0,
+        total: Long = -1,
+        error: String? = null,
+    ) {
+        val state = JSONObject()
+            .put("phase", phase)
+            .put("url", update.url)
+            .put("checksum", update.checksum)
+            .put("version", update.version)
+            .put("downloaded", downloaded)
+            .put("total", total)
+            .apply { if (error != null) put("error", error) }
+            .toString()
+        lastState = state
+        runCatching {
+            FlutterEventStream.emit(FlutterEvent().apply { type = EVENT_TYPE; message = state })
+        }.onFailure { e -> AppLogger.e(TAG, "Unable to send sideload update state", e) }
+    }
+
+    private fun needsUnknownAppSourcePermission(context: Context): Boolean {
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            !context.packageManager.canRequestPackageInstalls()
+    }
+
+    fun openInstallSettings(activity: Activity) {
         val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
             data = Uri.parse("package:${activity.packageName}")
         }
         activity.startActivity(intent)
     }
 
-    private fun downloadApk(activity: MainActivity, rawUrl: String): File {
+    private fun downloadApk(context: Context, update: AndroidSideloadUpdateRequest): File {
         try {
-            val updatesDir = File(activity.cacheDir, "updates")
+            val updatesDir = updatesDir(context)
             check(updatesDir.exists() || updatesDir.mkdirs()) {
                 "Unable to create update cache directory"
             }
 
             val partialFile = File(updatesDir, "Lantern.apk.part")
-            val apkFile = File(updatesDir, "Lantern.apk")
+            val apkFile = apkFile(context)
             if (partialFile.exists()) partialFile.delete()
 
-            AppLogger.d(TAG, "Downloading sideload APK from $rawUrl")
-            fetch(rawUrl) { input ->
+            AppLogger.d(TAG, "Downloading sideload APK from ${update.url}")
+            publish("downloading", update)
+            fetch(update.url) { input, total ->
                 FileOutputStream(partialFile).use { output ->
-                    input.copyTo(output)
+                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                    var downloaded = 0L
+                    var lastPublished = SystemClock.elapsedRealtime()
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        downloaded += read
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastPublished >= PROGRESS_INTERVAL_MS) {
+                            lastPublished = now
+                            publish("downloading", update, downloaded, total)
+                        }
+                    }
                 }
             }
 
@@ -113,7 +228,7 @@ object AndroidSideloadInstaller {
 
     private fun downloadSignature(apkUrl: String): ByteArray {
         try {
-            val metadata = fetch(apkUrl + METADATA_SUFFIX) { input ->
+            val metadata = fetch(apkUrl + METADATA_SUFFIX) { input, _ ->
                 val output = ByteArrayOutputStream()
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 while (true) {
@@ -131,7 +246,7 @@ object AndroidSideloadInstaller {
         }
     }
 
-    private fun <T> fetch(rawUrl: String, read: (InputStream) -> T): T {
+    private fun <T> fetch(rawUrl: String, read: (InputStream, Long) -> T): T {
         val url = URL(rawUrl)
         require(url.protocol == "https") {
             "Android sideload update URL must use HTTPS"
@@ -145,14 +260,15 @@ object AndroidSideloadInstaller {
         try {
             val statusCode = connection.responseCode
             check(statusCode in 200..299) { "HTTP $statusCode" }
-            return connection.inputStream.use(read)
+            val total = connection.contentLengthLong
+            return connection.inputStream.use { read(it, total) }
         } finally {
             connection.disconnect()
         }
     }
 
     private fun verifyDownloadedApk(
-        activity: MainActivity,
+        context: Context,
         apkFile: File,
         update: AndroidSideloadUpdateRequest,
         signature: ByteArray,
@@ -175,7 +291,7 @@ object AndroidSideloadInstaller {
         )
 
         val archiveInfo = archivePackageInfo(
-            activity.packageManager,
+            context.packageManager,
             apkFile,
             flags = 0,
         ) ?: throw IllegalStateException("Unable to read APK package metadata")
@@ -184,7 +300,7 @@ object AndroidSideloadInstaller {
             "APK package name ${archiveInfo.packageName} does not match $TARGET_PACKAGE_NAME"
         }
 
-        val currentInfo = packageInfo(activity.packageManager, TARGET_PACKAGE_NAME)
+        val currentInfo = packageInfo(context.packageManager, TARGET_PACKAGE_NAME)
         val archiveVersionCode = longVersionCode(archiveInfo)
         val currentVersionCode = longVersionCode(currentInfo)
         require(archiveVersionCode > currentVersionCode) {
@@ -192,12 +308,12 @@ object AndroidSideloadInstaller {
         }
 
         SideloadUpdateTrust.requireTrustedCertificate(
-            signingCertificateSha256(activity.packageManager, apkFile),
+            signingCertificateSha256(context.packageManager, apkFile),
             BuildConfig.SIDELOAD_SIGNING_CERTIFICATES,
         )
     }
 
-    private fun launchPackageInstaller(activity: MainActivity, apkFile: File) {
+    private fun launchPackageInstaller(activity: Activity, apkFile: File) {
         val uri = FileProvider.getUriForFile(
             activity,
             "${BuildConfig.APPLICATION_ID}.fileProvider",

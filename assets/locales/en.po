@@ -217,7 +217,31 @@ msgid "allow_unknown_app_installs"
 msgstr "Allow app installs"
 
 msgid "android_sideload_install_permission_message"
-msgstr "Android needs permission to install updates from Lantern. Turn on Allow from this source, then check for updates again."
+msgstr "Android needs permission to install updates from Lantern. Tap Allow, then turn on Allow from this source. The update continues when you come back."
+
+msgid "update_available_version"
+msgstr "Lantern %s is available."
+
+msgid "update_downloading"
+msgstr "Downloading update"
+
+msgid "update_downloading_percent"
+msgstr "Downloading update %s"
+
+msgid "update_download_continues"
+msgstr "You can keep using Lantern while the update downloads. Don't close the app, or the download will stop."
+
+msgid "update_downloaded"
+msgstr "Update downloaded"
+
+msgid "update_tap_to_install"
+msgstr "Tap to install"
+
+msgid "install"
+msgstr "Install"
+
+msgid "hide"
+msgstr "Hide"
 
 msgid "error_install_update"
 msgstr "Unable to install update"

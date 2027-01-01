@@ -148,6 +148,10 @@ enum class Methods(val method: String) {
     UpdateTelemetryEvents("updateTelemetryEvents"),
     RecordAppEvent("recordAppEvent"),
     InstallSideloadUpdate("installSideloadUpdate"),
+    DownloadSideloadUpdate("downloadSideloadUpdate"),
+    SideloadUpdateState("sideloadUpdateState"),
+    CanInstallSideloadUpdates("canInstallSideloadUpdates"),
+    OpenSideloadInstallSettings("openSideloadInstallSettings"),
 
     // Smart routing
     SetRoutingMode("setRoutingMode"),
@@ -1250,27 +1254,34 @@ class MethodHandler : FlutterPlugin,
             }
 
             Methods.InstallSideloadUpdate.method -> {
-                scope.launch {
-                    result.runCatching {
-                        val update = AndroidSideloadUpdateRequest(
-                            url = call.argument<String>("url") ?: error("Missing url"),
-                            checksum = call.argument<String>("checksum")
-                                ?: error("Missing checksum"),
-                            version = call.argument<String>("version")
-                                ?: error("Missing version"),
-                        )
-                        val status =
-                            AndroidSideloadInstaller.install(MainActivity.instance, update)
-                        withContext(Dispatchers.Main) {
-                            result.success(status)
-                        }
+                scope.handleValue(result, "install_sideload_update") {
+                    AndroidSideloadInstaller.install(MainActivity.instance, sideloadUpdate(call))
+                }
+            }
 
-                    }.onFailure { e ->
-                        result.error(
-                            "install_sideload_update",
-                            e.localizedMessage ?: "Failed to install sideload update",
-                            e
-                        )
+            Methods.DownloadSideloadUpdate.method -> {
+                scope.handleResult(result, "install_sideload_update") {
+                    AndroidSideloadInstaller.download(appContext, sideloadUpdate(call))
+                }
+            }
+
+            Methods.SideloadUpdateState.method -> {
+                scope.handleValue(result, "sideload_update_state") {
+                    AndroidSideloadInstaller.cleanUp(appContext)
+                    AndroidSideloadInstaller.state()
+                }
+            }
+
+            Methods.CanInstallSideloadUpdates.method -> {
+                scope.handleValue(result, "sideload_install_permission") {
+                    AndroidSideloadInstaller.canInstall(appContext)
+                }
+            }
+
+            Methods.OpenSideloadInstallSettings.method -> {
+                scope.handleResult(result, "sideload_install_permission") {
+                    withContext(Dispatchers.Main.immediate) {
+                        AndroidSideloadInstaller.openInstallSettings(MainActivity.instance)
                     }
                 }
             }
@@ -1779,6 +1790,12 @@ private inline fun CoroutineScope.handleResult(
             )
         }
 }
+
+private fun sideloadUpdate(call: MethodCall) = AndroidSideloadUpdateRequest(
+    url = call.argument<String>("url") ?: error("Missing url"),
+    checksum = call.argument<String>("checksum") ?: error("Missing checksum"),
+    version = call.argument<String>("version") ?: error("Missing version"),
+)
 
 private data class AppEntry(val label: String, val packageName: String)
 
