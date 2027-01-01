@@ -16,7 +16,14 @@ jobs:
     env:
       SOAR_ZONE: ${{ secrets.SOAR_ZONE }}
       SOAR_PUBLIC_KEY: ${{ vars.SOAR_PUBLIC_KEY }}
-    runs-on: windows-latest
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            runner: windows-latest
+          - arch: arm64
+            runner: windows-11-arm
+    runs-on: ${{ matrix.runner }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -39,12 +46,12 @@ jobs:
       - name: Build Windows dll
         shell: pwsh
         run: |
-          make windows
-          Move-Item "bin/windows/liblantern.dll" "liblantern.dll"
+          make windows-${{ matrix.arch }}
+          Move-Item "bin/windows-${{ matrix.arch }}/liblantern.dll" "liblantern.dll"
 
       - name: Upload Windows dll
         uses: actions/upload-artifact@v4
         with:
-          name: lantern-dll
+          name: lantern-dll${{ matrix.arch == 'arm64' && '-arm64' || '' }}
           path: "liblantern.dll"
           retention-days: 2
