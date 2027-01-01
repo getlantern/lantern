@@ -56,6 +56,7 @@ object AndroidSideloadInstaller {
     private const val EVENT_TYPE = "sideload-update"
     private const val PROGRESS_INTERVAL_MS = 250L
     private const val IDLE_STATE = """{"phase":"idle"}"""
+    private const val PARTIAL_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
 
     private val flights = SingleFlight<File>(CoroutineScope(Dispatchers.IO + SupervisorJob()))
 
@@ -98,6 +99,11 @@ object AndroidSideloadInstaller {
     /** Deletes a leftover download that is no newer than the installed app. */
     fun cleanUp(context: Context) {
         if (lastState != IDLE_STATE) return
+        // A partial download nobody came back to.
+        val cutoff = System.currentTimeMillis() - PARTIAL_MAX_AGE_MS
+        partialFiles(updatesDir(context))
+            .filter { it.lastModified() < cutoff }
+            .forEach { it.delete() }
         val apkFile = apkFile(context)
         if (!apkFile.exists()) return
         val stale = runCatching {
@@ -148,6 +154,11 @@ object AndroidSideloadInstaller {
 
     private fun apkFile(context: Context) = File(updatesDir(context), "Lantern.apk")
 
+    private fun partialFiles(updatesDir: File): List<File> =
+        updatesDir.listFiles { file ->
+            file.name.endsWith(SideloadDownloadResume.PARTIAL_SUFFIX)
+        }?.toList().orEmpty()
+
     private fun publish(
         phase: String,
         update: AndroidSideloadUpdateRequest,
@@ -189,29 +200,22 @@ object AndroidSideloadInstaller {
                 "Unable to create update cache directory"
             }
 
-            val partialFile = File(updatesDir, "Lantern.apk.part")
             val apkFile = apkFile(context)
-            if (partialFile.exists()) partialFile.delete()
+            // An interrupted download of this update continues from its partial file.
+            val resumable = SideloadDownloadResume.partialName(update.checksum)
+            val partialFile = File(updatesDir, resumable ?: "Lantern.apk.part")
+            partialFiles(updatesDir)
+                .filter { resumable == null || it != partialFile }
+                .forEach { it.delete() }
 
             AppLogger.d(TAG, "Downloading sideload APK from ${update.url}")
             publish("downloading", update)
-            fetch(update.url) { input, total ->
-                FileOutputStream(partialFile).use { output ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    var downloaded = 0L
-                    var lastPublished = SystemClock.elapsedRealtime()
-                    while (true) {
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
-                        downloaded += read
-                        val now = SystemClock.elapsedRealtime()
-                        if (now - lastPublished >= PROGRESS_INTERVAL_MS) {
-                            lastPublished = now
-                            publish("downloading", update, downloaded, total)
-                        }
-                    }
-                }
+            try {
+                fetchApk(update, partialFile)
+            } catch (e: ResumeRejected) {
+                AppLogger.d(TAG, "Restarting sideload APK download: ${e.message}")
+                partialFile.delete()
+                fetchApk(update, partialFile)
             }
 
             if (apkFile.exists()) apkFile.delete()
@@ -226,9 +230,30 @@ object AndroidSideloadInstaller {
         }
     }
 
+    private fun fetchApk(update: AndroidSideloadUpdateRequest, partialFile: File) {
+        fetch(update.url, resumeFrom = partialFile.length()) { input, kept, total ->
+            FileOutputStream(partialFile, kept > 0).use { output ->
+                val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                var downloaded = kept
+                var lastPublished = SystemClock.elapsedRealtime()
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    output.write(buffer, 0, read)
+                    downloaded += read
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastPublished >= PROGRESS_INTERVAL_MS) {
+                        lastPublished = now
+                        publish("downloading", update, downloaded, total)
+                    }
+                }
+            }
+        }
+    }
+
     private fun downloadSignature(apkUrl: String): ByteArray {
         try {
-            val metadata = fetch(apkUrl + METADATA_SUFFIX) { input, _ ->
+            val metadata = fetch(apkUrl + METADATA_SUFFIX) { input, _, _ ->
                 val output = ByteArrayOutputStream()
                 val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                 while (true) {
@@ -246,7 +271,12 @@ object AndroidSideloadInstaller {
         }
     }
 
-    private fun <T> fetch(rawUrl: String, read: (InputStream, Long) -> T): T {
+    // [read] gets the body, the partial bytes it continues from, and the full size.
+    private fun <T> fetch(
+        rawUrl: String,
+        resumeFrom: Long = 0,
+        read: (InputStream, Long, Long) -> T,
+    ): T {
         val url = URL(rawUrl)
         require(url.protocol == "https") {
             "Android sideload update URL must use HTTPS"
@@ -256,12 +286,23 @@ object AndroidSideloadInstaller {
             readTimeout = DOWNLOAD_TIMEOUT_MS
             instanceFollowRedirects = true
             requestMethod = "GET"
+            if (resumeFrom > 0) {
+                setRequestProperty("Range", "bytes=$resumeFrom-")
+                // Byte offsets only mean something for the uncompressed file.
+                setRequestProperty("Accept-Encoding", "identity")
+            }
         }
         try {
             val statusCode = connection.responseCode
+            val kept = SideloadDownloadResume.keptBytes(
+                statusCode,
+                connection.getHeaderField("Content-Range"),
+                resumeFrom,
+            )
             check(statusCode in 200..299) { "HTTP $statusCode" }
-            val total = connection.contentLengthLong
-            return connection.inputStream.use { read(it, total) }
+            val body = connection.contentLengthLong
+            val total = if (body >= 0) kept + body else -1L
+            return connection.inputStream.use { read(it, kept, total) }
         } finally {
             connection.disconnect()
         }
