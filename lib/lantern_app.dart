@@ -312,6 +312,8 @@ class _LanternAppState extends ConsumerState<LanternApp>
     final locale = appSetting.locale;
     final isStaging = appSetting.isStaging;
     final paymentSessionActive = ref.watch(paymentSessionProvider);
+    final imageCardEligible =
+        !PlatformUtils.isTv && ref.watch(imageCardEligibleProvider);
     Localization.defaultLocale = locale;
     return GlobalLoaderOverlay(
       overlayColor: Theme.of(context).colorScheme.scrim.withValues(alpha: 0.5),
@@ -344,6 +346,7 @@ class _LanternAppState extends ConsumerState<LanternApp>
                   return UserMessageHost(
                     routeObserver: userMessageRouteObserver,
                     actionDispatcher: _userMessageActionDispatcher,
+                    imageCardEligible: imageCardEligible,
                     // Not on TV until its action button can take D-pad
                     // focus.
                     enabled:
